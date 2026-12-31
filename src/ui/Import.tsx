@@ -72,7 +72,7 @@ export function ImportSheet({ account, onClose }: { account: Account; onClose: (
             {r.state === 'new' && !off.has(i) && account.kind !== 'tracking' && <CategorySelect id={`import-cat-${i}`} label={`Category for ${r.name}`} data={s.data} value={i in cats ? cats[i] : r.categoryId} onChange={v => setCats({ ...cats, [i]: v })} />}
           </li>))}</ul>
         {rows.length > 300 && <p className="empty">The first 300 of {rows.length} lines are shown. All are imported.</p>}
-        <button className="primary" disabled={!chosen.length} onClick={apply}>Import {chosen.length} {chosen.length === 1 ? 'line' : 'lines'}</button>
+        <button className="primary" data-enter="off" disabled={!chosen.length} onClick={apply}>Import {chosen.length} {chosen.length === 1 ? 'line' : 'lines'}</button>
       </>}
     </Sheet>
   )

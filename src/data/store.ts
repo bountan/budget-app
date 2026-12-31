@@ -2,6 +2,7 @@
 import { Budget, computeBudget } from '../core/budget'
 import { today } from '../core/dates'
 import { RateSeries, Rates } from '../core/fx'
+import { renameChanges } from '../core/payee'
 import { Data, Kind, Tx, emptyData, live } from '../core/types'
 
 export interface Change { kind: Kind; id: string; patch: Record<string, unknown>; at?: string }
@@ -83,6 +84,11 @@ export const bulkCategory = (data: Data, list: Tx[], categoryId: string) => bulk
 export const bulkAccount = (data: Data, list: Tx[], accountId: string) => {
   const to = data.account.get(accountId)!
   return bulk(list, t => (t.accountId === accountId || data.account.get(t.accountId)?.currency !== to.currency || isTransfer(data, t) ? null : { accountId, ...(to.kind === 'tracking' ? { categoryId: null, splits: null } : {}) }))
+}
+// Renaming of bank entries adds a rule for each bank name
+export const bulkPayee = (data: Data, list: Tx[], payee: string): Bulk => {
+  const b = bulk(list, t => (isTransfer(data, t) || t.payee === payee ? null : { payee })), rules = new Map(list.flatMap(t => renameChanges(data, t, payee).filter(c => c.kind === 'rule')).map(c => [c.id, c]))
+  return { ...b, changes: [...b.changes, ...(b.changes.length ? rules.values() : [])] }
 }
 export const bulkApprove = (list: Tx[]) => bulk(list, t => (t.review ? { review: false } : null))
 export const bulkDelete = (data: Data, list: Tx[]): Bulk => ({ changes: [...new Map(list.flatMap(t => deleteTx(data, t)).map(c => [c.id, c])).values()], skipped: 0 })

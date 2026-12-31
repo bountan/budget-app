@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react'
 import { dateLabel, today } from '../core/dates'
 import { decode } from '../core/import'
 import { MAIN, currencyLabel, group, money } from '../core/money'
-import { AccountKind, INCOME, bySort, live } from '../core/types'
-import { YnabAccount, YnabResult, isPlan, isRegister, readYnab } from '../core/ynab'
+import { AccountKind, INCOME, Rule, live } from '../core/types'
+import { cleanPayee, orderedRules, ruleFits } from '../core/payee'
+import { Kept, YnabAccount, YnabResult, bankAccounts, guessLinks, isPlan, isRegister, keepBank, readYnab } from '../core/ynab'
 import { isZip, unzip } from '../core/zip'
 import { Change, newId, newTxId } from '../data/store'
 import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
@@ -22,7 +23,7 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
   if (page !== 'main') return (
-    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup', icon: 'App icon', lock: 'App lock', bank: 'Bank connection' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
+    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee names and rules', backup: 'Backup', icon: 'App icon', lock: 'App lock', bank: 'Bank connection' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
       {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'bank' && sv && <BankPage sv={sv} onSync={() => setPage('sync')} />}{page === 'backup' && sv && <BackupPage sv={sv} />}
     </Sheet>)
   return (
@@ -40,7 +41,7 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
         {sv && link('bank', 'Bank connection', bankLabel(sv))}
         {sv && link('icon', 'App icon', ICONS.find(i => i.id === icon())!.name)}
         {sv && link('lock', 'App lock', lockLabel())}
-        {link('rules', 'Payee rules', 'Rename payees and set categories during import')}
+        {link('rules', 'Payee names and rules', 'Rename payees and set categories automatically')}
         {link('ynab', 'Import from YNAB', 'Complete budget with accounts, categories and transactions')}
         {sv && link('backup', 'Backup')}
       </ul>
@@ -99,8 +100,9 @@ async function saveBackup(sv: Services) {
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
 // Complete YNAB budget: files, overview with account settings, import
 function YnabPage() {
-  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult | null>(null), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
+  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & { kept?: Kept } | null>(null), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
   const found = useMemo(() => (reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [reg, plan, cur, chosen]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
+  const banks = useMemo(() => bankAccounts(s.data), [s.version]), joined = useMemo(() => (found && banks.length ? { ...guessLinks(found, s.data), ...links } : {}), [found, banks, links]), kept = useMemo(() => (found ? keepBank(found, s.data, joined) : null), [found, joined])
   const load = async (files: FileList | null) => {
     setError('')
     try {
@@ -114,11 +116,12 @@ function YnabPage() {
   }
   const run = () => {
     if (!found?.transactions) return setError('No transactions could be read.')
-    const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'rule', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))).concat([...s.data.settings.values()].filter(x => x.id !== 'main' && x.note).map(x => ({ kind: 'settings' as const, id: x.id, patch: { note: '' } } as never))) : []
-    s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes]); setDone(found)
+    const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))).concat([...s.data.settings.values()].filter(x => x.id !== 'main' && x.note).map(x => ({ kind: 'settings' as const, id: x.id, patch: { note: '' } } as never))) : []
+    s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes, ...(replace && kept ? kept.changes : [])]); setDone({ ...found, kept: replace && kept ? kept : undefined })
   }
   const set = (name: string, p: Partial<YnabAccount>) => setChosen({ ...chosen, [name]: { ...chosen[name], ...p } })
   if (done) return <><p>{group(String(done.transactions))} transactions, {done.categories} categories and {group(String(done.assignments))} budgeted amounts imported.{done.failed > 0 && ` ${done.failed} lines could not be read.`}{done.openTransfers > 0 && ` ${done.openTransfers} transfers have no counterpart and appear without category.`}</p>
+    {!!done.kept && done.kept.merged + done.kept.added > 0 && <p>{done.kept.merged} bank entries were recognized in the YNAB data and joined with it. {done.kept.added} further bank entries were added.</p>}
     <h3>Balances to compare with YNAB</h3><dl>{done.balances.map(b => <div key={b.name}><dt>{b.name}</dt><dd className="num">{money(b.amount, b.currency)}</dd></div>)}</dl></>
   return <>
     <p>In the YNAB web app, open the menu at the top left and choose "Export Plan". The downloaded ZIP file can be selected here without unpacking it.</p>
@@ -133,20 +136,35 @@ function YnabPage() {
       <ul className="ynab-accounts">{found.balances.map(b => <li key={b.name}><span className="name">{b.name}<small className="num">{money(b.amount, b.currency)}</small></span><select aria-label={`Type of ${b.name}`} value={b.kind} onChange={e => set(b.name, { kind: e.target.value as AccountKind })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label={`Currency of ${b.name}`} value={b.currency} onChange={e => set(b.name, { currency: e.target.value })}>{choices.map(c => <option key={c}>{c}</option>)}</select></li>)}</ul>
       <p className="hint">YNAB exports one currency only. Another currency is correct only for accounts whose amounts were typed into YNAB in that currency. The numbers stay the same and are not converted.</p>
       <p className="hint">Not contained in a YNAB export: goals, scheduled transactions and closed accounts as such.</p>
+      {banks.length > 0 && <><h3>Entries from the bank</h3>
+        <p className="hint">Bank entries that already exist are compared with the YNAB data by amount, date and similar payee. Equal ones are joined, the others are kept, and the bank connection continues.</p>
+        {banks.map(a => { const at = found.balances.find(b => joined[b.name] === a.id)?.name ?? ''; return <Field key={a.id} label={`Bank entries of ${a.name} belong to`}><select aria-label={`YNAB account for ${a.name}`} value={at} onChange={e => setLinks({ ...joined, ...(at ? { [at]: '' } : {}), ...(e.target.value ? { [e.target.value]: a.id } : {}) })}><option value="">No YNAB account: remove them</option>{found.balances.filter(b => b.currency === a.currency).map(b => <option key={b.name}>{b.name}</option>)}</select></Field> })}
+        {kept && kept.merged + kept.added > 0 && <p className="callout"><span>{kept.merged} equal {kept.merged === 1 ? 'entry' : 'entries'} will be joined, {kept.added} not in YNAB will be added.</span></p>}</>}
       {filled && <div className="panel"><p>The current budget contains {old.accounts} accounts, {old.categories} categories and {group(String(old.tx))} transactions. The import replaces them, on all synced devices.</p>
         {sv && <button className="plain" onClick={() => saveBackup(sv).catch(e => setError(message(e)))}><Icon name="note" />Save a backup first</button>}
         <label className="switch"><input id="ynab-replace" type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /><span>Replace the current data</span></label></div>}
-      <button className="primary" disabled={!found.transactions || (filled && !replace)} onClick={run}>Import budget</button></>}
+      <button className="primary" disabled={!found.transactions || (filled && !replace)} data-enter="off" onClick={run}>Import budget</button></>}
   </>
 }
 
 function Rules() {
-  const s = useStore(), ui = useUi(), rules = live(s.data.rule).sort(bySort), [contains, setContains] = useState(''), [payee, setPayee] = useState(''), [cat, setCat] = useState<string | null>(null)
+  const s = useStore(), ui = useUi(), rules = orderedRules(s.data), [edit, setEdit] = useState<Rule | null>(null), [contains, setContains] = useState(''), [payee, setPayee] = useState(''), [cat, setCat] = useState<string | null>(null), [also, setAlso] = useState(true)
+  const open = (r: Rule | null) => { setEdit(r); setContains(r ? (r.exact ? r.from ?? r.contains : r.contains) : ''); setPayee(r?.payee ?? ''); setCat(r?.categoryId ?? null); setAlso(true) }
+  // Existing entries to which the rule in the form applies
+  const draft = { ...(edit?.exact ? edit : { id: '', sort: 0, contains: contains.trim() }) } as Rule, name = payee.trim()
+  const hits = name && draft.contains ? live(s.data.tx).filter(t => !t.transferId && !t.starting && t.payee !== name && [t.payee, t.imported].some(p => p && ruleFits(draft, p, t.memo))) : []
+  const save = () => {
+    const id = edit?.id ?? newId(), rule = { kind: 'rule' as const, id, patch: { ...(edit?.exact ? {} : { contains: contains.trim() }), payee: name, categoryId: cat, sort: edit?.sort ?? rules.reduce((n, r) => Math.max(n, r.sort + 1), 0) } }
+    ui.toast(also && hits.length ? `Rule saved, ${hits.length} ${hits.length === 1 ? 'entry' : 'entries'} renamed` : 'Rule saved', s.write([rule, ...(also ? hits.map(t => ({ kind: 'tx' as const, id: t.id, patch: { payee: name, imported: t.imported ?? (t.importKey ? cleanPayee(t.payee, t.memo) : null) } })) : [])])); open(null)
+  }
   return <>
-    <p>The first rule whose text occurs in payee or memo applies. Without a rule, the last category of the payee is used.</p>
-    {rules.map(r => <div className="rule" key={r.id}><span className="name">Contains "{r.contains}"<small>{[r.payee && `Payee ${r.payee}`, r.categoryId && (r.categoryId === INCOME ? 'Ready to budget' : s.data.category.get(r.categoryId)?.name)].filter(Boolean).join(', ')}</small></span><button className="icon-button" aria-label="Delete rule" onClick={() => ui.toast('Rule deleted', s.write([{ kind: 'rule', id: r.id, patch: { deleted: true } }]))}><Icon name="close" /></button></div>)}
-    <div className="panel"><Field label="Text contains"><input id="rule-text" value={contains} onChange={e => setContains(e.target.value)} /></Field><Field label="Rename payee to"><input id="rule-payee" value={payee} onChange={e => setPayee(e.target.value)} /></Field><Field label="Category"><CategorySelect id="rule-category" data={s.data} value={cat} onChange={setCat} /></Field>
-      <button className="primary" disabled={!contains.trim() || (!payee.trim() && !cat)} onClick={() => { s.write([{ kind: 'rule', id: newId(), patch: { contains: contains.trim(), payee: payee.trim(), categoryId: cat, sort: rules.length ? rules.at(-1)!.sort + 1 : 0 } }]); setContains(''); setPayee(''); setCat(null) }}>Add rule</button></div>
+    <p>Rules rename payees and set categories when transactions arrive from the bank or a file. Renaming a payee in a bank transaction adds a rule by itself.</p>
+    <div className="panel"><h3>{edit ? 'Edit rule' : 'New rule'}</h3>
+      <Field label={edit?.exact ? 'Name at the bank' : 'Bank text contains'} hint={edit?.exact ? undefined : 'Part of payee or memo, upper and lower case are equal'}><input id="rule-text" disabled={!!edit?.exact} value={contains} onChange={e => setContains(e.target.value)} /></Field><Field label="Rename payee to"><input id="rule-payee" value={payee} onChange={e => setPayee(e.target.value)} /></Field><Field label="Category, optional"><CategorySelect id="rule-category" data={s.data} value={cat} onChange={setCat} /></Field>
+      {hits.length > 0 && <label className="switch"><input id="rule-also" type="checkbox" checked={also} onChange={e => setAlso(e.target.checked)} /><span>Also rename {hits.length} existing {hits.length === 1 ? 'entry' : 'entries'}</span></label>}
+      <button className="primary" data-missing="Enter a text and a new name or category." disabled={!draft.contains || (!name && !cat)} onClick={save}>{edit ? 'Save rule' : 'Add rule'}</button>{edit && <button className="plain center" onClick={() => open(null)}>Cancel</button>}</div>
+    {rules.length > 0 && <h3>{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</h3>}
+    {rules.map(r => <div className="rule" key={r.id}><button className="name" aria-label={`Edit rule ${r.from ?? r.contains}`} onClick={() => open(r)}>{r.exact ? r.from ?? r.contains : `Contains "${r.contains}"`}<small>{[r.payee && `Renamed to ${r.payee}`, r.categoryId && (r.categoryId === INCOME ? 'Ready to budget' : s.data.category.get(r.categoryId)?.name)].filter(Boolean).join(', ')}</small></button><button className="icon-button" aria-label="Delete rule" onClick={() => { if (edit?.id === r.id) open(null); ui.toast('Rule deleted', s.write([{ kind: 'rule', id: r.id, patch: { deleted: true } }])) }}><Icon name="close" /></button></div>)}
   </>
 }
 

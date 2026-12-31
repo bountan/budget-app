@@ -1,12 +1,13 @@
 // Transaction list and entry form.
-import { useMemo, useState } from 'react'
+import { MouseEvent, useMemo, useRef, useState } from 'react'
 import { convert, monthResult } from '../core/budget'
 import { dateLabel, monthOf, today } from '../core/dates'
 import { CURRENCIES, MAIN, digits, money } from '../core/money'
 import { CsvStyle, toCsv } from '../core/export'
 import { REPEAT, bookedAmount, dueChanges, scaleSplits } from '../core/schedule'
+import { Pair, bankName, findDuplicates, mergePair, renameChanges, sameName } from '../core/payee'
 import { Data, INCOME, Repeat, Schedule, Split, Tx, bySort, live } from '../core/types'
-import { Bulk, Change, bulkAccount, bulkApprove, bulkCategory, bulkDelete, deleteTx, isTransfer, lastCategory, newId, newTxId } from '../data/store'
+import { Bulk, Change, bulkAccount, bulkPayee, bulkApprove, bulkCategory, bulkDelete, deleteTx, isTransfer, lastCategory, newId, newTxId } from '../data/store'
 import { Photo, PhotoField } from './Photos'
 import { AmountInput, CategorySelect, Field, Icon, Segments, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
@@ -16,15 +17,16 @@ export const useReview = () => { const s = useStore(); return useMemo(() => { co
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 export const longDate = (d: string) => `${WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}, ${dateLabel(d)}`
 
-export function TxRow({ t, onOpen, accountName = true, picked }: { t: Tx; onOpen: (t: Tx) => void; accountName?: boolean; picked?: boolean }) {
+export function TxRow({ t, onOpen, accountName = true, picked, onPick }: { t: Tx; onOpen: (t: Tx, e?: MouseEvent) => void; accountName?: boolean; picked?: boolean; onPick?: (t: Tx, e: MouseEvent) => void }) {
   const s = useStore(), d = s.data, a = d.account.get(t.accountId)!, l = describeTx(d, t), needs = !l.sub && a.kind !== 'tracking' && !isTransfer(d, t)
   return (
     <div className={`tx ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
-      <button className="tx-main" aria-pressed={picked} onClick={() => onOpen(t)}>
+      {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
+      <button className="tx-main" aria-pressed={picked} onClick={e => onOpen(t, e)}>
         <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{money(t.amount, a.currency)}{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}</span>
         <span className="meta">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{accountName && <span className="acc">{a.name}</span>}{t.memo && <span className="memo">{t.memo}</span>}{!!t.photos?.length && <Icon name="camera" />}</span>
       </button>
-      {picked !== undefined ? <i className={`pick-mark ${picked ? 'on' : ''}`} aria-hidden="true">{picked && <Icon name="check" />}</i> : t.review && <button className="approve" aria-label={needs ? `Choose a category for ${l.title}` : `Approve ${l.title}`} onClick={() => (needs ? onOpen(t) : s.write([{ kind: 'tx', id: t.id, patch: { review: false } }]))}><Icon name={needs ? 'folder' : 'check'} /></button>}
+      {picked === undefined && t.review && <button className="approve" aria-label={needs ? `Choose a category for ${l.title}` : `Approve ${l.title}`} onClick={() => (needs ? onOpen(t) : s.write([{ kind: 'tx', id: t.id, patch: { review: false } }]))}><Icon name={needs ? 'folder' : 'check'} /></button>}
     </div>
   )
 }
@@ -32,7 +34,7 @@ const describeTx = (d: Data, t: Tx) => isTransfer(d, t) ? { title: `Transfer ${t
   : { title: t.payee || 'Without payee', sub: t.categoryId === INCOME ? 'Ready to budget' : t.splits?.length ? `Split: ${t.splits.map(p => (p.categoryId ? d.category.get(p.categoryId)?.name : null) ?? 'without category').join(', ')}` : t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
 
 export function TxList({ accountId, review, setReview, onOpen }: { accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
-  const s = useStore(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
+  const s = useStore(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), [compare, setCompare] = useState(false), last = useRef(''), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
   const own = live(d.tx).filter(t => d.account.get(t.accountId) && !d.account.get(t.accountId)!.deleted && (!accountId || t.accountId === accountId)), ids = new Set(waiting.list.map(t => t.id))
   const list = own.filter(t => (!review || ids.has(t.id))).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
     .sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : x.id < y.id ? 1 : -1))
@@ -40,16 +42,25 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
   const cur = accountId ? d.account.get(accountId)!.currency : b.currency, days = new Map<string, Tx[]>()
   for (const t of list.slice(0, limit)) days.set(t.date, [...(days.get(t.date) ?? []), t])
   const sum = (l: Tx[]) => l.reduce((n, t) => n + (!accountId && isTransfer(d, t) ? 0 : convert(t.amount, d.account.get(t.accountId)!.currency, cur, t.date, s.rates)), 0)
-  const chosen = picked ? list.filter(t => picked.has(t.id)) : [], toggle = (t: Tx) => { const n = new Set(picked); n.delete(t.id) || n.add(t.id); setPicked(n) }
+  const chosen = picked ? list.filter(t => picked.has(t.id)) : [], doubles = useMemo(() => findDuplicates(d), [s.version]).filter(p => !accountId || p.own.accountId === accountId)
+  // Shift selects everything between the last and the current entry
+  const toggle = (t: Tx, e?: MouseEvent) => {
+    const n = new Set(picked), from = list.findIndex(x => x.id === last.current), to = list.indexOf(t)
+    if (e?.shiftKey && from >= 0) for (const x of list.slice(Math.min(from, to), Math.max(from, to) + 1)) n.add(x.id); else if (!n.delete(t.id)) n.add(t.id)
+    last.current = t.id; setPicked(n.size || picked ? n : null)
+  }
+  const open = (t: Tx, e?: MouseEvent) => (picked || e?.ctrlKey || e?.metaKey || e?.shiftKey ? toggle(t, e) : onOpen(t))
   return (
     <>
       <div className="toolbar"><label className="search"><Icon name="search" /><input id="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
         {setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>}
-        {list.length > 0 && <><button className={`tool ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" /></button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
+        {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
+      {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
-      <div className="txs">{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={picked ? toggle : onOpen} accountName={!accountId} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
+      <div className={`txs ${picked ? 'picking' : ''}`}>{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
       {picked && <BulkBar list={chosen} total={chosen.length ? money(sum(chosen), cur) : ''} all={list.length} onAll={() => setPicked(new Set(chosen.length === list.length ? [] : list.map(t => t.id)))} onDone={() => setPicked(null)} />}
+      {compare && <DuplicateSheet pairs={doubles} onClose={() => setCompare(false)} />}
       {saving && <ExportSheet list={list} account={accountId ? d.account.get(accountId)!.name : ''} onClose={() => setSaving(false)} />}
     </>
   )
@@ -57,21 +68,33 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
 
 // Actions for the selected transactions
 function BulkBar({ list, total, all, onAll, onDone }: { list: Tx[]; total: string; all: number; onAll: () => void; onDone: () => void }) {
-  const s = useStore(), ui = useUi(), d = s.data, [ask, setAsk] = useState<'category' | 'account' | null>(null), [cat, setCat] = useState<string | null>(null), [acc, setAcc] = useState(''), none = !list.length
+  const s = useStore(), ui = useUi(), d = s.data, [ask, setAsk] = useState<'category' | 'account' | 'payee' | null>(null), [cat, setCat] = useState<string | null>(null), [name, setName] = useState(''), [acc, setAcc] = useState(''), none = !list.length
   const run = (b: Bulk, done: string) => {
     const n = list.length - b.skipped
     if (b.changes.length) ui.toast(`${n} ${n === 1 ? 'transaction' : 'transactions'} ${done}${b.skipped ? `, ${b.skipped} skipped` : ''}`, s.write(b.changes)); else ui.toast('Nothing to change in this selection')
     setAsk(null); onDone()
   }
-  const currencies = new Set(list.map(t => d.account.get(t.accountId)!.currency)), targets = live(d.account).filter(a => !a.closed && currencies.has(a.currency)).sort(bySort), preview = ask === 'account' && acc ? bulkAccount(d, list, acc) : ask === 'category' && cat ? bulkCategory(d, list, cat) : null
+  const currencies = new Set(list.map(t => d.account.get(t.accountId)!.currency)), targets = live(d.account).filter(a => !a.closed && currencies.has(a.currency)).sort(bySort), preview = ask === 'account' && acc ? bulkAccount(d, list, acc) : ask === 'category' && cat ? bulkCategory(d, list, cat) : ask === 'payee' && name.trim() ? bulkPayee(d, list, name.trim()) : null
   return <>
     <div className="bulk" role="toolbar" aria-label="Selected transactions"><div><b>{list.length} selected</b><small className="num">{total}</small></div>
-      <button onClick={onAll}>{list.length === all ? 'Select none' : `Select all ${all}`}</button><button disabled={none} onClick={() => setAsk('category')}>Category</button><button disabled={none} onClick={() => setAsk('account')}>Account</button><button disabled={none} onClick={() => run(bulkApprove(list), 'approved')}>Approve</button><button disabled={none} className="red" onClick={() => run(bulkDelete(d, list), 'deleted')}>Delete</button><button aria-label="End selection" onClick={onDone}><Icon name="close" /></button></div>
-    {ask && <Sheet small title={ask === 'category' ? 'Set category' : 'Move to account'} sub={`${list.length} ${list.length === 1 ? 'transaction' : 'transactions'}`} onClose={() => setAsk(null)}>
-      {ask === 'category' ? <Field label="Category"><CategorySelect id="bulk-category" data={d} value={cat} onChange={setCat} /></Field> : <Field label="Account" hint="Amounts are not converted, so only accounts with the same currency are listed."><select id="bulk-account" value={acc} onChange={e => setAcc(e.target.value)}><option value="">Select account</option>{targets.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>}
-      {preview && preview.skipped > 0 && <p className="hint">{preview.skipped} {preview.skipped === 1 ? 'entry stays' : 'entries stay'} unchanged: {ask === 'category' ? 'transfers and entries in tracking accounts have no category.' : 'transfers, entries in another currency and entries that are already there.'}</p>}
-      <button className="primary" disabled={!preview?.changes.length} onClick={() => run(preview!, ask === 'category' ? 'changed' : 'moved')}>Apply</button></Sheet>}
+      <button onClick={onAll}>{list.length === all ? 'Select none' : `Select all ${all}`}</button><button disabled={none} onClick={() => setAsk('category')}>Category</button><button disabled={none} onClick={() => setAsk('payee')}>Payee</button><button disabled={none} onClick={() => setAsk('account')}>Account</button><button disabled={none} onClick={() => run(bulkApprove(list), 'approved')}>Approve</button><button disabled={none} className="red" onClick={() => run(bulkDelete(d, list), 'deleted')}>Delete</button><button aria-label="End selection" onClick={onDone}><Icon name="close" /></button></div>
+    {ask && <Sheet small title={{ category: 'Set category', account: 'Move to account', payee: 'Rename payee' }[ask]} sub={`${list.length} ${list.length === 1 ? 'transaction' : 'transactions'}`} onClose={() => setAsk(null)}>
+      {ask === 'payee' ? <Field label="Payee" hint="For bank transactions, the name is also used in the future."><input id="bulk-payee" list="bulk-payees" autoComplete="off" value={name} onChange={e => setName(e.target.value)} /><datalist id="bulk-payees">{[...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort().map(p => <option key={p} value={p} />)}</datalist></Field> : ask === 'category' ? <Field label="Category"><CategorySelect id="bulk-category" data={d} value={cat} onChange={setCat} /></Field> : <Field label="Account" hint="Amounts are not converted, so only accounts with the same currency are listed."><select id="bulk-account" value={acc} onChange={e => setAcc(e.target.value)}><option value="">Select account</option>{targets.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>}
+      {preview && preview.skipped > 0 && <p className="hint">{preview.skipped} {preview.skipped === 1 ? 'entry stays' : 'entries stay'} unchanged: {ask === 'payee' ? 'transfers have no payee.' : ask === 'category' ? 'transfers and entries in tracking accounts have no category.' : 'transfers, entries in another currency and entries that are already there.'}</p>}
+      <button className="primary" disabled={!preview?.changes.length} onClick={() => run(preview!, { category: 'changed', account: 'moved', payee: 'renamed' }[ask])}>Apply</button></Sheet>}
   </>
+}
+
+// Pairs of a bank entry and an entered or migrated one that probably describe the same payment
+function DuplicateSheet({ pairs, onClose }: { pairs: Pair[]; onClose: () => void }) {
+  const s = useStore(), ui = useUi(), join = (l: Pair[]) => ui.toast(`${l.length} ${l.length === 1 ? 'duplicate' : 'duplicates'} joined`, s.write(l.flatMap(mergePair)))
+  const line = (t: Tx, from: string) => <span className="name">{t.payee || 'Without payee'}<small>{[dateLabel(t.date), from, t.categoryId && t.categoryId !== INCOME && s.data.category.get(t.categoryId)?.name].filter(Boolean).join(', ')}</small></span>
+  return <Sheet title="Possible duplicates" onClose={onClose}>
+    {!pairs.length ? <p className="empty">No possible duplicates are left.</p> : <><p className="hint">Same account and amount, close dates. Joining keeps name, category and memo of the entered transaction and the date of the bank.</p>
+      <ul className="doubles">{pairs.map(p => <li key={p.bank.id}><div className="pair-line">{line(p.own, 'entered')}<b className="num">{money(p.own.amount, s.data.account.get(p.own.accountId)!.currency)}</b></div><div className="pair-line">{line(p.bank, 'from the bank')}</div>
+        <div className="chips"><button onClick={() => join([p])}>Join</button><button onClick={() => s.write([{ kind: 'tx', id: p.own.id, patch: { apart: [...(p.own.apart ?? []), p.bank.id] } }])}>Keep both</button></div></li>)}</ul>
+      {pairs.length > 1 && <button className="primary" onClick={() => join(pairs)}>Join all {pairs.length}</button>}</>}
+  </Sheet>
 }
 
 function ExportSheet({ list, account, onClose }: { list: Tx[]; account: string; onClose: () => void }) {
@@ -116,7 +139,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   const [booked, setBooked] = useState<number | null>(foreign ? Math.abs(tx!.amount) : null), [received, setReceived] = useState<number | null>(into ? into.amount : plan?.received ?? null)
   const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [memo, setMemo] = useState(tx?.memo ?? ''), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
   const [splits, setSplits] = useState<{ categoryId: string | null; amount: number | null }[] | null>(tx?.splits?.length ? tx.splits.map(x => ({ ...x, amount: Math.abs(x.amount) })) : null)
-  const [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
+  const [tried, setTried] = useState(false), [always, setAlways] = useState(true), [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
   const payees = useMemo(() => [...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort(), [])
   const converted = amount === null ? null : convert(amount, cur, own, date, s.rates), native = cur === own ? amount : booked ?? converted
   const arriving = amount === null ? null : own === target ? amount : received ?? convert(amount, own, target, date, s.rates)
@@ -128,8 +151,10 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   const month = monthOf(date), left = (id: string) => { const b = s.budget(month); return money(monthResult(b, month).cats.get(id)?.available ?? 0, b.currency) }
   const problem = !accounts.length ? 'An account is needed first.' : other !== null && other.length !== 3 && mode !== 'transfer' ? 'Enter the code of the other currency.' : !amount ? 'Enter an amount.' : unrated ? `Planned entries in ${cur} are not possible, because no daily rate exists.` : native === null || (native === 0 && cur !== own) ? `No exchange rate for ${cur}. Enter the booked amount.` : mode === 'transfer' && (!to || to === acc) ? 'Choose two different accounts.' : mode === 'transfer' && !arriving ? 'Enter the received amount.' : splits && mode !== 'transfer' && rest !== 0 ? `Split amounts differ from the total by ${money(rest, own)}.` : ''
   const switchAccount = (id: string) => { setOther(null); if (!tx && mode !== 'transfer') setCur(usual(id)); else if (cur === own) setCur(d.account.get(id)?.currency ?? 'DKK'); setAcc(id); setBooked(null); setReceived(null) }
+  // A changed name of a bank entry can apply to later entries of the same payee
+  const name = payee.trim(), known = tx && !plan && mode !== 'transfer' ? bankName(tx) : '', renamed = !!known && !!name && name !== tx!.payee, others = useMemo(() => (known ? sameName(d, tx!) : []), [known, s.version])
   const save = () => {
-    if (problem || native === null) return
+    if (problem || native === null) { setTried(true); if (!amount) document.getElementById('amount')?.focus(); return }
     if (!tx) { remember('account', acc); if (mode !== 'transfer' && MAIN.includes(cur)) remember(`currency:${acc}`, cur) }
     const changes: Change[] = [], base = { date, memo: memo.trim(), review: false, deleted: false }
     const sign = mode === 'in' ? 1 : -1, parts: Split[] | null = splits?.length && mode !== 'transfer' ? splits.filter(p => p.amount).map(p => ({ categoryId: p.categoryId, amount: sign * p.amount! })) : null
@@ -150,11 +175,15 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       if (pair) changes.push({ kind: 'tx', id: pair.id, patch: { deleted: true } })
       changes.push({ kind: 'tx', id: tx?.id ?? newTxId(date), patch: { ...base, ...pictures, accountId: acc, amount: sign * native, payee: payee.trim(), categoryId: parts || tracking ? null : cat, transferId: null, splits: parts, origAmount: cur === own ? null : sign * amount!, origCurrency: cur === own ? null : cur } })
     }
-    ui.toast(tx ? 'Transaction updated' : 'Transaction added', s.write(changes))
+    // Other waiting entries of the same payee receive the name and, if they have none, the category
+    const follow = known && !parts ? others.flatMap(x => { const patch = { ...(renamed && always && x.payee !== name ? { payee: name } : {}), ...(cat && !tracking && !x.categoryId && !x.splits?.length && (renamed ? always : true) ? { categoryId: cat } : {}) }; return Object.keys(patch).length ? [{ kind: 'tx' as const, id: x.id, patch }] : [] }) : []
+    if (renamed && always) changes.push(...renameChanges(d, tx!, name).filter(c => c.kind === 'rule'))
+    changes.push(...follow)
+    ui.toast(!tx ? 'Transaction added' : follow.length ? `Saved, also applied to ${follow.length} waiting ${follow.length === 1 ? 'entry' : 'entries'}` : renamed && always ? 'Saved. The name applies to later bank entries too.' : 'Transaction updated', s.write(changes))
     onClose()
   }
   return (
-    <Sheet title={plan ? 'Edit planned transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose} foot={<button className="primary" disabled={!!problem} onClick={save}>{planned ? 'Save plan' : 'Save'}</button>}>
+    <Sheet title={plan ? 'Edit planned transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose} foot={<button className="primary" onClick={save}>{planned ? 'Save plan' : 'Save'}</button>}>
       <div className={`mode ${mode}`}><Segments label="Type" value={mode} onChange={m => { setMode(m); setOther(null); if (m === 'transfer') setCur(own); else if (mode === 'transfer') setCur(tx ? own : usual(acc)); if (m === 'in' && !tx && !cat) setCat(INCOME); if (m === 'out' && cat === INCOME) setCat(null) }} options={[['out', '- Outflow'], ['in', '+ Inflow'], ['transfer', 'Transfer']]} /></div>
       <div className={`amount-row ${mode}`}><AmountInput id="amount" label="Amount" big value={amount} currency={cur} onChange={v => { setAmount(v); setBooked(null); setReceived(null) }} />
         {mode !== 'transfer' && <select id="currency" aria-label="Currency" value={other === null ? cur : 'other'} onChange={e => { if (e.target.value === 'other') setOther(''); else { setOther(null); setCurrency(e.target.value) } }}>{[...new Set([...MAIN, own, ...(other === null ? [cur] : [])])].map(c => <option key={c}>{c}</option>)}<option value="other">Other</option></select>}</div>
@@ -162,6 +191,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       {cur !== own && mode !== 'transfer' && (planned ? <p className="hint">{native && rate ? `About ${money(native, own)} at the latest rate. ` : ''}Each entry is converted at the rate of its date and can be corrected in the review.</p> : <Field label={`Booked in ${own}`} hint={rate ? `Rate for ${dateLabel(date)}: 1 ${cur} = ${rate.toFixed(4)} ${own}. The bank may use a different rate.` : 'No rate available for this date.'}><AmountInput id="booked" value={native || null} currency={own} onChange={setBooked} /></Field>)}
       <div className="rows">
       {mode !== 'transfer' && <Field icon="user" label="Payee"><input id="payee" list="payees" autoComplete="off" value={payee} onChange={e => setPayee(e.target.value)} onBlur={() => { if (!cat && !splits) setCat(lastCategory(d, payee) ?? (mode === 'in' ? INCOME : null)) }} /><datalist id="payees">{payees.map(p => <option key={p} value={p} />)}</datalist></Field>}
+      {renamed && <label className="switch"><input id="always" type="checkbox" checked={always} onChange={e => setAlways(e.target.checked)} /><span>Always use this name for "{known}"</span></label>}
       <Field icon="wallet" label={mode === 'transfer' ? 'From account' : 'Account'}><select id="account" value={acc} onChange={e => switchAccount(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>
       {mode === 'transfer' && <Field icon="wallet" label="To account"><select id="account-to" value={to} onChange={e => { setTo(e.target.value); setReceived(null) }}><option value="">Select account</option>{accounts.filter(a => a.id !== acc).map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>}
       {mode === 'transfer' && own !== target && <Field label={`Received in ${target}`} hint={planned ? 'Without a change, each transfer is converted at the rate of its date.' : 'Converted at the daily rate. Can be replaced by the amount that actually arrived.'}><AmountInput id="received" value={arriving} currency={target} onChange={setReceived} /></Field>}
@@ -176,7 +206,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       <Field icon="note" label="Memo"><input id="memo" value={memo} onChange={e => setMemo(e.target.value)} /></Field>
       {services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}
       </div>
-      {problem && amount !== null && <p className="note bad">{problem}</p>}
+      {problem && tried && <p className="note bad" role="alert">{problem}</p>}
       {plan && <button className="danger" onClick={() => { ui.toast('Planned transaction deleted', s.write([{ kind: 'schedule', id: plan.id, patch: { deleted: true } }])); onClose() }}>Delete planned transaction</button>}
       {tx && !plan && <button className="danger" onClick={() => { ui.toast('Transaction deleted', s.write(deleteTx(d, tx))); onClose() }}>Delete transaction</button>}
     </Sheet>

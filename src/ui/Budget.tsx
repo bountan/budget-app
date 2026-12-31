@@ -148,7 +148,7 @@ function MoveSheet({ c, month, onClose }: { c: Category; month: string; onClose:
       <Field label="Amount"><AmountInput id="move-amount" big value={amount} currency={cur} onChange={setAmount} /></Field>
       <Field label={into ? 'From' : 'To'}><select id="move-other" value={other} onChange={e => setOther(e.target.value)}><option value="">Select</option><option value="ready">Ready to budget ({money(r.ready, cur)})</option>{options.map(({ group, cats }) => <optgroup key={group.id} label={group.name}>{cats.map(k => <option key={k.id} value={k.id}>{k.name} ({money(r.cats.get(k.id)?.available ?? 0, cur)})</option>)}</optgroup>)}</select></Field>
       {other && v > 0 && <dl className="changes"><Diff label={c.name} from={m.available} to={m.available + sign * v} c={cur} /><Diff label={other === 'ready' ? 'Ready to budget' : s.data.category.get(other)?.name ?? ''} from={from} to={from - sign * v} c={cur} /></dl>}
-      <button className="primary" disabled={!other || v <= 0} onClick={move}>Move{v > 0 ? ` ${money(v, cur)}` : ''}</button>
+      <button className="primary" data-missing="Enter an amount and select a category." disabled={!other || v <= 0} onClick={move}>Move{v > 0 ? ` ${money(v, cur)}` : ''}</button>
     </Sheet>
   )
 }
@@ -239,7 +239,7 @@ function TargetForm({ c, month, onDone }: { c: Category; month: string; onDone: 
       <Field label="Amount"><AmountInput id="target-amount" value={amount} currency={cur} onChange={setAmount} /></Field>
       {type === 'weekly' && <Field label="Weekday"><select id="target-day" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>{DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></Field>}
       {type === 'bydate' && <><MonthField label="Due" value={due} onChange={setDue} /><Field label="Repeat"><select id="target-every" value={every} onChange={e => setEvery(Number(e.target.value))}><option value={0}>Once</option><option value={3}>Every 3 months</option><option value={6}>Every 6 months</option><option value={12}>Every year</option></select></Field></>}
-      <button className="primary" disabled={!amount || amount <= 0} onClick={() => save({ type, amount: amount!, currency: cur, ...(type === 'weekly' ? { weekday } : {}), ...(type === 'bydate' ? { due, every } : {}) })}>Save goal</button>
+      <button className="primary" data-missing="Enter an amount." disabled={!amount || amount <= 0} onClick={() => save({ type, amount: amount!, currency: cur, ...(type === 'weekly' ? { weekday } : {}), ...(type === 'bydate' ? { due, every } : {}) })}>Save goal</button>
       {t && <button className="danger" onClick={() => save(null)}>Remove goal</button>}
     </div>
   )

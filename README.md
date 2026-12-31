@@ -80,7 +80,7 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 ## Import
 
 - CSV with column assignment per account, OFX, QFX, QIF, CAMT.053.
-- An existing entry with the same amount within seven days is completed instead of duplicated. Rows that were imported before are skipped, deleted ones too unless selected otherwise.
+- An existing entry with the same amount is completed instead of duplicated: with a similar payee or an unambiguous case within seven days, otherwise within three days. Rows that were imported before are skipped, deleted ones too unless selected otherwise.
 - If the history is older than the opening balance, the opening balance can be adjusted so that today's balance stays the same.
 
 ## Bank transactions
@@ -91,6 +91,14 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - Opposite amounts of the same day in two connected budget accounts are joined as a transfer if there is only one candidate on each side.
 - "Check balance" starts with the booked balance delivered by the bank.
 - "Disconnect the bank" withdraws the approval and deletes the current files. Earlier encrypted versions stay in the history of `budget-data`.
+
+## Payee names and duplicates
+
+- Bank texts are shortened: "Cafe, City Notanr 12345" becomes "Cafe". The full text stays in the memo.
+- Renaming the payee of a bank transaction applies to other waiting entries with the same bank name and to all later ones. The switch "Always use this name" limits the change to one entry. Settings, "Payee names and rules" lists these rules and accepts own ones.
+- "Possible duplicates" above a transaction list shows pairs of a bank entry and an entered one with the same account and amount and close dates. They can be joined or kept.
+- A YNAB import compares existing bank entries with the YNAB data. Equal ones are joined, the others are added, and the bank connection continues with the assigned YNAB account.
+- Several transactions: check boxes on a computer (Shift selects a range, Ctrl or Cmd a single entry), "Select" on a phone.
 
 ## Export and receipts
 

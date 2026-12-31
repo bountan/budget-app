@@ -1,7 +1,8 @@
 // Reading bank files (CSV, OFX/QFX, QIF, CAMT.053) and matching them with existing transactions.
 import { addDays, dayNumber, isDate } from './dates'
 import { parseAmount } from './money'
-import { Account, CsvMapping, Data, INCOME, Rule, Tx, live } from './types'
+import { cleanPayee, findRule, foreignAmount, learnedNames, orderedRules, payeeCore, similarPayee } from './payee'
+import { Account, CsvMapping, Data, INCOME, Tx, live } from './types'
 
 export interface ImportRow { date: string; amount: number; payee: string; memo: string; bankId?: string; currency?: string }
 export type FileKind = 'csv' | 'ofx' | 'qif' | 'camt'
@@ -122,43 +123,47 @@ export interface MatchedRow extends ImportRow { key: string; state: RowState; tx
 
 // Assigns every file row to at most one existing transaction:
 // 1. the same import key means the row has been imported before,
-// 2. an entry with the same amount within seven days is completed with the bank data; equal payee and closest date win.
+// 2. an entry with the same amount within seven days is completed with the bank data; similar payee and closest date win.
+//    With a different payee and more than three days between, this requires that no other entry or row comes into question.
 export function matchRows(rows: ImportRow[], account: Account, data: Data, reimportDeleted = false): MatchedRow[] {
   const own = [...data.tx.values()].filter(t => t.accountId === account.id && !t.starting), used = new Set<string>(), count = new Map<string, number>()
   const byKey = new Map(own.filter(t => t.importKey && (!t.deleted || !reimportDeleted)).map(t => [t.importKey!, t])), open = own.filter(t => !t.deleted)
-  const rules = live(data.rule).sort((a, b) => a.sort - b.sort), learned = new Map<string, { date: string; c: string }>()
+  const rules = orderedRules(data), names = learnedNames(data), learned = new Map<string, { date: string; c: string }>()
   for (const t of live(data.tx)) if (t.categoryId && !t.starting && t.payee) { const k = t.payee.toLowerCase(); if (t.date > (learned.get(k)?.date ?? '')) learned.set(k, { date: t.date, c: t.categoryId }) }
   const out = rows.map((r): MatchedRow => {
     const base = r.bankId ? `id:${r.bankId}|${r.amount}` : `${r.date}|${r.amount}|${`${r.payee} ${r.memo}`.toLowerCase().replace(/\s+/g, ' ').trim()}`, n = (count.get(base) ?? 0) + 1
     count.set(base, n)
     // Identical rows in one file are separate purchases and are numbered
-    const key = n > 1 ? `${base}|${n}` : base, { payee, categoryId } = applyRules(r, rules), hit = byKey.get(key)
+    const key = n > 1 ? `${base}|${n}` : base, rule = findRule(rules, r.payee, r.memo), payee = rule?.payee || names.get(payeeCore(r.payee, r.memo)) || cleanPayee(r.payee, r.memo), categoryId = rule?.categoryId ?? null, hit = byKey.get(key)
     if (hit) used.add(hit.id)
     return { ...r, key, state: hit ? 'known' : 'new', txId: hit?.id, name: payee, categoryId: categoryId ?? learned.get(payee.toLowerCase())?.c ?? (r.amount > 0 ? INCOME : null) }
   })
-  const pairs = out.flatMap(r => r.state !== 'new' ? [] : open.filter(t => t.amount === r.amount && !used.has(t.id)).flatMap(t => {
+  const like = (r: MatchedRow, t: Tx) => !!t.payee && [r.payee, r.name, cleanPayee(r.payee, r.memo)].some(p => similarPayee(p, t.payee))
+  const all = out.flatMap(r => r.state !== 'new' ? [] : open.filter(t => t.amount === r.amount && !used.has(t.id)).flatMap(t => {
     const gap = Math.abs(dayNumber(t.date) - dayNumber(r.date)), format = (k: string) => k.startsWith('id:'), other = !!t.importKey && format(t.importKey) !== format(r.key)
     // Entries from a file of another format are only equal on the same day
     if (t.importKey ? !(other && gap === 0) : gap > 7) return []
-    return [{ r, t, score: gap + (t.payee && [r.payee, r.name].some(p => p.toLowerCase() === t.payee.toLowerCase()) ? 0 : 10) }]
-  })).sort((a, b) => a.score - b.score)
+    const same = like(r, t)
+    return [{ r, t, gap, same, score: gap + (same ? 0 : 10) }]
+  }))
+  const times = new Map<unknown, number>()
+  for (const x of all) for (const k of [x.r, x.t]) times.set(k, (times.get(k) ?? 0) + 1)
+  const pairs = all.filter(x => x.same || x.gap <= 3 || !x.t.payee || (times.get(x.r) === 1 && times.get(x.t) === 1)).sort((a, b) => a.score - b.score)
   for (const { r, t } of pairs) if (r.state === 'new' && !used.has(t.id)) { used.add(t.id); r.state = 'match'; r.txId = t.id }
   return out
 }
-export const applyRules = (r: ImportRow, rules: Rule[]) => {
-  const hay = `${r.payee} ${r.memo}`.toLowerCase(), rule = rules.find(x => x.contains.trim() && hay.includes(x.contains.trim().toLowerCase()))
-  return { payee: rule?.payee || r.payee.replace(/\s+/g, ' ').trim(), categoryId: rule?.categoryId ?? null }
-}
+// Details of the bank text that the short name no longer contains
+export const importedMemo = (r: { payee: string; memo: string }) => r.memo || (cleanPayee(r.payee) === r.payee.replace(/\s+/g, ' ').trim() ? '' : r.payee.replace(/\s+/g, ' ').trim())
 
-export interface Write { kind: 'tx' | 'account' | 'group' | 'category' | 'assign'; id: string; patch: Record<string, unknown> }
+export interface Write { kind: 'tx' | 'account' | 'group' | 'category' | 'assign' | 'rule'; id: string; patch: Record<string, unknown> }
 // Changes for a confirmed import. keepBalance moves the opening balance in front of the imported history.
 export function importChanges(rows: MatchedRow[], account: Account, data: Data, newTxId: (date: string) => string, keepBalance: boolean): Write[] {
   const out: Write[] = []
   for (const r of rows) {
     if (r.state === 'match') {
       const t = data.tx.get(r.txId!)!
-      out.push({ kind: 'tx', id: t.id, patch: { date: r.date, importKey: t.importKey ?? r.key, ...(t.payee || t.transferId ? {} : { payee: r.name }) } })
-    } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: r.memo, categoryId: account.kind === 'tracking' ? null : r.categoryId, importKey: r.key, review: true } })
+      out.push({ kind: 'tx', id: t.id, patch: { date: r.date, importKey: t.importKey ?? r.key, imported: t.imported ?? cleanPayee(r.payee, r.memo), ...(t.payee || t.transferId ? {} : { payee: r.name }) } })
+    } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: importedMemo(r), categoryId: account.kind === 'tracking' ? null : r.categoryId, importKey: r.key, imported: cleanPayee(r.payee, r.memo), review: true, ...foreignAmount(r.payee, r.amount, account.currency) } })
   }
   const opening = openingShift(rows, account, data)
   if (keepBalance && opening) out.push({ kind: 'tx', id: opening.tx.id, patch: { amount: opening.tx.amount - opening.sum, date: opening.date } })

@@ -39,4 +39,5 @@ export const shardOf = (k: string, id: string) => (k === 'tx' || k === 'assign' 
 export const isKnown = (r: Rec) => KINDS.includes(r.k)
 export const isRec = (r: any): r is Rec => !!r && typeof r.k === 'string' && typeof r.id === 'string' && !!r.f && typeof r.f === 'object' && Object.values(r.f).every((v: any) => Array.isArray(v) && typeof v[1] === 'string')
 // Timestamp of automatic entries. It lies before every manual edit, so an edit on another device is never overwritten.
-export const autoStamp = (date: string): Stamp => `${String(Date.parse(date)).padStart(15, '0')}-0000-auto`
+// A later step replaces the values of an earlier one.
+export const autoStamp = (date: string, step = 0): Stamp => `${String(Date.parse(date)).padStart(15, '0')}-${String(step).padStart(4, '0')}-auto`

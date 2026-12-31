@@ -43,6 +43,10 @@ export interface Tx {
   // Marks an opening balance, which is assignable but is not reported as income
   starting?: boolean
   importKey?: string | null
+  // Payee as delivered by the bank, without receipt numbers
+  imported?: string | null
+  // Entries confirmed as different although they look like duplicates
+  apart?: string[]
   // Imported or entered automatically and not yet confirmed
   review?: boolean
   // Ids of receipt photos, which are stored separately from the records
@@ -51,7 +55,8 @@ export interface Tx {
 }
 // Id has the form YYYY-MM:categoryId, so two devices always address the same record
 export interface Assignment { id: string; amount: number; currency: string; deleted?: boolean }
-export interface Rule { id: string; contains: string; payee?: string; categoryId?: string | null; sort: number; deleted?: boolean }
+// Exact rules hold the comparable form of a bank name in contains and its readable form in from
+export interface Rule { id: string; contains: string; exact?: boolean; from?: string; payee?: string; categoryId?: string | null; sort: number; deleted?: boolean }
 export type Repeat = 'once' | 'week' | '2weeks' | 'month' | 'quarter' | 'year'
 // Planned transaction. Due dates are derived from the start date and the interval.
 export interface Schedule { id: string; accountId: string; amount: number; payee: string; memo?: string; categoryId: string | null; start: string; every: Repeat; deleted?: boolean

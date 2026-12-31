@@ -60,7 +60,7 @@ export function AccountSheet({ account, onClose }: { account?: Account; onClose:
       <Field label="Currency" hint={used ? 'The currency is fixed once transactions exist.' : 'Totals are converted to the budget currency at the daily ECB rate.'}><select id="account-currency" disabled={used} value={currency} onChange={e => setCurrency(e.target.value)}>{(MAIN.includes(currency) ? MAIN : [...MAIN, currency]).map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
       <Field label="Type" hint={kind === 'tracking' ? 'Counts toward net worth only.' : 'Balance is part of the plan.'}><select id="account-kind" value={kind} onChange={e => setKind(e.target.value as AccountKind)}><option value="cash">Cash, checking or savings</option><option value="credit">Credit card</option><option value="tracking">Tracking: pension, loan, investment</option></select></Field>
       {!account && <Field label="Balance today" hint={kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="account-start" value={start} currency={currency} onChange={setStart} /></Field>}
-      <button className="primary" disabled={!name.trim()} onClick={save}>Save account</button>
+      <button className="primary" data-missing="Enter a name." disabled={!name.trim()} onClick={save}>Save account</button>
       {account && <button className="plain" onClick={() => { s.write([{ kind: 'account', id: account.id, patch: { closed: !account.closed } }]); onClose() }}>{account.closed ? 'Reopen account' : 'Close account'}</button>}
       {account && !used && <button className="danger" onClick={() => { ui.toast(`${account.name} deleted`, s.write([{ kind: 'account', id: account.id, patch: { deleted: true } }])); onClose() }}>Delete account</button>}
     </Sheet>
@@ -90,7 +90,7 @@ function CheckSheet({ account: a, onTx, onClose }: { account: Account; onTx: (t:
         <dl><div className="sum"><dt>Difference</dt><dd><Money v={diff} c={a.currency} /></dd></div></dl>
         {hints.length > 0 && <><h3>Entries that could explain it</h3><ul className="mini">{hints.map(t => <li key={t.id}><button onClick={() => onTx(t)}><span>{t.payee || 'Without payee'}<small>{dateLabel(t.date)}</small></span><span className="num">{money(t.amount, a.currency)}</span></button></li>)}</ul></>}
         {a.kind !== 'tracking' && <Field label="Category of the adjustment"><CategorySelect id="check-category" data={s.data} value={cat} onChange={setCat} /></Field>}
-        <button className="primary" disabled={a.kind !== 'tracking' && !cat} onClick={() => save(true)}>Enter adjustment of {money(diff, a.currency)}</button></>}
+        <button className="primary" data-enter="off" disabled={a.kind !== 'tracking' && !cat} onClick={() => save(true)}>Enter adjustment of {money(diff, a.currency)}</button></>}
     </Sheet>
   )
 }
@@ -118,7 +118,7 @@ function LoanSheet({ account: a, debt, onClose }: { account: Account; debt: numb
         <h3>Remaining debt</h3>
         <Chart months={points.map(p => addMonths(now, p.i))} lines={[{ name: 'Debt', color: 'var(--chart)', values: points.map(p => p.v) }]} area axis={v => plain(Math.round(v), c).slice(0, digits(c) ? -3 : undefined)} tip={v => money(v, c)} />
         <p className="hint">Calculated with monthly interest on the remaining debt and a constant rate. Fees and changes of the rate are not included.</p></>}
-      <button className="primary" disabled={rate === null || !payment} onClick={keep}>Save plan</button>
+      <button className="primary" data-missing="Enter interest rate and payment." disabled={rate === null || !payment} onClick={keep}>Save plan</button>
       {ready && interest > 0 && <><button className="plain center" onClick={book}>Enter interest of {money(interest, c)} for {monthLabel(now)}</button><p className="hint">Interest increases the debt in the app. Payments are entered as transfers to this account and can be repeated monthly.</p></>}
     </Sheet>
   )

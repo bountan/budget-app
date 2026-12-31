@@ -21,15 +21,27 @@ export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBo
 
 // Bottom sheet on phones, centered dialog on wide screens
 export function Sheet({ title, onClose, children, action, foot, sub, small }: { title: string; small?: boolean; sub?: string; onClose: () => void; children: ReactNode; action?: ReactNode; foot?: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null), close = useRef(onClose)
+  const ref = useRef<HTMLDivElement>(null), close = useRef(onClose), [missing, setMissing] = useState('')
   close.current = onClose
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null, el = ref.current!
     el.focus()
+    // Enter in a field triggers the main button. Forms submit by themselves.
+    const enter = (e: KeyboardEvent) => {
+      const field = e.target as HTMLInputElement
+      if (field.tagName !== 'INPUT' || /^(checkbox|radio|file|color|button)$/.test(field.type) || field.closest('form')) return
+      const find = () => [field.closest('.panel'), el.querySelector(':scope > footer'), el.querySelector(':scope > .body')].map(x => x?.querySelector<HTMLButtonElement>('button.primary:not([type=button])')).find(Boolean)
+      if (!find() || find()!.dataset.enter === 'off') return
+      e.preventDefault()
+      // Leaving the field first applies its pending value
+      field.blur()
+      setTimeout(() => { const b = find(); if (b?.disabled) { setMissing(b.dataset.missing ?? 'Required information is missing.'); field.focus() } else b?.click() })
+    }
     const key = (e: KeyboardEvent) => {
       const open = document.querySelectorAll('.sheet')
       if (open[open.length - 1] !== el || document.querySelector('.lock')) return
       if (e.key === 'Escape') close.current()
+      if (e.key === 'Enter' && !e.defaultPrevented && !e.isComposing && !e.repeat) enter(e)
       if (e.key !== 'Tab') return
       const f = [...el.querySelectorAll<HTMLElement>('button,input,select,textarea,summary,a[href]')].filter(x => !x.hasAttribute('disabled')), a = document.activeElement
       if (e.shiftKey && (a === f[0] || a === el)) { e.preventDefault(); f.at(-1)?.focus() } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0]?.focus() }
@@ -41,7 +53,7 @@ export function Sheet({ title, onClose, children, action, foot, sub, small }: { 
     <div className="veil" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className={`sheet ${small ? 'small' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <i className="grip" aria-hidden="true" /><header><div><h2>{title}</h2>{sub && <small>{sub}</small>}</div>{action}<button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
-        <div className="body">{children}</div>
+        <div className="body" onInput={() => missing && setMissing('')}>{children}{missing && <p className="note bad" role="alert">{missing}</p>}</div>
         {foot && <footer>{foot}</footer>}
       </div>
     </div>

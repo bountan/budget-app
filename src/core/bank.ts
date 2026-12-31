@@ -1,7 +1,8 @@
 // Transactions delivered by the bank connection.
 import { addDays, dayNumber, isDate, monthOf, today } from './dates'
-import { ImportRow, MatchedRow, importChanges, matchRows } from './import'
+import { ImportRow, MatchedRow, importChanges, importedMemo, matchRows } from './import'
 import { digits } from './money'
+import { cleanPayee, foreignAmount, payeeCore, ruleId } from './payee'
 import { Account, Data, live } from './types'
 
 export interface BankTx { ref: string | null; amount: string; currency: string; side: 'CRDT' | 'DBIT' | null; date: string | null; name: string; text: string[] }
@@ -29,7 +30,8 @@ const digest = (t: string) => {
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
   return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0')
 }
-export interface BankWrite { kind: 'tx'; id: string; patch: Record<string, unknown>; auto?: string }
+// Automatic writes carry a date and a step, so that every manual edit takes precedence
+export interface BankWrite { kind: 'tx' | 'rule'; id: string; patch: Record<string, unknown>; auto?: string; step?: number }
 // Changes for all assigned accounts. New entries get the same id on every device, so simultaneous imports do not double them.
 export function bankChanges(data: Data, bank: BankData): BankWrite[] {
   const fresh: { a: Account; r: MatchedRow; id: string }[] = []
@@ -45,11 +47,20 @@ export function bankChanges(data: Data, bank: BankData): BankWrite[] {
       if (i >= 0) left.splice(i, 1); else if (!data.tx.has(id)) fresh.push({ a, r, id })
     }
     const completed = importChanges(rows.filter(r => r.state === 'match'), a, data, () => '', false).flatMap((w): BankWrite[] => { const old = data.tx.get(w.id) as unknown as Record<string, unknown>, patch = Object.fromEntries(Object.entries(w.patch).filter(([k, v]) => old[k] !== v)); return Object.keys(patch).length ? [{ kind: 'tx', id: w.id, patch }] : [] })
+    // Entries from before the short names: the bank name is added, and unchanged ones receive the short name
+    const older = rows.filter(r => r.state === 'known').flatMap((r): BankWrite[] => {
+      const t = data.tx.get(r.txId!)!, raw = r.payee.replace(/\s+/g, ' ').trim(), imported = cleanPayee(r.payee, r.memo), core = payeeCore(r.payee, r.memo), auto = { auto: r.date, step: 1 }
+      if (t.imported !== undefined || t.deleted) return []
+      if (t.review && t.payee === raw) return [{ kind: 'tx', id: t.id, patch: { imported, payee: r.name, ...(t.memo ? {} : { memo: importedMemo(r) }), ...(t.categoryId || t.splits?.length || !r.categoryId || a.kind === 'tracking' ? {} : { categoryId: r.categoryId }), ...(t.origCurrency ? {} : foreignAmount(r.payee, r.amount, a.currency)) }, ...auto }]
+      // A name that was changed by hand becomes a renaming rule
+      const renamed = t.id.includes('-bank-') && t.payee && t.payee !== raw && t.payee !== imported && !t.transferId && core && !data.rule.has(ruleId(core))
+      return [{ kind: 'tx', id: t.id, patch: { imported }, ...auto }, ...(renamed ? [{ kind: 'rule' as const, id: ruleId(core), patch: { contains: core, exact: true, from: imported, payee: t.payee, sort: 0 }, ...auto }] : [])]
+    })
     // Another device may have completed a manual entry while this one created a new entry for the same row
     const seen = new Map<string, string[]>()
     for (const t of live(data.tx)) if (t.accountId === a.id && t.importKey) seen.set(t.importKey, [...(seen.get(t.importKey) ?? []), t.id])
     const doubled = [...seen.values()].filter(l => l.length > 1 && l.some(id => !id.includes('-bank-'))).flatMap(l => l.filter(id => id.includes('-bank-') && data.tx.get(id)!.review)).map((id): BankWrite => ({ kind: 'tx', id, patch: { deleted: true } }))
-    return [...completed, ...doubled]
+    return [...completed, ...older, ...doubled]
   })
   // Opposite amounts of the same day in two budget accounts are the two sides of a transfer, if there is only one candidate each
   const other = (x: typeof fresh[number]) => { const l = fresh.filter(y => y.a.id !== x.a.id && y.a.currency === x.a.currency && y.a.kind !== 'tracking' && x.a.kind !== 'tracking' && y.r.amount === -x.r.amount && y.r.date === x.r.date); return l.length === 1 ? l[0] : null }

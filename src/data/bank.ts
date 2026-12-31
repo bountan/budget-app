@@ -84,7 +84,7 @@ export class Bank {
     if (moved || state !== this.done) {
       for (const path of RESULTS) if (this.kept.results[path]) {
         const c = bankChanges(this.b.store.data, this.kept.results[path])
-        if (c.length) { this.b.store.enter(c.map(({ auto, ...w }) => ({ ...w, ...(auto ? { at: autoStamp(auto) } : {}) }))); changed = true }
+        if (c.length) { this.b.store.enter(c.map(({ auto, step, ...w }) => ({ ...w, ...(auto ? { at: autoStamp(auto, step) } : {}) }))); changed = true }
       }
       this.done = state
     }

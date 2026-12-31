@@ -43,8 +43,8 @@ export function BankPage({ sv, onSync }: { sv: Services; onSync: () => void }) {
       {late && <p className="note">No answer after five minutes. The page <a target="_blank" rel="noopener" href={`${git}/actions`}>Actions</a> shows whether the job "Bank" exists and has run.</p>}</>}
     {open && <><p>The approval page of the bank is ready. After the approval, the browser returns to this app.</p>
       {/^https:\/\//.test(status!.url ?? '') && <a className="primary" id="bank-open" target="_blank" rel="noopener" href={status!.url}>Open the bank</a>}
-      <Field label="Code" hint="Only needed when the bank returned to a browser without this budget, which then shows a code."><input id="bank-code" autoComplete="off" autoCapitalize="none" autoCorrect="off" value={code} onChange={e => setCode(e.target.value)} /></Field>
-      <button className="plain" disabled={busy || !code.trim()} onClick={() => act(() => k.code(code))}>Use this code</button></>}
+      <form onSubmit={e => { e.preventDefault(); if (!busy && code.trim()) act(() => k.code(code)) }}><Field label="Code" hint="Only needed when the bank returned to a browser without this budget, which then shows a code."><input id="bank-code" autoComplete="off" autoCapitalize="none" autoCorrect="off" value={code} onChange={e => setCode(e.target.value)} /></Field>
+      <button className="plain" disabled={busy || !code.trim()}>Use this code</button></form></>}
     {ready && <>
       <h3>Accounts</h3>
       <ul className="bank-accounts">{data.accounts.map(x => {
@@ -55,7 +55,7 @@ export function BankPage({ sv, onSync }: { sv: Services; onSync: () => void }) {
       })}</ul>
       <p className="hint">Only accounts with the same currency can be assigned. Entries with the same amount within seven days are completed instead of doubled. An opening balance already contains all earlier entries, so the import starts after it.</p>
       <dl><div><dt>Last fetch</dt><dd>{time(data.at)}</dd></div>{status?.until && <div><dt>Approval valid until</dt><dd>{dateLabel(status.until.slice(0, 10))}</dd></div>}</dl>
-      {!k.waiting && <>{!k.expired && <button className="primary" disabled={busy} onClick={() => act(() => k.fetchNow())}>Fetch now</button>}<small>Banks allow about four fetches per day. Three of them are scheduled.</small></>}</>}
+      {!k.waiting && <>{!k.expired && <button className="primary" data-enter="off" disabled={busy} onClick={() => act(() => k.fetchNow())}>Fetch now</button>}<small>Banks allow about four fetches per day. Three of them are scheduled.</small></>}</>}
     {link && !k.waiting && !ready && !open && start}
     {link && (ready || open || late) && (form || (k.expired && !open && !k.waiting) ? start : <button className="plain" onClick={() => setForm(true)}>{open || late ? 'Start again' : 'Renew the approval'}</button>)}
     {link && (leave ? <div className="panel"><p>The approval is withdrawn and the delivered files are removed. Imported transactions stay.</p><button className="danger" disabled={busy} onClick={() => act(async () => { await k.stop(); setLeave(false) })}>Disconnect the bank</button></div> : <button className="plain" onClick={() => setLeave(true)}>Disconnect the bank</button>)}

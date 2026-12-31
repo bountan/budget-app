@@ -1,8 +1,9 @@
 // Migration from a YNAB export: register file with all transactions, plan file with assigned amounts.
-import { guessDateOrder, guessDelimiter, parseCsv, parseDate, Write } from './import'
-import { MONTHS, dayNumber } from './dates'
+import { guessDateOrder, guessDelimiter, matchRows, parseCsv, parseDate, Write } from './import'
+import { MONTHS, addDays, dayNumber } from './dates'
 import { parseAmount } from './money'
-import { AccountKind, INCOME } from './types'
+import { bankName, similarPayee } from './payee'
+import { Account, AccountKind, Data, INCOME, Tx, live } from './types'
 
 export const isRegister = (text: string) => { const h = parseCsv(text.slice(0, 2000), guessDelimiter(text.slice(0, 2000)))[0] ?? []; return ['Account', 'Payee', 'Outflow', 'Inflow'].every(k => h.includes(k)) }
 export const isPlan = (text: string) => { const h = parseCsv(text.slice(0, 2000), guessDelimiter(text.slice(0, 2000)))[0] ?? []; return h.includes('Month') && (h.includes('Assigned') || h.includes('Budgeted')) }
@@ -60,4 +61,48 @@ export function readYnab(register: string, plan: string | null, currency: string
   const balances = [...accounts].map(([name, a]) => ({ name, amount: a.sum, kind: chosen[name]?.kind ?? (cards.has(name) ? 'credit' as const : a.categorized ? 'cash' as const : 'tracking' as const), currency: chosen[name]?.currency ?? currency }))
   balances.forEach((b, sort) => changes.push({ kind: 'account', id: accounts.get(b.name)!.id, patch: { name: b.name, currency: b.currency, kind: b.kind, sort } }))
   return { changes, balances, transactions, categories: cats.size, groups: groups.size, assignments: changes.filter(c => c.kind === 'assign').length, first, last, failed, openTransfers: [...open.values()].flat().length }
+}
+
+// Bank entries of the current budget that a migration takes over
+const fromBank = (data: Data, accountId: string) => [...data.tx.values()].filter(t => t.accountId === accountId && !!t.importKey)
+export const bankAccounts = (data: Data) => live(data.account).filter(a => a.bankId || fromBank(data, a.id).some(t => !t.deleted))
+export interface Kept { changes: Write[]; merged: number; added: number }
+// Joins the migrated history with the bank entries that exist already. links assigns YNAB account names to accounts of the current budget.
+// The changes belong after the removal of the current data.
+export function keepBank(result: YnabResult, data: Data, links: Record<string, string>): Kept {
+  const changes: Write[] = [], fresh = new Map(result.changes.filter(c => c.kind === 'tx').map(c => [c.id, { id: c.id, ...c.patch } as Tx])), moved = new Map<string, Tx>()
+  // Categories and groups are compared by name
+  const names = new Map(result.changes.filter(c => c.kind === 'category').map(c => [String(c.patch.name).toLowerCase(), c.id])), category = (id: string | null | undefined) => (!id || id === INCOME ? id ?? null : names.get(data.category.get(id)?.name.toLowerCase() ?? '') ?? null)
+  let merged = 0
+  for (const c of result.changes) {
+    const old = c.kind === 'account' ? data.account.get(links[String(c.patch.name)]) : undefined
+    if (!old || old.currency !== c.patch.currency) continue
+    const account = { id: c.id, ...c.patch } as Account, own = [...fresh.values()].filter(t => t.accountId === c.id), start = own.filter(t => t.starting).reduce((d, t) => (t.date > d ? t.date : d), ''), bank = fromBank(data, old.id)
+    // The starting balance of YNAB contains everything up to its date
+    const open = bank.filter(t => !t.deleted && t.date > start), view: Data = { ...data, tx: fresh, rule: new Map() }
+    const rows = matchRows(open.map(t => ({ date: t.date, amount: t.amount, payee: bankName(t), memo: '', bankId: t.id })), account, view)
+    rows.forEach((r, i) => {
+      const t = open[i]
+      if (r.state === 'match') { merged++; changes.push({ kind: 'tx', id: r.txId!, patch: { importKey: t.importKey, imported: bankName(t), date: t.date } }) }
+      else moved.set(t.id, { ...t, accountId: c.id })
+    })
+    // Deleted entries stay known, so the next delivery does not bring them back
+    for (const t of bank) if (t.deleted || t.date <= start) changes.push({ kind: 'tx', id: t.id, patch: { accountId: c.id, deleted: true } })
+    changes.push({ kind: 'account', id: c.id, patch: { bankId: old.bankId ?? null, bankSince: old.bankSince && start >= old.bankSince ? addDays(start, 1) : old.bankSince ?? null, csv: old.csv ?? null } })
+  }
+  for (const t of moved.values()) {
+    const pair = !!t.transferId && moved.has(t.transferId), categoryId = pair ? null : category(t.categoryId), splits = t.splits?.map(p => ({ ...p, categoryId: category(p.categoryId) })) ?? null
+    changes.push({ kind: 'tx', id: t.id, patch: { deleted: false, accountId: t.accountId, categoryId, splits, transferId: pair ? t.transferId : null, payee: pair ? '' : t.payee || bankName(t), review: !!t.review || (!pair && !splits && !categoryId) } })
+  }
+  // Renaming rules stay. Their categories are assigned by name.
+  for (const r of live(data.rule)) { const categoryId = category(r.categoryId); changes.push({ kind: 'rule', id: r.id, patch: r.payee || categoryId ? { categoryId } : { deleted: true } }) }
+  return { changes, merged, added: moved.size }
+}
+// Assignment proposed for the page: same name, otherwise the account with the most equal amounts
+export function guessLinks(result: YnabResult, data: Data): Record<string, string> {
+  const out: Record<string, string> = {}, used = new Set<string>(), ids = new Map(result.changes.filter(c => c.kind === 'account').map(c => [String(c.patch.name), c.id])), amounts = new Map<string, Set<string>>()
+  for (const c of result.changes) if (c.kind === 'tx') { const k = String(c.patch.accountId); amounts.set(k, (amounts.get(k) ?? new Set()).add(`${String(c.patch.date).slice(0, 7)}|${c.patch.amount}`)) }
+  const pairs = bankAccounts(data).flatMap(a => result.balances.filter(b => b.currency === a.currency).map(b => ({ a, b, score: (similarPayee(a.name, b.name) ? 5 : 0) + fromBank(data, a.id).filter(t => !t.deleted && amounts.get(ids.get(b.name)!)?.has(`${t.date.slice(0, 7)}|${t.amount}`)).length }))).filter(p => p.score > 1).sort((x, y) => y.score - x.score)
+  for (const p of pairs) if (!out[p.b.name] && !used.has(p.a.id)) { out[p.b.name] = p.a.id; used.add(p.a.id) }
+  return out
 }
