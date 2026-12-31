@@ -1,4 +1,5 @@
 // Exchange of encrypted files between devices.
+import { linkMark } from './link'
 import { Backend } from './backend'
 import { Bank } from './bank'
 import { addDays, dayNumber, today } from '../core/dates'
@@ -96,6 +97,13 @@ export class Sync {
     this.set({ on: true, error: '', offline: false, at: '' })
     await this.run()
     if (this.state.error) throw new Error(this.state.error)
+  }
+  // Address part that hands this connection to a new copy of the app, one per icon
+  async links(): Promise<((icon: string) => Promise<string>) | null> {
+    const c = await this.config(), id = c && this.remote && (await this.remote.list()).files.get(VAULT)
+    if (!c || !id) return null
+    const v = JSON.parse(await this.remote!.read(id))
+    return icon => linkMark(icon, c.key, v, c.repo, c.token)
   }
   // Replaces an expired token after a test
   async renew(token: string) {

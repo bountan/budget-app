@@ -150,7 +150,7 @@ Settings, "App lock" asks for a code when the app is opened, optionally with Fac
 
 ## Appearance
 
-Settings contain light and dark appearance, color scheme and app icon, separately for each device. An app that is already on the iPhone Home Screen keeps its icon. Settings, "App icon" describes how to install it again with another icon without losing data.
+Settings contain light and dark appearance, color scheme and app icon, separately for each device. An app that is already on the iPhone Home Screen keeps its icon. Settings, "App icon" describes how to install it again with another icon. If sync is connected, the link shown there carries repository and token, encrypted with the sync key, so the new app asks only for the passphrase. The link is valid for one day. The part with the connection stands after # and is not sent with the first request; for the installation it is kept in a cookie for at most one day, still encrypted.
 
 ## Sync timing
 
@@ -178,4 +178,4 @@ An update is a commit to the branch `main` of `budget-app`. After the run in the
 
 ## Development
 
-`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`, `node tests/link.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.

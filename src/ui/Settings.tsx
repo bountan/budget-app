@@ -91,15 +91,20 @@ function SyncPage({ sv }: { sv: Services }) {
 
 // Icon of the browser tab and of the installed app
 function IconPage() {
-  const ui = useUi(), [at, setAt] = useState(icon()), [season, setSeason] = useState<Season>(seasonOf(at)), page = iconPage(at), copy = () => navigator.clipboard.writeText(page).then(() => ui.toast('Link copied'), () => ui.toast('The link could not be copied'))
+  const ui = useUi(), sv = useServices(), [at, setAt] = useState(icon()), [season, setSeason] = useState<Season>(seasonOf(at)), [make, setMake] = useState<((icon: string) => Promise<string>) | null>(null), [mark, setMark] = useState({ icon: '', text: '' }), on = !!sv?.sync.state.on, ready = !!mark.text && mark.icon === at, page = iconPage(at)
+  // The link is prepared in advance, because the browser allows copying only directly after a tap
+  useEffect(() => { if (on) sv!.sync.links().then(f => setMake(() => f), () => {}) }, [on])
+  useEffect(() => { let live = true; make?.(at).then(text => live && setMark({ icon: at, text })); return () => { live = false } }, [make, at])
+  const copy = () => navigator.clipboard.writeText(page + (ready ? mark.text : '')).then(() => ui.toast('Link copied'), () => ui.toast('The link could not be copied'))
   return <>
     <Segments label="Season" value={season} onChange={setSeason} options={SEASONS.map((x): [Season, string] => [x, x[0].toUpperCase() + x.slice(1)])} />
     <div className="icon-list" role="group" aria-label="App icon">{ICONS.filter(i => seasonOf(i.id) === season).map(i => <button key={i.id} aria-label={i.name} aria-pressed={i.id === at} onClick={() => { setIcon(i.id); setAt(i.id) }}><img src={iconUrl(i.id)} alt="" width="60" height="60" loading="lazy" /><small>{i.name.split(',')[0]}</small></button>)}</div>
     <p className="hint">The browser tab changes at once. An app installed on a computer takes over the icon later or after a new installation.</p>
     <h3>iPhone</h3>
-    <p className="hint">An installed app keeps its icon. A different icon needs a new installation, which starts empty:</p>
-    <ol className="steps"><li>Check under Sync that all changes are sent. Without sync, save a backup file first.</li><li>Copy the link and open it in Safari.</li><li>Choose Share, "Add to Home Screen".</li><li>Open the new app and connect Sync with the same repository, token and passphrase, or restore the backup.</li><li>Delete the old app only when the budget is complete in the new one. Deleting it removes its data from the phone.</li></ol>
-    <button className="primary" onClick={copy}>Copy link for this icon</button><small className="page-link">{page}</small>
+    <p className="hint">The iPhone keeps the icon of an installed app. The app is added again with the new icon:</p>
+    {ready ? <ol className="steps"><li>Copy the link and open it in Safari.</li><li>Choose Share, "Add to Home Screen".</li><li>Open the new app and enter the passphrase.</li><li>Delete the old app only when the budget is complete in the new one.</li></ol>
+      : <ol className="steps"><li>{on ? 'Check under Sync that all changes are sent.' : 'Save a backup file, or connect Sync first.'}</li><li>Copy the link and open it in Safari.</li><li>Choose Share, "Add to Home Screen".</li><li>Open the new app and {on ? 'connect Sync with the same repository, token and passphrase' : 'restore the backup'}.</li><li>Delete the old app only when the budget is complete in the new one. Deleting it removes its data from the phone.</li></ol>}
+    <button className="primary" onClick={copy}>Copy link for this icon</button><small className="page-link">{ready ? 'The link contains the sync connection in encrypted form and is valid for one day. It is not meant for other people.' : page}</small>
   </>
 }
 

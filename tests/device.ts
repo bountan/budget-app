@@ -18,7 +18,8 @@ export const server = http.createServer((q, r) => {
 export const url = `http://localhost:${(server.address() as any).port}/budget-app/`, hub = github(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 export const browser = await chromium.launch({ executablePath: process.argv[2] ?? '/usr/bin/google-chrome' }), errors: string[] = []
 export const today = new Date(), iso = (n: number) => new Date(today.getTime() - n * 86400000).toISOString().slice(0, 10)
-export async function device(wide = false) {
+// prepare runs before the first page is opened
+export async function device(wide = false, prepare?: (c: any) => Promise<unknown>) {
   const c = await browser.newContext(wide ? { viewport: { width: 1360, height: 820 } } : { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), p = await c.newPage(); p.setDefaultTimeout(10000)
   p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text()) && errors.push(m.text()))
   await c.route('https://api.github.com/**', async r => {
@@ -36,6 +37,7 @@ export async function device(wide = false) {
     for (let d = q.get('from')!; d <= q.get('to')!; d = new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10)) for (const x of q.get('quotes')!.split(',')) rows.push({ date: d, base: 'EUR', quote: x, rate: value[x] })
     return r.fulfill({ headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(rows) })
   })
+  await prepare?.(c)
   await p.goto(url)
   return { c, p, tab: async (t: string) => { await p.click('.tabs [aria-label=Menu]'); await p.click(t === 'Settings' ? '.rail-settings' : t === 'Transactions' ? '.rail-main >> text=Transactions' : `.rail >> text="${t}"`) }, close: () => p.click('.sheet [aria-label=Close]') }
 }
