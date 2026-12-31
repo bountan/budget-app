@@ -12,6 +12,17 @@ export function memoTags(memo: string): { memo: string; tags: string[] } {
   const tags = [...memo.matchAll(HASH)].reduce((l, m) => addTag(l, m[2], []), [] as string[])
   return tags.length ? { memo: memo.replace(HASH, '$1').replace(/\s+/g, ' ').replace(/ (?=[,;.])/g, '').replace(/(\| ?)+\|/g, '|').replace(/^[\s|,;]+|[\s|,;]+$/g, ''), tags } : { memo, tags }
 }
+// Memo and tags as one line of text and back. Known tags keep their spelling.
+export const isWord = (tag: string) => memoTags(`#${tag}`).tags[0] === tag
+export const joinMemo = (memo: string, tags: string[]) => [memo, ...tags.filter(isWord).map(t => `#${t}`)].filter(Boolean).join(' ')
+export const splitMemo = (text: string, known: string[] = []) => { const r = memoTags(text); return { memo: r.memo.trim(), tags: r.tags.reduce((l, t) => addTag(l, t, known), [] as string[]) } }
+// Text cut into plain parts and #words
+export const memoParts = (text: string): { text: string; tag: boolean }[] => {
+  const out: { text: string; tag: boolean }[] = []
+  let at = 0
+  for (const m of text.matchAll(HASH)) { const from = m.index + m[1].length; out.push({ text: text.slice(at, from), tag: false }, { text: `#${m[2]}`, tag: true }); at = from + m[2].length + 1 }
+  return [...out, { text: text.slice(at), tag: false }].filter(p => p.text)
+}
 // Moves the #words of all memos into the tags of the entry
 export const readMemos = (data: Data): { kind: 'tx' | 'schedule'; id: string; patch: { memo: string; tags: string[] } }[] => (['tx', 'schedule'] as const).flatMap(kind => live(data[kind] as Map<string, { id: string; memo?: string; tags?: string[] | null; deleted?: boolean }>).flatMap(x => { const r = memoTags(x.memo ?? ''); return r.tags.length ? [{ kind, id: x.id, patch: { memo: r.memo, tags: r.tags.reduce((l, t) => addTag(l, t, []), x.tags ?? []) } }] : [] }))
 export const hasTag = (t: { tags?: string[] | null }, tag: string) => !!t.tags?.some(x => same(x, tag))

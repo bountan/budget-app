@@ -1,7 +1,7 @@
 // Transaction list and entry form.
-import { allTags, commonTags, hasTag } from '../core/tags'
-import { TagField } from './Tags'
-import { MouseEvent, useMemo, useRef, useState } from 'react'
+import { allTags, commonTags, hasTag, isWord, joinMemo, splitMemo } from '../core/tags'
+import { MemoField, TagField } from './Tags'
+import { Fragment, MouseEvent, useMemo, useRef, useState } from 'react'
 import { convert, monthResult } from '../core/budget'
 import { dateLabel, monthOf, today } from '../core/dates'
 import { CURRENCIES, MAIN, digits, money } from '../core/money'
@@ -26,7 +26,7 @@ export function TxRow({ t, onOpen, accountName = true, picked, onPick }: { t: Tx
       {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <button className="tx-main" aria-pressed={picked} onClick={e => onOpen(t, e)}>
         <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}{money(t.amount, a.currency)}</span>
-        <span className="meta"><span className="what">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{t.tags?.map(x => <span className="tag" key={x}>#{x}</span>)}{!!t.photos?.length && <Icon name="camera" />}</span>{t.memo && <span className="memo">{t.memo}</span>}</span>{accountName && <span className="acc">{a.name}</span>}
+        <span className="meta"><span className="what">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{!!t.photos?.length && <Icon name="camera" />}</span>{(t.memo || !!t.tags?.length) && <span className="memo">{t.tags?.map(x => <Fragment key={x}><span className="tag">#{x}</span> </Fragment>)}{t.memo}</span>}</span>{accountName && <span className="acc">{a.name}</span>}
       </button>
     </div>
   )
@@ -141,9 +141,9 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   }
   // Manually corrected amounts take precedence over the converted ones
   const [booked, setBooked] = useState<number | null>(foreign ? Math.abs(tx!.amount) : null), [received, setReceived] = useState<number | null>(into ? into.amount : plan?.received ?? null)
-  const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [memo, setMemo] = useState(tx?.memo ?? ''), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
+  const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [text, setText] = useState(() => joinMemo(tx?.memo ?? '', from?.tags ?? plan?.tags ?? [])), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
   const [splits, setSplits] = useState<{ categoryId: string | null; amount: number | null }[] | null>(tx?.splits?.length ? tx.splits.map(x => ({ ...x, amount: Math.abs(x.amount) })) : null)
-  const [tried, setTried] = useState(false), [always, setAlways] = useState(true), [tags, setTags] = useState<string[]>(from?.tags ?? plan?.tags ?? []), [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
+  const [tried, setTried] = useState(false), [always, setAlways] = useState(true), [odd, setOdd] = useState<string[]>(() => (from?.tags ?? plan?.tags ?? []).filter(t => !isWord(t))), [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
   const payees = useMemo(() => [...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort(), [])
   const converted = amount === null ? null : convert(amount, cur, own, date, s.rates), native = cur === own ? amount : booked ?? converted
   const arriving = amount === null ? null : own === target ? amount : received ?? convert(amount, own, target, date, s.rates)
@@ -160,10 +160,12 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   const save = () => {
     if (problem || native === null) { setTried(true); if (!amount) document.getElementById('amount')?.focus(); return }
     if (!tx) { remember('account', acc); if (mode !== 'transfer' && MAIN.includes(cur)) remember(`currency:${acc}`, cur) }
-    const changes: Change[] = [], base = { date, memo: memo.trim(), review: false, deleted: false, ...(tags.length || from?.tags?.length ? { tags } : {}) }
+    // Every #word of the memo is stored as a tag
+    const { memo, tags: words } = splitMemo(text, allTags(d).map(t => t.name)), tags = [...words, ...odd]
+    const changes: Change[] = [], base = { date, memo, review: false, deleted: false, ...(tags.length || from?.tags?.length ? { tags } : {}) }
     const sign = mode === 'in' ? 1 : -1, parts: Split[] | null = splits?.length && mode !== 'transfer' ? splits.filter(p => p.amount).map(p => ({ categoryId: p.categoryId, amount: sign * p.amount! })) : null
     if (planned) {
-      const id = plan?.id ?? newId(), v: Schedule = { id, accountId: acc, amount: sign * amount!, payee: mode === 'transfer' ? '' : payee.trim(), memo: memo.trim(), categoryId: parts || !needsCategory ? null : cat, start: date, every: every || 'once', currency: mode !== 'transfer' && cur !== own ? cur : null, toAccountId: mode === 'transfer' ? to : null, received: mode === 'transfer' && own !== target ? received : null, splits: parts, ...(tags.length || plan?.tags?.length ? { tags } : {}) }
+      const id = plan?.id ?? newId(), v: Schedule = { id, accountId: acc, amount: sign * amount!, payee: mode === 'transfer' ? '' : payee.trim(), memo, categoryId: parts || !needsCategory ? null : cat, start: date, every: every || 'once', currency: mode !== 'transfer' && cur !== own ? cur : null, toAccountId: mode === 'transfer' ? to : null, received: mode === 'transfer' && own !== target ? received : null, splits: parts, ...(tags.length || plan?.tags?.length ? { tags } : {}) }
       const undo = s.write([{ kind: 'schedule', id, patch: { ...v, deleted: false } }]), before = d.tx.size
       if (services) services.backend.enterDue(today()); else s.enter(dueChanges(s.data, today(), s.rates))
       ui.toast(plan ? 'Planned transaction updated' : 'Transaction planned', s.data.tx.size > before ? undefined : undo)
@@ -207,8 +209,8 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       ) : <button className="plain" onClick={() => setSplits([{ categoryId: cat, amount: native }, { categoryId: null, amount: null }])}><Icon name="split" />Split across categories</button>)}
       <Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
       {(plan || !tx) && <Field icon="repeat" label="Repeat"><select id="repeat" value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
-      <Field icon="note" label="Memo"><input id="memo" value={memo} onChange={e => setMemo(e.target.value)} /></Field>
-      <Field icon="tag" label="Tags"><TagField id="tags" value={tags} onChange={setTags} /></Field>
+      <Field icon="note" label="Memo"><MemoField id="memo" value={text} onChange={setText} /></Field>
+      {odd.length > 0 && <Field icon="tag" label="Tags"><span className="tag-field">{odd.map(t => <button type="button" className="tag" key={t} aria-label={`Remove tag ${t}`} onClick={() => setOdd(odd.filter(x => x !== t))}>#{t}<Icon name="close" /></button>)}</span></Field>}
       {services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}
       </div>
       {problem && tried && <p className="note bad" role="alert">{problem}</p>}

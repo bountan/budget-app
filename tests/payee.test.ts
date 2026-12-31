@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bankChanges, BankData } from '../src/core/bank'
 import { importChanges, importedMemo, matchRows } from '../src/core/import'
 import { cleanPayee, findDuplicates, foreignAmount, mergePair, payeeCore, renameChanges, ruleId, similarPayee } from '../src/core/payee'
-import { addTag, allTags, byTag, memoTags, readMemos, replaceTag } from '../src/core/tags'
+import { addTag, allTags, byTag, isWord, joinMemo, memoParts, memoTags, readMemos, splitMemo, replaceTag } from '../src/core/tags'
 import { Store, deleteAccount } from '../src/data/store'
 import { Account, Data, INCOME, emptyData, live } from '../src/core/types'
 import { readGoal, readPlan } from '../src/core/ynabapi'
@@ -98,6 +98,11 @@ describe('tags', () => {
     expect(addTag([], 'summer trip', [])).toEqual(['summertrip']); expect(memoTags('#lake26 | FX[-10.00USD>-70.00DKK#250101]')).toEqual({ memo: 'FX[-10.00USD>-70.00DKK#250101]', tags: ['lake26'] })
     expect(memoTags('Lunch #work, with Kim #Work #lake2026')).toEqual({ memo: 'Lunch , with Kim'.replace(' ,', ','), tags: ['work', 'lake2026'] }); expect(memoTags('Invoice #4711 a#b')).toEqual({ memo: 'Invoice #4711 a#b', tags: [] }); expect(memoTags('#trip')).toEqual({ memo: '', tags: ['trip'] })
     const s = new Store(); s.write([acc('a'), tx('1', '2026-12-05', -5, 'P', { memo: 'Bus #trip', tags: ['work'] }), tx('2', '2026-12-05', -5, 'P', { memo: 'Bus' })] as any); s.write(readMemos(s.data)); expect(s.data.tx.get('1')).toMatchObject({ memo: 'Bus', tags: ['work', 'trip'] }); expect(readMemos(s.data)).toEqual([])
+  })
+  it('stand in the memo as #words', () => {
+    expect(joinMemo('Dinner', ['trip', 'two words'])).toBe('Dinner #trip'); expect(joinMemo('', ['trip'])).toBe('#trip'); expect([isWord('trip'), isWord('two words'), isWord('2026')]).toEqual([true, false, false])
+    expect(splitMemo(' Dinner #TRIP #new ', ['trip'])).toEqual({ memo: 'Dinner', tags: ['trip', 'new'] }); expect(splitMemo('Invoice #4711')).toEqual({ memo: 'Invoice #4711', tags: [] })
+    expect(memoParts('A #b, #4 #c')).toEqual([{ text: 'A ', tag: false }, { text: '#b', tag: true }, { text: ', #4 ', tag: false }, { text: '#c', tag: true }])
   })
   it('adds, renames, counts and sums tags', () => {
     expect(addTag(['Trip'], ' #trip', [])).toEqual(['Trip']); expect(addTag([], 'WORK', ['Work'])).toEqual(['Work'])

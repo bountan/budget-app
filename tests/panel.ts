@@ -29,7 +29,8 @@ await p.click('.fab'); await p.fill('#amount', '9000'); await p.fill('#payee', '
 // Spending trends: the note names one part, a click opens the group, then a category, the title leads back
 await p.click('.fab'); await p.fill('#amount', '3000'); await p.fill('#payee', 'Shop'); await p.selectOption('#category', { index: 3 }); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
 await p.click('.rail-main >> text=Reports'); await p.waitForSelector('text=Average monthly spending'); assert.equal(await p.locator('.monthly, .shares').count(), 0)
-const bar = async (n: number) => { const r = (await p.locator('.chart rect.part').nth(n).boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.6); return [r.x + r.width / 2, r.y + r.height * 0.6] as const }, note = () => p.innerText('.part-tip')
+// The chart takes its final size shortly after it appears
+const bar = async (n: number) => { await p.waitForTimeout(250); const r = (await p.locator('.chart rect.part').nth(n).boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.6); return [r.x + r.width / 2, r.y + r.height * 0.6] as const }, note = () => p.innerText('.part-tip')
 await bar(0); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/); let at = await bar(0); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2)
 at = await bar(1); assert.match(await note(), /Food\s+kr\.\s9000\.00\s+75\.0% of total/); await shot('section'); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Food'); assert.equal(await p.locator('.chart rect.part').count(), 1); await shot('focus')
 await p.click('.crumbs button >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2); await p.click('.crumbs button >> text=Spending trends'); assert.equal(await p.locator('.crumbs').count(), 0)
