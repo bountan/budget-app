@@ -24,7 +24,7 @@ export interface Target {
   type: TargetType; amount: number; currency: string
   // ISO weekday 1-7 for weekly targets
   weekday?: number
-  // Due month YYYY-MM for by-date targets
+  // Due month YYYY-MM of an amount to reach, empty when there is no date
   due?: string
   // Repeat interval in months for by-date targets, 0 for one-time
   every?: number

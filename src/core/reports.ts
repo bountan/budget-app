@@ -92,3 +92,13 @@ export function savingsRate(b: Budget, months: string[]) {
     return { month, rate: income > 0 ? (income - spent) / income : null }
   })
 }
+// Months the money in the budget accounts would last, seen from the end of each month: balance divided by the average spending
+// of the up to twelve full months before. Past months need three full months, the present one needs one.
+export function runway(data: Data, b: Budget, rates: Rates, months: string[]) {
+  const now = monthOf(b.today), accounts = live(data.account).filter(a => a.kind !== 'tracking'), txs = live(data.tx), first = months[0] ? addMonths(months[0], -12) : now, all = Array.from({ length: months.length + 13 }, (_, i) => addMonths(first, i)), spent = new Map(incomeVsSpending(b, all).map(x => [x.month, x.spending]))
+  return months.map(month => {
+    const last = month < now ? month : addMonths(now, -1), full = Array.from({ length: 12 }, (_, i) => addMonths(last, i - 11)).filter(m => m >= b.first), average = full.length ? Math.round(full.reduce((n, m) => n + (spent.get(m) ?? 0), 0) / full.length) : 0
+    const end = monthEnd(month), at = end < b.today ? end : b.today, cash = accounts.reduce((n, a) => n + convert(month === now ? b.balances.get(a.id) ?? 0 : txs.reduce((k, t) => (t.accountId === a.id && t.date <= end ? k + t.amount : k), 0), a.currency, b.currency, at, rates), 0)
+    return { month, cash, average, length: average > 0 && full.length >= (month === now ? 1 : 3) ? Math.max(0, cash / average) : null }
+  })
+}

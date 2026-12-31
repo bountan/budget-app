@@ -6,7 +6,7 @@ import { money, plain } from '../core/money'
 import { REPEAT, upcoming } from '../core/schedule'
 import { INCOME, Schedule, Tx, live } from '../core/types'
 import { isTransfer } from '../data/store'
-import { Icon, useStore, useWide } from './kit'
+import { Icon, useStore, useWide, SideHandle } from './kit'
 import { TxRow, longDate } from './Transactions'
 
 export function Calendar({ onTx, onPlan }: { onTx: (t: Tx) => void; onPlan: (s: Schedule) => void }) {
@@ -37,6 +37,7 @@ export function Calendar({ onTx, onPlan }: { onTx: (t: Tx) => void; onPlan: (s: 
       <main><div className="calendar-head">{head}<button className="tool text" onClick={() => setDay(now)}>Today</button><span className="gap" />{stats}</div>
         <div className="month-table"><div className="names">{names}</div><div className="cells">{cells.map(d => { const l = lines(d), room = l.length > 3 ? 2 : 3; return <button key={d} aria-label={`${longDate(d)}, ${l.length} ${l.length === 1 ? 'entry' : 'entries'}`} aria-pressed={d === day} className={mark(d)} onClick={() => setDay(d)}><b>{Number(d.slice(8))}</b>{l.slice(0, room).map(x => <span key={x.id} className={x.type}><em>{x.name}</em><i className="num">{x.text}</i></span>)}{l.length > room && <small>{l.length - room} more</small>}</button> })}</div></div>
       </main>
+      <SideHandle />
       <aside className="side agenda">{timeline}{hint}</aside>
     </div>
   )

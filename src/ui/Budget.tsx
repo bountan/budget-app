@@ -1,12 +1,13 @@
 // Monthly budget: envelopes, budgeting money, goals.
+import { flushSync } from 'react-dom'
 import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core/budget'
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
-import { calculate, editable, money, symbol } from '../core/money'
+import { calculate, editable, money, symbol, plain } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, orderedCategories, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
-import { AmountInput, CategorySelect, Field, Icon, Money, NoteBox, Sheet, useStore, useUi, useWide } from './kit'
+import { AmountInput, CategorySelect, Field, Icon, Money, NoteBox, Sheet, useStore, useUi, useWide, SideHandle } from './kit'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type Filter = 'all' | 'needs' | 'overspent' | 'available' | 'goals'
@@ -17,10 +18,11 @@ function status(c: Category, m: CategoryMonth, month: string) {
   const b = store.budget(month), cur = b.currency, need = underfunded(c, m, month, cur, store.rates, b.today), t = c.target, funded = Math.max(0, m.carry + m.assigned), used = Math.max(0, -m.activity), over = Math.max(0, -m.available), left = Math.max(0, m.available)
   const goal = t?.type === 'bydate' ? convert(t.amount, t.currency, cur, b.today, store.rates) : 0
   // Dated goals are measured against the whole amount, other bars against the money of this month
+  const open = !!goal && !t!.due // Amount to reach without a date
   const total = goal ? Math.max(goal, funded) : Math.max(funded + (over ? 0 : need), used, 1), part = (v: number) => Math.min(100, v / total * 100)
   const tone = over ? 'red' : need ? 'yellow' : left ? 'green' : 'grey'
-  const text = over ? `Overspent by ${money(over, cur)}` : need ? `${money(need, cur)} needed${goal ? ` this month` : ''}` : goal ? (left >= goal ? 'Funded' : `On track for ${monthLabel(dueMonth(t!, month))}`) : used && !left ? 'Fully spent' : used ? `Spent ${money(used, cur)} of ${money(funded, cur)}` : t ? 'Funded' : ''
-  return { need, over, left, tone, text, goal: !!t, done: !!t && !need && !over, used: goal ? 0 : part(Math.min(used, funded)), solid: goal ? part(left) : part(left), red: over ? Math.max(6, part(over)) : 0, share: t && need && funded + need ? Math.round(funded / (funded + need) * 100) : 100 }
+  const text = over ? `Overspent by ${money(over, cur)}` : need ? `${money(need, cur)} needed${goal ? ` this month` : ''}` : goal ? (left >= goal ? 'Funded' : open ? `${money(left, cur)} of ${money(goal, cur)}` : `On track for ${monthLabel(dueMonth(t!, month))}`) : used && !left ? 'Fully spent' : used ? `Spent ${money(used, cur)} of ${money(funded, cur)}` : t ? 'Funded' : ''
+  return { need, over, left, tone, text, goal: !!t, done: !!t && !need && !over && (!open || left >= goal), used: goal ? 0 : part(Math.min(used, funded)), solid: goal ? part(left) : part(left), red: over ? Math.max(6, part(over)) : 0, share: open ? Math.round(part(left)) : t && need && funded + need ? Math.round(funded / (funded + need) * 100) : 100 }
 }
 const GoalMark = ({ s }: { s: ReturnType<typeof status> }) => s.done ? <span className="goal done" title="Goal funded"><Icon name="check" /></span> : <span className={`goal ${s.tone}`} title={`Goal: ${s.text}`} style={{ background: `conic-gradient(currentColor ${s.share}%, transparent 0)` }} />
 
@@ -83,6 +85,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
           )
         })}
       </main>
+      {wide && <SideHandle />}
       {wide && <aside className="side">{chosen ? <><header><h2>{chosen.name}</h2><button className="icon-button" aria-label="Close details" onClick={() => setSelected(null)}><Icon name="close" /></button></header><CategoryDetails key={chosen.id + month} c={chosen} month={month} onMove={() => setDialog({ type: 'move', id: chosen.id })} /></> : <><header><h2>{monthLabel(month)}</h2></header><MonthOverview month={month} r={r} onPick={setSelected} /></>}</aside>}
       {dialog?.type === 'category' && target && <Sheet title={target.name} onClose={close}><CategoryDetails c={target} month={month} onMove={() => setDialog({ type: 'move', id: target.id })} onBudgeted={() => setDialog({ type: 'budgeted', id: target.id })} /></Sheet>}
       {dialog?.type === 'budgeted' && target && <BudgetedSheet c={target} month={month} onClose={close} onMove={() => setDialog({ type: 'move', id: target.id })} onDetails={() => setDialog({ type: 'category', id: target.id })} />}
@@ -108,7 +111,7 @@ function BudgetCell({ id, name, value, currency, month }: { id: string; name: st
     const cells = [...document.querySelectorAll<HTMLInputElement>('.cell')], next = cells[cells.indexOf(e.currentTarget) + by]
     if (next) next.focus(); else e.currentTarget.blur()
   }
-  return <input className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} title="Sums such as 3100+200 are possible" value={text ?? money(value, currency)} onFocus={e => { setText(editable(value, currency)); const el = e.target; setTimeout(() => el.select()) }} onChange={e => setText(e.target.value)} onBlur={save} onKeyDown={key} />
+  return <input className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} title="Sums such as 3100+200 are possible" value={text ?? money(value, currency)} onFocus={e => { const el = e.target, start = editable(value, currency); flushSync(() => setText(start)); el.select(); setTimeout(() => { if (el.value === start) el.select() }) }} onChange={e => setText(e.target.value)} onBlur={save} onKeyDown={key} />
 }
 
 const Diff = ({ label, from, to, c }: { label: string; from: number; to: number; c: string }) => <div><dt>{label}</dt><dd><span className="num before">{money(from, c)}</span><Icon name="right" /><Money v={to} c={c} /></dd></div>
@@ -160,7 +163,7 @@ function AutoBudget({ month, only }: { month: string; only?: string }) {
   return <>
     <ul className="auto">{(Object.keys(AUTO_LABELS) as AutoOption[]).map(o => <li key={o}><button aria-pressed={o === option} onClick={() => (only ? apply(o) : setOption(o === option ? null : o))}><span>{AUTO_LABELS[o]}</span><b className="num">{money(autoAssign(o, s.data, b, month, s.rates, set).total, cur)}</b></button></li>)}</ul>
     {plan && !only && <div className="preview">{!plan.changes.size ? <p>{option === 'underfunded' && plan.total > 0 ? 'No money is left to budget.' : 'No category would change.'}</p> : <>
-      <ul>{[...plan.changes].map(([id, v]) => <li key={id}><span>{s.data.category.get(id)?.name}</span><span className="num">{money(r.cats.get(id)?.assigned ?? 0, cur)} to {money(v, cur)}</span></li>)}</ul><p>Ready to budget afterwards: <Money v={r.ready - plan.delta} c={cur} /></p><button className="primary" onClick={() => apply(option!)}>Apply</button></>}</div>}
+      <div className="plan"><table><thead><tr><th>Category</th><th>Now</th><th>New</th></tr></thead><tbody>{[...plan.changes].map(([id, v]) => <tr key={id}><td>{s.data.category.get(id)?.name}</td><td className="num">{plain(r.cats.get(id)?.assigned ?? 0, cur)}</td><td className="num">{plain(v, cur)}</td></tr>)}</tbody></table></div><p className="after"><span>Ready to budget afterwards</span><Money v={r.ready - plan.delta} c={cur} /></p><button className="primary" onClick={() => apply(option!)}>Apply</button></>}</div>}
   </>
 }
 
@@ -225,20 +228,21 @@ function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month:
 
 const describe = (t: Target, month: string) => {
   const a = money(t.amount, t.currency)
-  return t.type === 'monthly' ? `Set aside ${a} each month` : t.type === 'refill' ? `Refill up to ${a} each month` : t.type === 'weekly' ? `Set aside ${a} every ${DAYS[(t.weekday ?? 1) - 1]}` : `Have ${a} by ${monthLabel(dueMonth(t, month))}${t.every ? `, every ${t.every} months` : ''}`
+  return t.type === 'monthly' ? `Set aside ${a} each month` : t.type === 'refill' ? `Refill up to ${a} each month` : t.type === 'weekly' ? `Set aside ${a} every ${DAYS[(t.weekday ?? 1) - 1]}` : `Reach ${a}${t.due ? ` by ${monthLabel(dueMonth(t, month))}` : ''}${t.due && t.every ? `, every ${t.every} months` : ''}`
 }
 function TargetForm({ c, month, onDone }: { c: Category; month: string; onDone: () => void }) {
   const s = useStore(), cur = s.budget(month).currency, t = c.target
   const [type, setType] = useState<TargetType>(t?.type ?? 'monthly'), [amount, setAmount] = useState<number | null>(t ? convert(t.amount, t.currency, cur, today(), s.rates) : null)
-  const [weekday, setWeekday] = useState(t?.weekday ?? 1), [due, setDue] = useState(t?.due ?? addMonths(month, 6)), [every, setEvery] = useState(t?.every ?? 0)
+  const [weekday, setWeekday] = useState(t?.weekday ?? 1), [due, setDue] = useState(t?.due ?? addMonths(month, 6)), [every, setEvery] = useState(t?.every ?? 0), [dated, setDated] = useState(!t || t.type !== 'bydate' || !!t.due)
   const save = (value: Target | null) => { s.write([{ kind: 'category', id: c.id, patch: { target: value } }]); onDone() }
   return (
     <div className="panel">
-      <Field label="Type"><select id="target-type" value={type} onChange={e => setType(e.target.value as TargetType)}><option value="monthly">Set aside an amount each month</option><option value="refill">Refill up to an amount each month</option><option value="weekly">Set aside an amount each week</option><option value="bydate">Have an amount by a month</option></select></Field>
+      <Field label="Type"><select id="target-type" value={type} onChange={e => setType(e.target.value as TargetType)}><option value="bydate">Reach an amount</option><option value="monthly">Set aside each month</option><option value="refill">Refill each month</option>{t?.type === 'weekly' && <option value="weekly">Set aside each week</option>}</select></Field>
       <Field label="Amount"><AmountInput id="target-amount" value={amount} currency={cur} onChange={setAmount} /></Field>
       {type === 'weekly' && <Field label="Weekday"><select id="target-day" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>{DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></Field>}
-      {type === 'bydate' && <><MonthField label="Due" value={due} onChange={setDue} /><Field label="Repeat"><select id="target-every" value={every} onChange={e => setEvery(Number(e.target.value))}><option value={0}>Once</option><option value={3}>Every 3 months</option><option value={6}>Every 6 months</option><option value={12}>Every year</option>{![0, 3, 6, 12].includes(every) && <option value={every}>Every {every} months</option>}</select></Field></>}
-      <button className="primary" data-missing="Enter an amount." disabled={!amount || amount <= 0} onClick={() => save({ type, amount: amount!, currency: cur, ...(type === 'weekly' ? { weekday } : {}), ...(type === 'bydate' ? { due, every } : {}) })}>Save goal</button>
+      {type === 'bydate' && <Field label="When"><select id="target-when" value={dated ? 'month' : 'any'} onChange={e => setDated(e.target.value === 'month')}><option value="month">By a month</option><option value="any">No date</option></select></Field>}
+      {type === 'bydate' && dated && <><MonthField label="Due" value={due} onChange={setDue} /><Field label="Repeat"><select id="target-every" value={every} onChange={e => setEvery(Number(e.target.value))}><option value={0}>Once</option><option value={3}>Every 3 months</option><option value={6}>Every 6 months</option><option value={12}>Every year</option>{![0, 3, 6, 12].includes(every) && <option value={every}>Every {every} months</option>}</select></Field></>}
+      <button className="primary" data-missing="Enter an amount." disabled={!amount || amount <= 0} onClick={() => save({ type, amount: amount!, currency: cur, ...(type === 'weekly' ? { weekday } : {}), ...(type === 'bydate' ? (dated ? { due, every } : { every: 0 }) : {}) })}>Save goal</button>
       {t && <button className="danger" onClick={() => save(null)}>Remove goal</button>}
     </div>
   )

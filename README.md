@@ -118,7 +118,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 
 - The overview shows three key figures and widgets. Widgets can be added, moved, resized and removed.
 - Reports cover 6, 12 or 24 months or all dates. The arrows move the period. Spending trends, spending by category and net worth can be limited to categories or accounts.
-- "Runway" is the money in the budget accounts (without tracking accounts) divided by the average spending of the full months in the period.
+- "Runway" is the money in the budget accounts (without tracking accounts) divided by the average spending of the up to twelve full months before. The curve shows it for the end of each month up to the present one.
 
 ## Currency of an account
 
@@ -178,4 +178,4 @@ An update is a commit to the branch `main` of `budget-app`. After the run in the
 
 ## Development
 
-`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.

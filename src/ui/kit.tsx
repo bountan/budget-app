@@ -1,5 +1,5 @@
 // Shared interface elements.
-import { ReactNode, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { digits, editable, money, parseAmount, symbol } from '../core/money'
 import { Data, INCOME } from '../core/types'
 import { orderedCategories } from '../core/targets'
@@ -124,4 +124,27 @@ export async function saveFile(name: string, text: string, type: string) {
   // Installed iPhone apps save files through the share menu
   if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] }) && !matchMedia('(pointer: fine)').matches) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') throw e } return }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+
+// Handle on the edge of the side panel. The width is kept per device; a double click restores the original one.
+const SIDE = 'budget-side', SIDE_WIDTH = 312, SIDE_MAX = 720
+const sideWidth = () => { try { return Number(localStorage.getItem(SIDE)) || SIDE_WIDTH } catch { return SIDE_WIDTH } }
+const showSide = (w: number) => document.documentElement.style.setProperty('--side', `${w}px`)
+showSide(sideWidth())
+export function SideHandle() {
+  const [width, setWidth] = useState(sideWidth), [held, setHeld] = useState(false)
+  // The main column keeps at least 460 px, as in the style sheet
+  const fit = (w: number, box: Element) => Math.round(Math.max(SIDE_WIDTH - 32, Math.min(w, SIDE_MAX, Math.max(SIDE_WIDTH, box.clientWidth - 460))))
+  const put = (w: number, keep = true) => { showSide(w); setWidth(w); if (keep) try { localStorage.setItem(SIDE, String(w)) } catch { /* The width then lasts until the app is closed */ } }
+  const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button) return
+    const el = e.currentTarget, box = el.parentElement!, right = box.getBoundingClientRect().right
+    e.preventDefault(); el.setPointerCapture(e.pointerId); setHeld(true)
+    let w = width
+    const move = (m: PointerEvent) => { w = fit(right - m.clientX, box); put(w, false) }
+    const end = () => { el.removeEventListener('pointermove', move); el.removeEventListener('lostpointercapture', end); setHeld(false); put(w) }
+    el.addEventListener('pointermove', move); el.addEventListener('lostpointercapture', end)
+  }
+  return <div className={`side-handle ${held ? 'held' : ''}`} role="separator" aria-orientation="vertical" aria-label="Width of the side panel" aria-valuenow={width} aria-valuemin={SIDE_WIDTH - 32} aria-valuemax={SIDE_MAX} tabIndex={0} onPointerDown={drag} onDoubleClick={() => put(SIDE_WIDTH)}
+    onKeyDown={e => { const by = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0; if (by) { e.preventDefault(); put(fit(width + by, e.currentTarget.parentElement!)) } }} />
 }

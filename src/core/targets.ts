@@ -17,6 +17,8 @@ export function targetGap(t: Target | null | undefined, m: CategoryMonth, month:
   if (t.type === 'monthly') return Math.max(0, amount - m.assigned)
   if (t.type === 'weekly') return Math.max(0, amount * weekdayCount(month, t.weekday ?? 1) - m.assigned)
   if (t.type === 'refill') return Math.max(0, amount - m.carry - m.assigned)
+  // An amount without a due month never requires money in a certain month
+  if (!t.due) return 0
   const due = dueMonth(t, month)
   if (due < month) return 0
   return Math.max(0, Math.ceil(Math.max(0, amount - m.carry) / (monthDiff(month, due) + 1)) - m.assigned)

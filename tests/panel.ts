@@ -1,0 +1,40 @@
+// Side panel, automatic budgeting, goal types and bars on the budget page of the built app.
+// Run after the build: node tests/panel.ts [path to Chrome]
+import assert from 'node:assert/strict'
+import { device, finish } from './device.ts'
+
+const a = await device(true), p = a.p, shot = (name: string) => p.screenshot({ path: `/tmp/s/k-${name}.png` })
+await p.click('text=Start with an empty budget'); await p.click('.rail-title'); await p.click('main >> text=Add account'); await p.fill('#account-name', 'Main'); await p.fill('#account-start', '90000'); await p.click('text=Save account')
+await p.click('.rail-main >> text=Budget'); await p.click('.toolbar >> text=Edit')
+const add = async (label: string, name: string) => { await p.fill(`[aria-label="${label}"]`, name); await p.press(`[aria-label="${label}"]`, 'Enter') }, names = ['Food', 'Rent', 'A category with a rather long name', 'Trip', 'Books', 'Sports', 'Gifts', 'Train', 'Phone', 'Garden']
+await add('Add group', 'Daily'); for (const n of names) await add('Add to Daily', n)
+await a.close()
+const cells = p.locator('.row input.cell'); assert.equal(await cells.count(), names.length)
+for (const [i, v] of ['18000', '6900', '1234.5', '11250.5', '43.1', '5', '52.4', '690', '348', '20'].entries()) { await cells.nth(i).fill(v); await cells.nth(i).press('Enter') }
+// Amounts form two columns with a common right edge, nothing scrolls sideways
+await p.click('.auto >> text=Reset to zero'); await p.waitForSelector('.plan')
+const edges = (n: number) => p.locator(`.plan td:nth-child(${n})`).evaluateAll((l: any[]) => [...new Set(l.map(e => Math.round(e.getBoundingClientRect().right)))].length)
+assert.deepEqual([await edges(2), await edges(3)], [1, 1]); const fits = () => p.locator('.plan').evaluate((e: any) => e.scrollWidth <= e.clientWidth); assert.ok(await fits()); await p.locator('.plan').scrollIntoViewIfNeeded(); await shot('auto')
+// The panel follows the pointer, keeps its width after a restart and leaves room for the table
+const width = async () => Math.round((await p.locator('.side').boundingBox())!.width), drag = async (by: number) => { const h = (await p.locator('.side-handle').boundingBox())!, x = h.x + h.width / 2; await p.mouse.move(x, 300); await p.mouse.down(); await p.mouse.move(x + by / 2, 310); await p.mouse.move(x + by, 320); await p.mouse.up() }
+const before = await width(); await drag(-150); const wider = await width(); assert.ok(Math.abs(wider - before - 150) < 8, `${before} ${wider}`); assert.ok(await fits()); await shot('wide')
+await p.reload(); await p.waitForSelector('.side'); assert.equal(await width(), wider); await drag(-900); assert.ok(await p.locator('.budget').evaluate((e: any) => e.clientWidth >= 459)); await p.click('.rail-main >> text=Calendar'); assert.ok(await width() > wider); await p.click('.rail-main >> text=Budget'); await p.dblclick('.side-handle'); assert.equal(await width(), before)
+await p.focus('.side-handle'); await p.keyboard.press('ArrowLeft'); assert.equal(await width(), before + 20)
+// Three goal types, the amount to reach with and without a date
+await p.click('.row .name >> text=Trip'); await p.click('.side >> text=Add a goal'); assert.deepEqual(await p.locator('#target-type option').allInnerTexts(), ['Reach an amount', 'Set aside each month', 'Refill each month'])
+await p.selectOption('#target-type', 'bydate'); await p.fill('#target-amount', '20000'); await shot('goal'); await p.selectOption('#target-when', 'any'); assert.equal(await p.locator('#target-every').count(), 0); await p.click('text=Save goal'); await p.waitForSelector('.side >> text=/^Reach kr\\.\\s20.000\\.00$/'); await p.waitForSelector('.row >> text=/11.250\\.50 of kr\\.\\s20.000/')
+await p.click('.side >> text=/^Reach kr/'); assert.equal(await p.inputValue('#target-when'), 'any'); await p.selectOption('#target-when', 'month'); await p.click('text=Save goal'); await p.waitForSelector('.side >> text=/^Reach .* by /')
+// Bars are plain
+await p.click('.fab'); await p.fill('#amount', '9000'); await p.fill('#payee', 'Shop'); await p.selectOption('#category', { index: 2 }); await p.click('.sheet footer .primary'); await p.waitForSelector('.used'); assert.equal(await p.locator('.used').first().evaluate((e: any) => getComputedStyle(e).backgroundImage), 'none'); await shot('bars')
+// Spending trends: the note names one part, a click opens the group, then a category, the title leads back
+await p.click('.fab'); await p.fill('#amount', '3000'); await p.fill('#payee', 'Shop'); await p.selectOption('#category', { index: 3 }); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
+await p.click('.rail-main >> text=Reports'); await p.waitForSelector('text=Average monthly spending'); assert.equal(await p.locator('.monthly, .shares').count(), 0)
+const bar = async (n: number) => { const r = (await p.locator('.chart rect.part').nth(n).boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.6); return [r.x + r.width / 2, r.y + r.height * 0.6] as const }, note = () => p.innerText('.part-tip')
+await bar(0); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/); let at = await bar(0); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2)
+at = await bar(1); assert.match(await note(), /Food\s+kr\.\s9000\.00\s+75\.0% of total/); await shot('section'); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Food'); assert.equal(await p.locator('.chart rect.part').count(), 1); await shot('focus')
+await p.click('.crumbs button >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2); await p.click('.crumbs button >> text=Spending trends'); assert.equal(await p.locator('.crumbs').count(), 0)
+const inside = await p.locator('.report-title .segments button').evaluateAll((l: any[]) => l.every(e => e.scrollWidth <= e.clientWidth)); assert.ok(inside)
+// All parts have their own colored tile, the runway ends with the present month
+await p.click('.pick'); await p.click('.picker >> text=By category'); await p.click('.views [aria-label=Tiles]'); await p.waitForSelector('.tiles span'); assert.notEqual(await p.locator('.tiles span').first().evaluate((e: any) => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)'); await p.hover('.tiles span'); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/)
+await p.click('.pick'); await p.click('.picker >> text=Runway'); await p.waitForSelector('text=Not available yet')
+await finish('Panel run')

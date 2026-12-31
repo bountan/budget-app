@@ -4,7 +4,7 @@ import { addMonths, monthEnd, weekdayCount } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
 import { calculate, money, parseAmount } from '../src/core/money'
-import { ageOfMoney, incomeVsSpending, netWorth, spending } from '../src/core/reports'
+import { ageOfMoney, incomeVsSpending, netWorth, runway, spending } from '../src/core/reports'
 import { dates, dueChanges } from '../src/core/schedule'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
@@ -83,7 +83,7 @@ describe('targets and auto-assign', () => {
   const m = { carry: 1000, assigned: 500, activity: 0, available: 1500 }, gap = (t: any) => targetGap({ currency: 'DKK', ...t }, m, '2026-12', 'DKK', rates, '2026-12-01')
   it('calculates the missing amount', () => {
     expect(gap({ type: 'monthly', amount: 3000 })).toBe(2500); expect(gap({ type: 'refill', amount: 3000 })).toBe(1500); expect(gap({ type: 'weekly', amount: 1000, weekday: 2 })).toBe(4500)
-    expect(gap({ type: 'bydate', amount: 7000, due: '2027-02' })).toBe(1500); expect(gap({ type: 'bydate', amount: 7000, due: '2026-01', every: 12 })).toBe(2500); expect(gap({ type: 'bydate', amount: 7000, due: '2026-01' })).toBe(0)
+    expect(gap({ type: 'bydate', amount: 7000, due: '2027-02' })).toBe(1500); expect(gap({ type: 'bydate', amount: 7000, due: '2026-01', every: 12 })).toBe(2500); expect(gap({ type: 'bydate', amount: 7000, due: '2026-01' })).toBe(0); expect(gap({ type: 'bydate', amount: 7000 })).toBe(0)
   })
   it('never assigns more than available for underfunded categories', () => {
     const d = build([...base, tx('i', '2026-01-02', 1000, INCOME)]); d.category.get('c').target = { type: 'monthly', amount: 700, currency: 'DKK' }; d.category.get('e').target = { type: 'monthly', amount: 700, currency: 'DKK' }
@@ -102,6 +102,11 @@ describe('reports', () => {
     expect(spending(d, b, '2026-01', '2026-01')).toEqual([{ id: 'c', name: 'C', amount: 9700 }]); expect(incomeVsSpending(b, ['2026-01'])).toEqual([{ month: '2026-01', income: 100000, spending: 9700 }]); expect(netWorth(d, b, rates, ['2026-01'])[0].net).toBe(104300)
     // Five outflows use money that is 20 days old, five use money that is 10 days old
     expect(ageOfMoney(b, ['2025-12', '2026-01'])).toEqual([{ month: '2025-12', days: null }, { month: '2026-01', days: 15 }])
+  })
+  it('divides the money of each month end by the average spending before it', () => {
+    const d = build([...base, tx('s', '2025-09-01', 10000, INCOME, { starting: true }), ...['09', '10', '11', '12'].map(m => tx(`x${m}`, `2025-${m}-15`, -1000, 'c')), tx('n', '2026-01-10', -3000, 'c'), tx('p', '2025-09-05', 9000, null, { accountId: 'p' })]), r = runway(d, computeBudget(d, rates, '2026-01-20'), rates, ['2025-10', '2025-11', '2025-12', '2026-01'])
+    // Two full months are not enough for the past, tracking accounts and the unfinished month do not count
+    expect(r.map(x => x.length)).toEqual([null, 7, 6, 3]); expect(r[3]).toMatchObject({ cash: 3000, average: 1000 })
   })
 })
 

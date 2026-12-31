@@ -29,9 +29,9 @@ const REPEATS: Record<string, Repeat> = { never: 'once', weekly: 'week', everyOt
 // Goal of a category, or null when this app has no equal one
 export function readGoal(g: Goal, currency: string, amount: number): Target | null {
   if (!g.goal_type || !amount) return null
-  const base = { amount, currency }, due = (g.goal_target_date ?? g.goal_target_month)?.slice(0, 7), by = (every: number): Target | null => (due ? { type: 'bydate', ...base, due, every } : null)
+  const base = { amount, currency }, due = (g.goal_target_date ?? g.goal_target_month)?.slice(0, 7), by = (every: number): Target | null => (due ? { type: 'bydate', ...base, due, every } : every ? null : { type: 'bydate', ...base, every })
   if (g.goal_type === 'MF') return { type: 'monthly', ...base }
-  if (g.goal_type === 'TBD') return by(0)
+  if (g.goal_type === 'TBD' || g.goal_type === 'TB') return by(0)
   if (g.goal_type !== 'NEED') return null
   const c = g.goal_cadence ?? 1, n = g.goal_cadence_frequency || 1
   if (c === 1 && n === 1) return { type: g.goal_needs_whole_amount === false ? 'refill' : 'monthly', ...base }
@@ -97,7 +97,7 @@ export function readPlan(plan: PlanDetail, newId: () => string, newTxId: (d: str
     schedules++
     changes.push({ kind: 'schedule', id: newId(), patch: { accountId: from.id, amount: to ? -Math.abs(amount) : amount, payee: to ? '' : payee(x), ...tagged(x.memo), categoryId: splits || from.kind === 'tracking' ? null : category(x.category_id), start: x.date_next < today() ? today() : x.date_next, every: REPEATS[x.frequency] ?? 'once', toAccountId: to?.id ?? null, currency: null, received: null, splits } })
   }
-  if (lost) notes.push(`${lost} ${lost === 1 ? 'goal has' : 'goals have'} no equivalent in this app, for example a balance without a date.`)
+  if (lost) notes.push(`${lost} ${lost === 1 ? 'goal has' : 'goals have'} no equivalent in this app.`)
   if (once) notes.push(`${once} scheduled ${once === 1 ? 'transaction repeats' : 'transactions repeat'} in an interval that this app does not offer. Only the next date is entered.`)
   return { changes, balances: [...accounts.values()].map(a => ({ name: a.name, amount: a.sum, kind: a.kind, currency: a.currency })), transactions: rows.length, categories: [...cats.values()].filter(c => c && c !== INCOME).length, groups: groups.size, assignments, first, last, failed: 0, openTransfers, goals, schedules, notes, expected }
 }
