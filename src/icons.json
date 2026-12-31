@@ -1,42 +1,162 @@
 [
  {
-  "id": "coin-tree",
-  "name": "Coin tree"
+  "id": "evo-arch-round-spring",
+  "name": "Round-leaf arch, spring"
  },
  {
-  "id": "bar-tree",
-  "name": "Bar tree"
+  "id": "evo-arch-round-summer",
+  "name": "Round-leaf arch, summer"
  },
  {
-  "id": "ring-tree",
-  "name": "Ring tree"
+  "id": "evo-arch-round-autumn",
+  "name": "Round-leaf arch, autumn"
  },
  {
-  "id": "branch-tree",
-  "name": "Branch tree"
+  "id": "evo-arch-round-winter",
+  "name": "Round-leaf arch, winter"
  },
  {
-  "id": "stack-fir",
-  "name": "Stack fir"
+  "id": "rnd-duo-spring",
+  "name": "Two-tone leaves, spring"
  },
  {
-  "id": "pie-tree",
-  "name": "Pie tree"
+  "id": "rnd-duo-summer",
+  "name": "Two-tone leaves, summer"
  },
  {
-  "id": "tile-tree",
-  "name": "Tile tree"
+  "id": "rnd-duo-autumn",
+  "name": "Two-tone leaves, autumn"
  },
  {
-  "id": "growth-grove",
-  "name": "Growth grove"
+  "id": "rnd-duo-winter",
+  "name": "Two-tone leaves, winter"
  },
  {
-  "id": "balance-tree",
-  "name": "Balance tree"
+  "id": "evo-hang-fan-spring",
+  "name": "Fan-leaf branch, spring"
  },
  {
-  "id": "rising-coin",
-  "name": "Rising coin"
+  "id": "evo-hang-fan-summer",
+  "name": "Fan-leaf branch, summer"
+ },
+ {
+  "id": "evo-hang-fan-autumn",
+  "name": "Fan-leaf branch, autumn"
+ },
+ {
+  "id": "evo-hang-fan-winter",
+  "name": "Fan-leaf branch, winter"
+ },
+ {
+  "id": "evo-branch-slim-spring",
+  "name": "Slender-leaf branch, spring"
+ },
+ {
+  "id": "evo-branch-slim-summer",
+  "name": "Slender-leaf branch, summer"
+ },
+ {
+  "id": "evo-branch-slim-autumn",
+  "name": "Slender-leaf branch, autumn"
+ },
+ {
+  "id": "evo-branch-slim-winter",
+  "name": "Slender-leaf branch, winter"
+ },
+ {
+  "id": "evo-tree-canopy-spring",
+  "name": "Wide canopy, spring"
+ },
+ {
+  "id": "evo-tree-canopy-summer",
+  "name": "Wide canopy, summer"
+ },
+ {
+  "id": "evo-tree-canopy-autumn",
+  "name": "Wide canopy, autumn"
+ },
+ {
+  "id": "evo-tree-canopy-winter",
+  "name": "Wide canopy, winter"
+ },
+ {
+  "id": "cut-tree-lines-spring",
+  "name": "Clear tree, spring"
+ },
+ {
+  "id": "cut-tree-lines-summer",
+  "name": "Clear tree, summer"
+ },
+ {
+  "id": "cut-tree-lines-autumn",
+  "name": "Clear tree, autumn"
+ },
+ {
+  "id": "cut-tree-lines-winter",
+  "name": "Clear tree, winter"
+ },
+ {
+  "id": "cut-tree-arcs-spring",
+  "name": "Spreading tree, spring"
+ },
+ {
+  "id": "cut-tree-arcs-summer",
+  "name": "Spreading tree, summer"
+ },
+ {
+  "id": "cut-tree-arcs-autumn",
+  "name": "Spreading tree, autumn"
+ },
+ {
+  "id": "cut-tree-arcs-winter",
+  "name": "Spreading tree, winter"
+ },
+ {
+  "id": "cut-branch-lines-spring",
+  "name": "Clear branch, spring"
+ },
+ {
+  "id": "cut-branch-lines-summer",
+  "name": "Clear branch, summer"
+ },
+ {
+  "id": "cut-branch-lines-autumn",
+  "name": "Clear branch, autumn"
+ },
+ {
+  "id": "cut-branch-lines-winter",
+  "name": "Clear branch, winter"
+ },
+ {
+  "id": "cut-branch-plain-spring",
+  "name": "Hanging branch, spring"
+ },
+ {
+  "id": "cut-branch-plain-summer",
+  "name": "Hanging branch, summer"
+ },
+ {
+  "id": "cut-branch-plain-autumn",
+  "name": "Hanging branch, autumn"
+ },
+ {
+  "id": "cut-branch-plain-winter",
+  "name": "Hanging branch, winter"
+ },
+ {
+  "id": "cut-branch-arcs-spring",
+  "name": "Arching branch, spring"
+ },
+ {
+  "id": "cut-branch-arcs-summer",
+  "name": "Arching branch, summer"
+ },
+ {
+  "id": "cut-branch-arcs-autumn",
+  "name": "Arching branch, autumn"
+ },
+ {
+  "id": "cut-branch-arcs-winter",
+  "name": "Arching branch, winter"
  }
 ]

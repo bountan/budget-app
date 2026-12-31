@@ -2,7 +2,11 @@
 import list from '../icons.json'
 
 export const ICONS: { id: string; name: string }[] = list
-export const DEFAULT_ICON = 'coin-tree'
+export const DEFAULT_ICON = 'evo-arch-round-autumn'
+// The id of an icon ends with its season
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const
+export type Season = typeof SEASONS[number]
+export const seasonOf = (id: string) => SEASONS.find(s => id.endsWith(`-${s}`)) ?? 'autumn'
 const KEY = 'budget-icon', known = (id?: string | null) => !!id && ICONS.some(i => i.id === id)
 export const iconUrl = (id: string) => `./icons/${id}-180.png`
 export const iconPage = (id: string) => new URL(`app-${id}.html`, new URL('./', location.href)).href

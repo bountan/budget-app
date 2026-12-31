@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { Plugin, defineConfig } from 'vite'
 
-const DEFAULT = 'coin-tree'
+const DEFAULT = 'evo-arch-round-autumn'
 // Writes a service worker that knows all files of the build, so the app opens without network access
 const serviceWorker = (): Plugin => ({
   name: 'service-worker', apply: 'build',

@@ -8,7 +8,7 @@ import { YnabAccount, YnabResult, isPlan, isRegister, readYnab } from '../core/y
 import { isZip, unzip } from '../core/zip'
 import { Change, newId, newTxId } from '../data/store'
 import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
-import { ICONS, icon, iconPage, iconUrl, setIcon } from './icons'
+import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
 import { BankPage, bankLabel } from './Bank'
 import { LockPage, lockLabel } from './Lock'
 import { OwnData } from '../data/sync'
@@ -79,9 +79,10 @@ function SyncPage({ sv }: { sv: Services }) {
 
 // Icon of the browser tab and of the installed app
 function IconPage() {
-  const ui = useUi(), [at, setAt] = useState(icon()), page = iconPage(at), copy = () => navigator.clipboard.writeText(page).then(() => ui.toast('Link copied'), () => ui.toast('The link could not be copied'))
+  const ui = useUi(), [at, setAt] = useState(icon()), [season, setSeason] = useState<Season>(seasonOf(at)), page = iconPage(at), copy = () => navigator.clipboard.writeText(page).then(() => ui.toast('Link copied'), () => ui.toast('The link could not be copied'))
   return <>
-    <div className="icon-list" role="group" aria-label="App icon">{ICONS.map(i => <button key={i.id} aria-label={i.name} title={i.name} aria-pressed={i.id === at} onClick={() => { setIcon(i.id); setAt(i.id) }}><img src={iconUrl(i.id)} alt="" width="60" height="60" loading="lazy" /></button>)}</div>
+    <Segments label="Season" value={season} onChange={setSeason} options={SEASONS.map((x): [Season, string] => [x, x[0].toUpperCase() + x.slice(1)])} />
+    <div className="icon-list" role="group" aria-label="App icon">{ICONS.filter(i => seasonOf(i.id) === season).map(i => <button key={i.id} aria-label={i.name} aria-pressed={i.id === at} onClick={() => { setIcon(i.id); setAt(i.id) }}><img src={iconUrl(i.id)} alt="" width="60" height="60" loading="lazy" /><small>{i.name.split(',')[0]}</small></button>)}</div>
     <p className="hint">The browser tab changes at once. An app installed on a computer takes over the icon later or after a new installation.</p>
     <h3>iPhone</h3>
     <p className="hint">An installed app keeps its icon. A different icon needs a new installation, which starts empty:</p>
