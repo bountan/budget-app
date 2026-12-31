@@ -230,3 +230,4 @@ div.tx-main{cursor:pointer}
 @media(max-width:999px){.second{display:flex;align-items:center;gap:12px;flex:1 1 100%;min-width:0}.second .meta{flex:1 1 0;min-width:0}.second .what{flex:0 1 auto}.second .what:empty{display:none}.second .acc{flex:0 1 auto;min-width:0;text-align:start}.second .memo{flex:0 9999 auto}.others{flex:none;display:flex;gap:10px;color:var(--dim)}.others small{font-size:14px}}
 .rate-line+.rate-line{margin-top:-12px}
 input::-webkit-date-and-time-value{text-align:left}
+.segments[aria-label=Period] button{white-space:nowrap;padding:0 4px}

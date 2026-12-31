@@ -353,7 +353,7 @@ function WidgetSheet({ widget, onClose, onAdd, onChange, onShift, onRemove }: { 
     <Sheet title={widget ? 'Widget' : 'Add widget'} onClose={onClose} foot={onAdd && <button className="primary" onClick={() => onAdd(fresh)}>Add to dashboard</button>}>
       <Field label="Report"><select id="widget-report" value={w.report} onChange={e => set({ report: e.target.value, view: undefined })}>{(Object.keys(REPORTS) as Report[]).map(r => <option key={r} value={r}>{REPORTS[r][0]}</option>)}</select></Field>
       <div className="field"><span>Content</span><Segments label="Content" value={partOf(w, c)} onChange={part => set({ part, ...SIZES[part] })} options={PARTS} /></div>
-      {(!c.monthly || c.chart) && w.report !== 'category' && <div className="field"><span>Period</span><Segments label="Period" value={String(w.span)} onChange={v => set({ span: Number(v) })} options={SPANS.map(n => [String(n), `${n} months`])} /></div>}
+      {(!c.monthly || c.chart) && w.report !== 'category' && <div className="field"><span>Period</span><Segments label="Period" value={String(w.span)} onChange={v => set({ span: Number(v) })} options={[...SPANS.map(n => [String(n), `${n} months`] as [string, string]), ['0', 'All']]} /></div>}
       {c.grouping && <div className="field"><span>Group by</span><Segments label="Group by" value={w.by ?? 'group'} onChange={by => set({ by })} options={GROUPING} /></div>}
       {c.views && partOf(w, c) === 'chart' && <div className="field"><span>View</span><Views views={c.views} value={c.view} onChange={view => set({ view })} /></div>}
       <div className="counts">{size('Width', step(w.w) + 1, WIDTHS.length, n => set({ w: WIDTHS[n - 1][0] }), WIDTHS[step(w.w)][1])}{size('Height', w.h, MAX_H, n => set({ h: n }))}</div>
