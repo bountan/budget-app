@@ -13,11 +13,13 @@ import { Change, newId, newTxId } from '../data/store'
 import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
 import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
 import { BankPage, bankLabel } from './Bank'
+import { BudgetsPage } from './Budgets'
+import { TagsPage } from './Tags'
 import { LockPage, lockLabel } from './Lock'
 import { OwnData } from '../data/sync'
 import { CategorySelect, Field, Icon, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
-export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank'
+export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank' | 'budgets' | 'tags'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Settings({ onClose, start = 'main' }: { onClose: () => void; start?: Page }) {
@@ -25,8 +27,8 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
   if (page !== 'main') return (
-    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee names and rules', backup: 'Backup', icon: 'App icon', lock: 'App lock', bank: 'Bank connection' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
-      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'bank' && sv && <BankPage sv={sv} onSync={() => setPage('sync')} />}{page === 'backup' && sv && <BackupPage sv={sv} />}
+    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee names and rules', backup: 'Backup', icon: 'App icon', lock: 'App lock', bank: 'Bank connection', budgets: 'Budgets', tags: 'Tags' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
+      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'tags' && <TagsPage />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'bank' && sv && <BankPage sv={sv} onSync={() => setPage('sync')} />}{page === 'budgets' && sv && <BudgetsPage sv={sv} onBackup={() => saveBackup(sv)} />}{page === 'backup' && sv && <BackupPage sv={sv} />}
     </Sheet>)
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -39,11 +41,13 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
         <label className={`swatch-own ${SCHEMES.some(x => x[1] === look.color) ? '' : 'on'}`} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value })} /></label></div></div>
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
+        {sv && link('budgets', 'Budgets', `Open: ${sv.backend.list.name(sv.backend.id)}`)}
         {sync && link('sync', 'Sync', !sync.on ? 'Off. Data exists on this device only.' : sync.busy ? 'Running' : sync.offline ? 'Offline. Changes are stored on this device.' : sync.error || (sync.at ? `Last ${new Date(sync.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'On'))}
         {sv && link('bank', 'Bank connection', bankLabel(sv))}
         {sv && link('icon', 'App icon', ICONS.find(i => i.id === icon())!.name)}
         {sv && link('lock', 'App lock', lockLabel())}
         {link('rules', 'Payee names and rules', 'Rename payees and set categories automatically')}
+        {link('tags', 'Tags')}
         {link('ynab', 'Import from YNAB', 'Complete budget with accounts, categories and transactions')}
         {sv && link('backup', 'Backup')}
       </ul>
@@ -96,13 +100,14 @@ function IconPage() {
 
 // Offers the backup file for saving
 async function saveBackup(sv: Services) {
-  await saveFile(`budget-${today()}.json`, await sv.backend.backup(), 'application/json')
+  const { list, id } = sv.backend, name = list.items().length > 1 ? `${list.name(id).toLowerCase().replace(/[^\p{L}\d]+/gu, '-')}-` : ''
+  await saveFile(`budget-${name}${today()}.json`, await sv.backend.backup(), 'application/json')
 }
 
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
 // Complete YNAB budget: files, overview with account settings, import
 function YnabPage() {
-  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & Partial<PlanResult> & { kept?: Kept } | null>(null), [way, setWay] = useState<'api' | 'file'>('api'), [token, setToken] = useState(''), [plans, setPlans] = useState<PlanSummary[] | null>(null), [detail, setDetail] = useState<PlanDetail | null>(null), [busy, setBusy] = useState(false), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
+  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & Partial<PlanResult> & { kept?: Kept } | null>(null), [way, setWay] = useState<'api' | 'file'>('api'), [token, setToken] = useState(''), [plans, setPlans] = useState<PlanSummary[] | null>(null), [detail, setDetail] = useState<PlanDetail | null>(null), [busy, setBusy] = useState(false), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), [target, setTarget] = useState<'replace' | 'new'>('replace'), [title, setTitle] = useState(''), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
   const found = useMemo((): (YnabResult & Partial<PlanResult>) | null => (way === 'api' ? detail && readPlan(detail, newId, newTxId, chosen) : reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [way, detail, reg, plan, cur, chosen]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
   const banks = useMemo(() => bankAccounts(s.data), [s.version]), joined = useMemo(() => (found && banks.length ? { ...guessLinks(found, s.data), ...links } : {}), [found, banks, links]), kept = useMemo(() => (found ? keepBank(found, s.data, joined) : null), [found, joined])
   const load = async (files: FileList | null) => {
@@ -124,6 +129,13 @@ function YnabPage() {
     if (!found?.transactions) return setError('No transactions could be read.')
     const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))).concat([...s.data.settings.values()].filter(x => x.id !== 'main' && x.note).map(x => ({ kind: 'settings' as const, id: x.id, patch: { note: '' } } as never))) : []
     s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes, ...(replace && kept ? kept.changes : [])]); setToken(''); setDetail(null); setDone({ ...found, kept: replace && kept ? kept : undefined })
+  }
+  // A new budget starts without bank entries. They arrive after the bank accounts are assigned there.
+  const apart = filled && !!sv && target === 'new', label = title || detail?.name || 'YNAB'
+  const create = () => {
+    if (!found?.transactions) return setError('No transactions could be read.')
+    const equal = found.expected ? found.balances.filter(b => found.expected![b.name] === b.amount).length : null
+    ask(() => sv!.budgets.create(label.trim(), [{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...found.changes], `${group(String(found.transactions))} transactions imported${equal === null ? '' : `, ${equal} of ${found.balances.length} balances equal to YNAB`}`))
   }
   const set = (name: string, p: Partial<YnabAccount>) => setChosen({ ...chosen, [name]: { ...chosen[name], ...p } })
   if (done) return <><p>{group(String(done.transactions))} transactions, {done.categories} categories and {group(String(done.assignments))} budgeted amounts imported.{done.goals !== undefined && ` ${done.goals} goals and ${done.schedules} scheduled transactions were added.`}{done.failed > 0 && ` ${done.failed} lines could not be read.`}{done.openTransfers > 0 && ` ${done.openTransfers} transfers have no counterpart and appear without category.`}</p>
@@ -150,14 +162,16 @@ function YnabPage() {
       {found.notes?.map(n => <p className="hint" key={n}>{n}</p>)}
       <p className="hint">YNAB uses one currency only. Another currency is correct only for accounts whose amounts were typed into YNAB in that currency. The numbers stay the same and are not converted.</p>
       {way === 'file' && <p className="hint">Not contained in a YNAB export: goals, scheduled transactions and closed accounts as such.</p>}
-      {banks.length > 0 && <><h3>Entries from the bank</h3>
+      {filled && sv && <><h3>Import into</h3><Segments label="Import into" value={target} onChange={setTarget} options={[['replace', 'This budget'], ['new', 'New budget']]} /></>}
+      {apart && <Field label="Name of the new budget"><input id="ynab-name" autoComplete="off" value={title} placeholder={label} onChange={e => setTitle(e.target.value)} /></Field>}
+      {!apart && banks.length > 0 && <><h3>Entries from the bank</h3>
         <p className="hint">Bank entries that already exist are compared with the YNAB data by amount, date and similar payee. Equal ones are joined, the others are kept, and the bank connection continues.</p>
         {banks.map(a => { const at = found.balances.find(b => joined[b.name] === a.id)?.name ?? ''; return <Field key={a.id} label={`Bank entries of ${a.name} belong to`}><select aria-label={`YNAB account for ${a.name}`} value={at} onChange={e => setLinks({ ...joined, ...(at ? { [at]: '' } : {}), ...(e.target.value ? { [e.target.value]: a.id } : {}) })}><option value="">No YNAB account: remove them</option>{found.balances.filter(b => b.currency === a.currency).map(b => <option key={b.name}>{b.name}</option>)}</select></Field> })}
         {kept && kept.merged + kept.added > 0 && <p className="callout"><span>{kept.merged} equal {kept.merged === 1 ? 'entry' : 'entries'} will be joined, {kept.added} not in YNAB will be added.</span></p>}</>}
-      {filled && <div className="panel"><p>The current budget contains {old.accounts} accounts, {old.categories} categories and {group(String(old.tx))} transactions. The import replaces them, on all synced devices.</p>
+      {filled && !apart && <div className="panel"><p>The current budget contains {old.accounts} accounts, {old.categories} categories and {group(String(old.tx))} transactions. The import replaces them, on all synced devices.</p>
         {sv && <button className="plain" onClick={() => saveBackup(sv).catch(e => setError(message(e)))}><Icon name="note" />Save a backup first</button>}
         <label className="switch"><input id="ynab-replace" type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /><span>Replace the current data</span></label></div>}
-      <button className="primary" disabled={!found.transactions || (filled && !replace)} data-enter="off" onClick={run}>Import budget</button></>}
+      <button className="primary" disabled={busy || !found.transactions || (filled && !apart && !replace)} data-enter="off" onClick={apart ? create : run}>Import budget</button></>}
   </>
 }
 

@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { Backend } from '../src/data/backend'
 import { fetchRates, updateRates } from '../src/data/rates'
+import { HOME } from '../src/data/budgets'
 import { Clock, mergeRec } from '../src/data/records'
 import { GitHubRemote } from '../src/data/remote'
 import { Store } from '../src/data/store'
@@ -102,6 +103,38 @@ describe('sync', () => {
     const file = await a.b.backup(); put(b, '2026-12-a', { deleted: true }); put(b, '2026-12-b', { amount: 9 }); await b.sync.run(); await a.sync.run()
     await a.b.restore(file); await a.sync.run(); await b.sync.run()
     expect(b.store.data.tx.get('2026-12-a')).toMatchObject({ amount: 1, deleted: false }); expect(b.store.data.tx.get('2026-12-b')!.deleted).toBe(true); await expect(a.b.restore('{}')).rejects.toThrow()
+  })
+})
+
+describe('several budgets', () => {
+  const files = (g: any) => [...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].sort() as string[], main = (d: any, currency: string) => d.store.write([{ kind: 'settings', id: 'main', patch: { currency } }])
+  // Opens another budget on the same device, as the app does
+  const open = async (g: any, d: any, id: string) => { d.sync.close(); d.b.detach(); await d.b.settled(); const store = d.store, b = await Backend.open(store, d.name, l => l.pick(id)), sync = new Sync(b, (r, t) => new GitHubRemote(r, t, g.get), 1000); await sync.start(); return { store, b, sync, name: d.name } }
+  it('keeps budgets apart and delivers all of them to a second device', async () => {
+    const g = github(); let a = await device(g), b = await device(g); main(a, 'DKK'); put(a, '2026-12-a', { payee: 'First', amount: 1 }); await join(a); await join(b)
+    await a.b.list.rename('two', 'Zweit'); a = await open(g, a, 'two'); expect(a.store.data.tx.size).toBe(0); expect(a.store.past).toEqual([]); main(a, 'CHF'); put(a, '2026-12-b', { payee: 'Second', amount: 2, photos: ['p'] }); await a.b.photos.put('p', 'data:image/jpeg;base64,U2Vj'); await a.sync.run()
+    expect(files(g).filter(f => f.startsWith('budgets/'))).toEqual(['budgets/list.bin', 'budgets/two/data/2026-12.bin', 'budgets/two/data/core.bin', 'budgets/two/photos/p.bin']); expect([...g.blobs.values()].join()).not.toMatch(/Zweit|Second/)
+    await b.sync.run(); expect(b.store.data.tx.size).toBe(1); expect(b.b.list.items()).toEqual([{ id: HOME, name: 'My budget' }, { id: 'two', name: 'Zweit' }])
+    b = await open(g, b, 'two'); expect([...b.store.data.tx.values()].map(t => t.payee)).toEqual(['Second']); expect(b.store.data.settings.get('main')!.currency).toBe('CHF'); expect(await b.sync.photo('p')).toContain('base64'); expect(state(a)).toBe(state(b))
+    const w = g.writes; await a.sync.run(); await b.sync.run(); expect(g.writes).toBe(w); b = await open(g, b, HOME); expect([...b.store.data.tx.values()].map(t => t.payee)).toEqual(['First'])
+  })
+  it('uploads changes of a budget that was closed before the upload', async () => {
+    const g = github(); let a = await device(g); const b = await device(g); await join(a); await join(b); g.online = false; put(a, '2026-12-a', { amount: 5 }); await a.b.list.rename('two', 'T'); a = await open(g, a, 'two'); expect(a.sync.state.offline).toBe(true)
+    g.online = true; await a.sync.run(); await b.sync.run(); expect(b.store.data.tx.get('2026-12-a')!.amount).toBe(5); expect(a.store.data.tx.size).toBe(0)
+  })
+  it('finishes a running exchange without touching the next budget', async () => {
+    const g = github(); let a = await device(g); const b = await device(g); await join(a); await join(b); put(b, '2026-12-b', { amount: 3 }); await b.sync.run(); await a.b.list.rename('two', 'T')
+    put(a, '2026-12-a', { amount: 1 }); const old = a, running = a.sync.run(); a = await open(g, a, 'two'); await running; expect(a.store.data.tx.size).toBe(0); expect(old.b.store.data.tx.size).toBe(2); a = await open(g, a, HOME); expect(a.store.data.tx.size).toBe(2)
+  })
+  it('deletes a budget on all devices, also the first one', async () => {
+    const g = github(); let a = await device(g), b = await device(g); put(a, '2026-12-a', { amount: 1 }); await join(a); await join(b); await a.b.list.rename('two', 'T'); a = await open(g, a, 'two'); put(a, '2026-12-b', { amount: 2 }); await a.sync.run(); let gone = 0; b.sync.onGone = () => { gone++ }
+    await a.b.list.remove(HOME); await a.sync.run(); expect(files(g).filter(f => /^(data|photos)/.test(f))).toEqual([]); expect(a.store.data.tx.size).toBe(1); expect((await Backend.peek(a.name, HOME)).filled).toBe(false)
+    await b.sync.run(); expect(gone).toBe(1); b = await open(g, b, HOME); expect(b.b.id).toBe('two'); expect(b.store.data.tx.size).toBe(1); expect((await Backend.peek(b.name, HOME)).filled).toBe(false); expect(b.sync.state.error).toBe('')
+    let c = await device(g), away = 0; c.sync.onGone = () => { away++ }; await join(c); expect(away).toBeGreaterThan(0); c = await open(g, c, HOME); expect(c.b.id).toBe('two'); expect(state(c)).toBe(state(b))
+  })
+  it('connects a device that has several budgets of its own', async () => {
+    const g = github(); let a = await device(g); main(a, 'DKK'); put(a, '2026-12-a', { amount: 1 }); await a.b.list.rename('two', 'T'); a = await open(g, a, 'two'); main(a, 'CHF'); put(a, '2026-12-b', { amount: 2 }); await join(a)
+    expect(files(g).filter(f => f.endsWith('.bin'))).toHaveLength(5); const c = await device(g); put(c, '2026-12-c', { amount: 9 }); await expect(join(c)).rejects.toThrow(/both/); await c.sync.connect('o/data', 'good', 'correct horse battery', 'replace'); expect(c.b.list.items()).toHaveLength(2); expect([...c.store.data.tx.keys()]).toEqual(['2026-12-a'])
   })
 })
 

@@ -1,6 +1,7 @@
 // Reading bank files (CSV, OFX/QFX, QIF, CAMT.053) and matching them with existing transactions.
 import { addDays, dayNumber, isDate } from './dates'
 import { parseAmount } from './money'
+import { scaleSplits } from './schedule'
 import { cleanPayee, findRule, foreignAmount, learnedNames, orderedRules, payeeCore, similarPayee } from './payee'
 import { Account, CsvMapping, Data, INCOME, Tx, live } from './types'
 
@@ -139,7 +140,13 @@ export function matchRows(rows: ImportRow[], account: Account, data: Data, reimp
     return { ...r, key, state: hit ? 'known' : 'new', txId: hit?.id, name: payee, categoryId: categoryId ?? learned.get(payee.toLowerCase())?.c ?? (r.amount > 0 ? INCOME : null) }
   })
   const like = (r: MatchedRow, t: Tx) => [t.payee, t.imported].some(own => !!own && [r.payee, r.name, cleanPayee(r.payee, r.memo)].some(p => similarPayee(p, own)))
-  const all = out.flatMap(r => r.state !== 'new' ? [] : open.filter(t => t.amount === r.amount && !used.has(t.id)).flatMap(t => {
+  // An entry in a foreign currency was booked with an estimated amount, which differs from the final one
+  const estimated = (r: MatchedRow, t: Tx) => {
+    if (!t.origCurrency || !t.origAmount || t.importKey || Math.sign(t.amount) !== Math.sign(r.amount) || Math.abs(t.amount - r.amount) > Math.abs(r.amount) * 0.05) return false
+    const f = foreignAmount(r.payee, r.amount, account.currency)
+    return f ? f.origCurrency === t.origCurrency && f.origAmount === t.origAmount : like(r, t)
+  }
+  const all = out.flatMap(r => r.state !== 'new' ? [] : open.filter(t => (t.amount === r.amount || estimated(r, t)) && !used.has(t.id)).flatMap(t => {
     const gap = Math.abs(dayNumber(t.date) - dayNumber(r.date)), format = (k: string) => k.startsWith('id:'), other = !!t.importKey && format(t.importKey) !== format(r.key)
     // Entries from a file of another format are only equal on the same day
     if (t.importKey ? !(other && gap === 0) : gap > 7) return []
@@ -152,8 +159,11 @@ export function matchRows(rows: ImportRow[], account: Account, data: Data, reimp
   for (const { r, t } of pairs) if (r.state === 'new' && !used.has(t.id)) { used.add(t.id); r.state = 'match'; r.txId = t.id }
   return out
 }
-// Details of the bank text that the short name no longer contains
-export const importedMemo = (r: { payee: string; memo: string }) => r.memo || (cleanPayee(r.payee) === r.payee.replace(/\s+/g, ' ').trim() ? '' : r.payee.replace(/\s+/g, ' ').trim())
+// Text of the bank for the memo. It stays empty when the text only repeats the payee.
+export const importedMemo = (r: { payee: string; memo: string }) => {
+  const plain = (t: string) => payeeCore(t).replace(/^(mobilepay )+/, ''), memo = plain(r.memo)
+  return memo && ![plain(r.payee), plain(cleanPayee(r.payee, r.memo))].some(p => `${p} `.startsWith(`${memo} `)) ? r.memo : ''
+}
 
 export interface Write { kind: 'tx' | 'account' | 'group' | 'category' | 'assign' | 'rule' | 'schedule' | 'settings'; id: string; patch: Record<string, unknown> }
 // Changes for a confirmed import. keepBalance moves the opening balance in front of the imported history.
@@ -162,7 +172,7 @@ export function importChanges(rows: MatchedRow[], account: Account, data: Data, 
   for (const r of rows) {
     if (r.state === 'match') {
       const t = data.tx.get(r.txId!)!
-      out.push({ kind: 'tx', id: t.id, patch: { date: r.date, importKey: t.importKey ?? r.key, imported: t.imported ?? cleanPayee(r.payee, r.memo), ...(t.payee || t.transferId ? {} : { payee: r.name }) } })
+      out.push({ kind: 'tx', id: t.id, patch: { importKey: t.importKey ?? r.key, imported: t.imported ?? cleanPayee(r.payee, r.memo), ...(t.payee || t.transferId ? {} : { payee: r.name }), ...(t.amount === r.amount ? {} : { amount: r.amount, ...(t.splits?.length ? { splits: scaleSplits(t.splits, r.amount) } : {}) }) } })
     } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: importedMemo(r), categoryId: account.kind === 'tracking' ? null : r.categoryId, importKey: r.key, imported: cleanPayee(r.payee, r.memo), review: true, ...foreignAmount(r.payee, r.amount, account.currency) } })
   }
   const opening = openingShift(rows, account, data)

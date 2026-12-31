@@ -7,6 +7,8 @@ export class Photos {
   private open() { return (this.db ??= openDB(this.name, 1, { upgrade: d => { d.createObjectStore('photos') } })) }
   async get(id: string): Promise<string | undefined> { return (await this.open()).get('photos', id) }
   async put(id: string, data: string) { await (await this.open()).put('photos', data, id) }
+  async clear() { await (await this.open()).clear('photos') }
+  async close() { if (this.db) (await this.db).close(); this.db = null }
   async ids() { return (await (await this.open()).getAllKeys('photos')) as string[] }
   async all() { const d = await this.open(), out: Record<string, string> = {}; for (const id of (await d.getAllKeys('photos')) as string[]) out[id] = await d.get('photos', id); return out }
 }

@@ -3,9 +3,10 @@ import { Budget, computeBudget } from '../core/budget'
 import { today } from '../core/dates'
 import { RateSeries, Rates } from '../core/fx'
 import { renameChanges } from '../core/payee'
-import { Data, Kind, Tx, emptyData, live } from '../core/types'
+import { addTag } from '../core/tags'
+import { Data, INCOME, Kind, Tx, emptyData, live } from '../core/types'
 
-export interface Change { kind: Kind; id: string; patch: Record<string, unknown>; at?: string }
+export interface Change { kind: Kind; id: string; patch: Record<string, unknown>; at?: string; after?: boolean }
 
 export class Store {
   data: Data = emptyData()
@@ -90,7 +91,17 @@ export const bulkPayee = (data: Data, list: Tx[], payee: string): Bulk => {
   const b = bulk(list, t => (isTransfer(data, t) || t.payee === payee ? null : { payee })), rules = new Map(list.flatMap(t => renameChanges(data, t, payee).filter(c => c.kind === 'rule')).map(c => [c.id, c]))
   return { ...b, changes: [...b.changes, ...(b.changes.length ? rules.values() : [])] }
 }
+export const bulkTags = (list: Tx[], add: string[], remove: string[], known: string[]) => bulk(list, t => { const old = t.tags ?? [], tags = add.reduce((l, x) => addTag(l, x, known), old.filter(x => !remove.some(y => y.toLowerCase() === x.toLowerCase()))); return tags.join() === old.join() ? null : { tags } })
 export const bulkApprove = (list: Tx[]) => bulk(list, t => (t.review ? { review: false } : null))
 export const bulkDelete = (data: Data, list: Tx[]): Bulk => ({ changes: [...new Map(list.flatMap(t => deleteTx(data, t)).map(c => [c.id, c])).values()], skipped: 0 })
 export const setMonthNote = (month: string, note: string): Change => ({ kind: 'settings', id: `note:${month}`, patch: { note } })
 export const monthNote = (data: Data, month: string) => data.settings.get(`note:${month}`)?.note ?? ''
+// Deletes an account with its transactions and plans. Transfers stay in the other account as ordinary entries.
+export function deleteAccount(data: Data, id: string): { changes: Change[]; transactions: number; transfers: number } {
+  const a = data.account.get(id)!, own = live(data.tx).filter(t => t.accountId === id), mates = own.filter(t => isTransfer(data, t)).map(t => data.tx.get(t.transferId!)!).filter(t => t.accountId !== id && data.account.get(t.accountId) && !data.account.get(t.accountId)!.deleted)
+  return { transactions: own.length, transfers: mates.length, changes: [
+    { kind: 'account', id, patch: { deleted: true, bankId: null, bankSince: null } }, ...own.map(t => ({ kind: 'tx' as const, id: t.id, patch: { deleted: true } })),
+    // Transfers between budget accounts have no category. Their amounts go to the money that is ready to budget.
+    ...mates.map(t => ({ kind: 'tx' as const, id: t.id, patch: { transferId: null, payee: `Transfer ${t.amount < 0 ? 'to' : 'from'} ${a.name}`, ...(data.account.get(t.accountId)!.kind === 'tracking' || t.categoryId || t.splits?.length ? {} : { categoryId: INCOME }) } })),
+    ...live(data.schedule).filter(x => x.accountId === id || x.toAccountId === id).map(x => ({ kind: 'schedule' as const, id: x.id, patch: { deleted: true } })) ] }
+}

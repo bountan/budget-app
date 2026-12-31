@@ -16,7 +16,7 @@ export function github(isPrivate = true) {
     if (p.startsWith('/git/commits/')) return r(200, { tree: { sha: commits.get(p.slice(13))!.tree } })
     if (m === 'GET' && p.startsWith('/git/trees/')) return r(200, { truncated: false, tree: [...trees.get(p.slice(11).split('?')[0])!].map(([path, x]) => ({ path, sha: x, type: 'blob' })) })
     if (p.startsWith('/git/blobs/')) return r(200, { content: Buffer.from(blobs.get(p.slice(11))!).toString('base64').replace(/(.{60})/g, '$1\n') })
-    if (p === '/git/trees') { const t = new Map(trees.get(body.base_tree)); for (const x of body.tree) t.set(x.path, blob(x.content)); return r(201, { sha: tree(t) }) }
+    if (p === '/git/trees') { const t = new Map(trees.get(body.base_tree)); for (const x of body.tree) if (x.sha === null) { if (!t.delete(x.path)) return r(422, { message: 'Path does not exist' }) } else t.set(x.path, blob(x.content)); return r(201, { sha: tree(t) }) }
     if (p === '/git/commits') { const id = commit(body.tree, body.parents[0]); (commits.get(id) as any).parent = body.parents[0]; return r(201, { sha: id }) }
     if (m === 'PATCH') { const f = s.beforePatch; s.beforePatch = null; await f?.(); if ((commits.get(body.sha) as any).parent !== s.head) return r(422, { message: 'Update is not a fast forward' }); s.head = body.sha; s.writes++; return r(200, {}) }
     return r(404, { message: 'Not Found' })

@@ -32,7 +32,7 @@ export async function updateRates(b: Backend, extra: string[] = [], force = fals
   // The margin covers weekends and holidays before the first day
   const start = addDays(first, -10), end = today(), now = new Date().toISOString(), jobs = new Map<string, string[]>()
   for (const c of used) {
-    const s = await b.db.get('rates', c), latest = s && Object.keys(s.days).sort().at(-1)
+    const s = await b.shared.get('rates', c), latest = s && Object.keys(s.days).sort().at(-1)
     if (!s || start < s.from) jobs.set(start, [...(jobs.get(start) ?? []), c])
     else if (force || Date.now() - Date.parse(s.checked) > 3600000) { const f = latest ? addDays(latest, -7) : start; jobs.set(f, [...(jobs.get(f) ?? []), c]) }
   }
@@ -40,9 +40,9 @@ export async function updateRates(b: Backend, extra: string[] = [], force = fals
   for (const [from, list] of jobs) {
     const got = await fetchRates(list, from, end, get)
     for (const c of list) {
-      const old = await b.db.get('rates', c), days = { ...old?.days, ...got[c] }
-      if (Object.keys(days).length) await b.db.put('rates', { currency: c, from: old && old.from < from ? old.from : from, checked: now, days }, c)
+      const old = await b.shared.get('rates', c), days = { ...old?.days, ...got[c] }
+      if (Object.keys(days).length) await b.shared.put('rates', { currency: c, from: old && old.from < from ? old.from : from, checked: now, days }, c)
     }
   }
-  b.store.setRates(Object.fromEntries((await b.db.getAll('rates')).map(r => [r.currency, r.days])))
+  b.store.setRates(Object.fromEntries((await b.shared.getAll('rates')).map(r => [r.currency, r.days])))
 }

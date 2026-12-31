@@ -30,7 +30,8 @@ export class Bank {
   private done = ''
   error = ''
   constructor(private b: Backend, private send: (files: Map<string, string>) => Promise<void>) {}
-  get link() { return this.b.store.data.settings.get('bank')?.link ?? null }
+  // All budgets use the same connection, each one assigns the accounts for itself
+  get link() { return this.b.list.link }
   get status() { return this.link ? this.kept.status : null }
   // The latest delivery holds the current balances, the first one the names of the accounts
   get data(): BankData | null {
@@ -47,7 +48,7 @@ export class Bank {
   private async request(type: BankLink['type'], more: Record<string, unknown>, link: Partial<BankLink> = {}) {
     const next = { ...(this.link ?? { ...(await createKeys()), state: '', since: '' }), ...link, type, request: newId(), sent: new Date().toISOString() } as BankLink
     await this.send(new Map([[REQUEST, JSON.stringify({ id: next.request, type, publicKey: next.publicKey, ...more }).replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)]]))
-    this.b.store.enter([{ kind: 'settings', id: 'bank', patch: { link: next } }])
+    await this.b.list.setLink(next); this.b.store.refresh()
   }
   connect(bank: string, country: string, since: string, redirect: string) { const state = newId(); return this.request('connect', { bank, country, state, redirect }, { state, since }) }
   // Accepts the text "state.code" shown by a browser without this budget
@@ -59,7 +60,8 @@ export class Bank {
   fetchNow() { return this.request('fetch', {}) }
   async stop() {
     await this.request('stop', {})
-    this.b.store.enter([{ kind: 'settings', id: 'bank', patch: { link: null } }, ...[...this.b.store.data.account.values()].filter(a => a.bankId).map(a => ({ kind: 'account' as const, id: a.id, patch: { bankId: null, bankSince: null } }))])
+    await this.b.list.setLink(null)
+    this.b.store.enter([...this.b.store.data.account.values()].filter(a => a.bankId).map(a => ({ kind: 'account' as const, id: a.id, patch: { bankId: null, bankSince: null } })))
     await this.forget()
   }
 

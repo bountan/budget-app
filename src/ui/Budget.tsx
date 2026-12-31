@@ -58,7 +58,6 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
         </div>
         {!wide && (filters || filter !== 'all') && chips}
         {b.missing.length > 0 && <p className="note bad">No exchange rate for {b.missing.join(', ')}. These amounts are left out of the totals.</p>}
-        {!all.length && <p className="empty">No categories yet. Categories are the envelopes that hold money. Edit adds the first ones.</p>}
         {all.length > 0 && !groups.length && <p className="empty">No category matches.</p>}
         <div className="columns" aria-hidden="true"><span>Category</span><span>Budgeted</span><span className="wide">Activity</span><span>Available</span></div>
         {groups.map(({ group, cats }) => {

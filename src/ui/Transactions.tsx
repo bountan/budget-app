@@ -1,4 +1,6 @@
 // Transaction list and entry form.
+import { allTags, commonTags, hasTag } from '../core/tags'
+import { TagField } from './Tags'
 import { MouseEvent, useMemo, useRef, useState } from 'react'
 import { convert, monthResult } from '../core/budget'
 import { dateLabel, monthOf, today } from '../core/dates'
@@ -7,7 +9,7 @@ import { CsvStyle, toCsv } from '../core/export'
 import { REPEAT, bookedAmount, dueChanges, scaleSplits } from '../core/schedule'
 import { Pair, bankName, findDuplicates, mergePair, renameChanges, sameName } from '../core/payee'
 import { Data, INCOME, Repeat, Schedule, Split, Tx, bySort, live } from '../core/types'
-import { Bulk, Change, bulkAccount, bulkPayee, bulkApprove, bulkCategory, bulkDelete, deleteTx, isTransfer, lastCategory, newId, newTxId } from '../data/store'
+import { Bulk, Change, bulkAccount, bulkPayee, bulkApprove, bulkTags, bulkCategory, bulkDelete, deleteTx, isTransfer, lastCategory, newId, newTxId } from '../data/store'
 import { Photo, PhotoField } from './Photos'
 import { AmountInput, CategorySelect, Field, Icon, Segments, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
@@ -23,10 +25,9 @@ export function TxRow({ t, onOpen, accountName = true, picked, onPick }: { t: Tx
     <div className={`tx ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
       {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <button className="tx-main" aria-pressed={picked} onClick={e => onOpen(t, e)}>
-        <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{money(t.amount, a.currency)}{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}</span>
-        <span className="meta">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{accountName && <span className="acc">{a.name}</span>}{t.memo && <span className="memo">{t.memo}</span>}{!!t.photos?.length && <Icon name="camera" />}</span>
+        <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}{money(t.amount, a.currency)}</span>
+        <span className="meta">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{t.tags?.map(x => <span className="tag" key={x}>#{x}</span>)}{accountName && <span className="acc">{a.name}</span>}{t.memo && <span className="memo">{t.memo}</span>}{!!t.photos?.length && <Icon name="camera" />}</span>
       </button>
-      {picked === undefined && t.review && <button className="approve" aria-label={needs ? `Choose a category for ${l.title}` : `Approve ${l.title}`} onClick={() => (needs ? onOpen(t) : s.write([{ kind: 'tx', id: t.id, patch: { review: false } }]))}><Icon name={needs ? 'folder' : 'check'} /></button>}
     </div>
   )
 }
@@ -34,9 +35,9 @@ const describeTx = (d: Data, t: Tx) => isTransfer(d, t) ? { title: `Transfer ${t
   : { title: t.payee || 'Without payee', sub: t.categoryId === INCOME ? 'Ready to budget' : t.splits?.length ? `Split: ${t.splits.map(p => (p.categoryId ? d.category.get(p.categoryId)?.name : null) ?? 'without category').join(', ')}` : t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
 
 export function TxList({ accountId, review, setReview, onOpen }: { accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
-  const s = useStore(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), [compare, setCompare] = useState(false), last = useRef(''), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
+  const s = useStore(), ui = useUi(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), [compare, setCompare] = useState(false), [tag, setTag] = useState(''), last = useRef(''), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
   const own = live(d.tx).filter(t => d.account.get(t.accountId) && !d.account.get(t.accountId)!.deleted && (!accountId || t.accountId === accountId)), ids = new Set(waiting.list.map(t => t.id))
-  const list = own.filter(t => (!review || ids.has(t.id))).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
+  const tags = allTags(d), at = tags.some(x => x.name === tag) ? tag : '', list = own.filter(t => (!review || ids.has(t.id)) && (!at || hasTag(t, at))).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${(t.tags ?? []).map(x => `#${x}`).join(' ')} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
     .sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : x.id < y.id ? 1 : -1))
   // Day totals are shown in the currency of the account, or in the budget currency across accounts
   const cur = accountId ? d.account.get(accountId)!.currency : b.currency, days = new Map<string, Tx[]>()
@@ -49,11 +50,14 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
     if (e?.shiftKey && from >= 0) for (const x of list.slice(Math.min(from, to), Math.max(from, to) + 1)) n.add(x.id); else if (!n.delete(t.id)) n.add(t.id)
     last.current = t.id; setPicked(n.size || picked ? n : null)
   }
+  const ready = list.filter(t => t.review && !waiting.open.has(t.id))
   const open = (t: Tx, e?: MouseEvent) => (picked || e?.ctrlKey || e?.metaKey || e?.shiftKey ? toggle(t, e) : onOpen(t))
   return (
     <>
       <div className="toolbar"><label className="search"><Icon name="search" /><input id="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
         {setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>}
+        {tags.length > 0 && <select id="tag-filter" className="tool-select" aria-label="Filter by tag" value={at} onChange={e => setTag(e.target.value)}><option value="">Tags</option>{tags.map(x => <option key={x.name} value={x.name}>#{x.name}</option>)}</select>}
+        {review && ready.length > 0 && !picked && <button className="tool text" onClick={() => ui.toast(`${ready.length} ${ready.length === 1 ? 'transaction' : 'transactions'} approved`, s.write(bulkApprove(ready).changes))}><Icon name="check" />Approve {ready.length} with category</button>}
         {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
@@ -68,20 +72,20 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
 
 // Actions for the selected transactions
 function BulkBar({ list, total, all, onAll, onDone }: { list: Tx[]; total: string; all: number; onAll: () => void; onDone: () => void }) {
-  const s = useStore(), ui = useUi(), d = s.data, [ask, setAsk] = useState<'category' | 'account' | 'payee' | null>(null), [cat, setCat] = useState<string | null>(null), [name, setName] = useState(''), [acc, setAcc] = useState(''), none = !list.length
+  const s = useStore(), ui = useUi(), d = s.data, [ask, setAsk] = useState<'category' | 'account' | 'payee' | 'tags' | null>(null), [tags, setTags] = useState<string[]>([]), [cat, setCat] = useState<string | null>(null), [name, setName] = useState(''), [acc, setAcc] = useState(''), none = !list.length
   const run = (b: Bulk, done: string) => {
     const n = list.length - b.skipped
     if (b.changes.length) ui.toast(`${n} ${n === 1 ? 'transaction' : 'transactions'} ${done}${b.skipped ? `, ${b.skipped} skipped` : ''}`, s.write(b.changes)); else ui.toast('Nothing to change in this selection')
     setAsk(null); onDone()
   }
-  const currencies = new Set(list.map(t => d.account.get(t.accountId)!.currency)), targets = live(d.account).filter(a => !a.closed && currencies.has(a.currency)).sort(bySort), preview = ask === 'account' && acc ? bulkAccount(d, list, acc) : ask === 'category' && cat ? bulkCategory(d, list, cat) : ask === 'payee' && name.trim() ? bulkPayee(d, list, name.trim()) : null
+  const currencies = new Set(list.map(t => d.account.get(t.accountId)!.currency)), targets = live(d.account).filter(a => !a.closed && currencies.has(a.currency)).sort(bySort), preview = ask === 'account' && acc ? bulkAccount(d, list, acc) : ask === 'category' && cat ? bulkCategory(d, list, cat) : ask === 'payee' && name.trim() ? bulkPayee(d, list, name.trim()) : ask === 'tags' ? bulkTags(list, tags, commonTags(list).filter(t => !tags.includes(t)), allTags(d).map(t => t.name)) : null
   return <>
     <div className="bulk" role="toolbar" aria-label="Selected transactions"><div><b>{list.length} selected</b><small className="num">{total}</small></div>
-      <button onClick={onAll}>{list.length === all ? 'Select none' : `Select all ${all}`}</button><button disabled={none} onClick={() => setAsk('category')}>Category</button><button disabled={none} onClick={() => setAsk('payee')}>Payee</button><button disabled={none} onClick={() => setAsk('account')}>Account</button><button disabled={none} onClick={() => run(bulkApprove(list), 'approved')}>Approve</button><button disabled={none} className="red" onClick={() => run(bulkDelete(d, list), 'deleted')}>Delete</button><button aria-label="End selection" onClick={onDone}><Icon name="close" /></button></div>
-    {ask && <Sheet small title={{ category: 'Set category', account: 'Move to account', payee: 'Rename payee' }[ask]} sub={`${list.length} ${list.length === 1 ? 'transaction' : 'transactions'}`} onClose={() => setAsk(null)}>
-      {ask === 'payee' ? <Field label="Payee" hint="For bank transactions, the name is also used in the future."><input id="bulk-payee" list="bulk-payees" autoComplete="off" value={name} onChange={e => setName(e.target.value)} /><datalist id="bulk-payees">{[...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort().map(p => <option key={p} value={p} />)}</datalist></Field> : ask === 'category' ? <Field label="Category"><CategorySelect id="bulk-category" data={d} value={cat} onChange={setCat} /></Field> : <Field label="Account" hint="Amounts are not converted, so only accounts with the same currency are listed."><select id="bulk-account" value={acc} onChange={e => setAcc(e.target.value)}><option value="">Select account</option>{targets.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>}
-      {preview && preview.skipped > 0 && <p className="hint">{preview.skipped} {preview.skipped === 1 ? 'entry stays' : 'entries stay'} unchanged: {ask === 'payee' ? 'transfers have no payee.' : ask === 'category' ? 'transfers and entries in tracking accounts have no category.' : 'transfers, entries in another currency and entries that are already there.'}</p>}
-      <button className="primary" disabled={!preview?.changes.length} onClick={() => run(preview!, { category: 'changed', account: 'moved', payee: 'renamed' }[ask])}>Apply</button></Sheet>}
+      <button onClick={onAll}>{list.length === all ? 'Select none' : `Select all ${all}`}</button><button disabled={none} onClick={() => setAsk('category')}>Category</button><button disabled={none} onClick={() => setAsk('payee')}>Payee</button><button disabled={none} onClick={() => { setTags(commonTags(list)); setAsk('tags') }}>Tags</button><button disabled={none} onClick={() => setAsk('account')}>Account</button><button disabled={none} onClick={() => run(bulkApprove(list), 'approved')}>Approve</button><button disabled={none} className="red" onClick={() => run(bulkDelete(d, list), 'deleted')}>Delete</button><button aria-label="End selection" onClick={onDone}><Icon name="close" /></button></div>
+    {ask && <Sheet small title={{ category: 'Set category', account: 'Move to account', payee: 'Rename payee', tags: 'Change tags' }[ask]} sub={`${list.length} ${list.length === 1 ? 'transaction' : 'transactions'}`} onClose={() => setAsk(null)}>
+      {ask === 'tags' ? <Field label="Tags"><TagField id="bulk-tags" value={tags} onChange={setTags} /></Field> : ask === 'payee' ? <Field label="Payee" hint="For bank transactions, the name is also used in the future."><input id="bulk-payee" list="bulk-payees" autoComplete="off" value={name} onChange={e => setName(e.target.value)} /><datalist id="bulk-payees">{[...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort().map(p => <option key={p} value={p} />)}</datalist></Field> : ask === 'category' ? <Field label="Category"><CategorySelect id="bulk-category" data={d} value={cat} onChange={setCat} /></Field> : <Field label="Account" hint="Amounts are not converted, so only accounts with the same currency are listed."><select id="bulk-account" value={acc} onChange={e => setAcc(e.target.value)}><option value="">Select account</option>{targets.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</select></Field>}
+      {preview && ask !== 'tags' && preview.skipped > 0 && <p className="hint">{preview.skipped} {preview.skipped === 1 ? 'entry stays' : 'entries stay'} unchanged: {ask === 'payee' ? 'transfers have no payee.' : ask === 'category' ? 'transfers and entries in tracking accounts have no category.' : 'transfers, entries in another currency and entries that are already there.'}</p>}
+      <button className="primary" disabled={ask !== 'tags' && !preview?.changes.length} onClick={() => run(preview!, { category: 'changed', account: 'moved', payee: 'renamed', tags: 'tagged' }[ask])}>Apply</button></Sheet>}
   </>
 }
 
@@ -90,7 +94,7 @@ function DuplicateSheet({ pairs, onClose }: { pairs: Pair[]; onClose: () => void
   const s = useStore(), ui = useUi(), join = (l: Pair[]) => ui.toast(`${l.length} ${l.length === 1 ? 'duplicate' : 'duplicates'} joined`, s.write(l.flatMap(mergePair)))
   const line = (t: Tx, from: string) => <span className="name">{t.payee || 'Without payee'}<small>{[dateLabel(t.date), from, t.categoryId && t.categoryId !== INCOME && s.data.category.get(t.categoryId)?.name].filter(Boolean).join(', ')}</small></span>
   return <Sheet title="Possible duplicates" onClose={onClose}>
-    {!pairs.length ? <p className="empty">No possible duplicates are left.</p> : <><p className="hint">Same account and amount, close dates. Joining keeps name, category and memo of the entered transaction and the date of the bank.</p>
+    {!pairs.length ? <p className="empty">No possible duplicates are left.</p> : <><p className="hint">Same account and amount, close dates. Joining keeps the entered transaction.</p>
       <ul className="doubles">{pairs.map(p => <li key={p.bank.id}><div className="pair-line">{line(p.own, 'entered')}<b className="num">{money(p.own.amount, s.data.account.get(p.own.accountId)!.currency)}</b></div><div className="pair-line">{line(p.bank, 'from the bank')}</div>
         <div className="chips"><button onClick={() => join([p])}>Join</button><button onClick={() => s.write([{ kind: 'tx', id: p.own.id, patch: { apart: [...(p.own.apart ?? []), p.bank.id] } }])}>Keep both</button></div></li>)}</ul>
       {pairs.length > 1 && <button className="primary" onClick={() => join(pairs)}>Join all {pairs.length}</button>}</>}
@@ -139,7 +143,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   const [booked, setBooked] = useState<number | null>(foreign ? Math.abs(tx!.amount) : null), [received, setReceived] = useState<number | null>(into ? into.amount : plan?.received ?? null)
   const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [memo, setMemo] = useState(tx?.memo ?? ''), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
   const [splits, setSplits] = useState<{ categoryId: string | null; amount: number | null }[] | null>(tx?.splits?.length ? tx.splits.map(x => ({ ...x, amount: Math.abs(x.amount) })) : null)
-  const [tried, setTried] = useState(false), [always, setAlways] = useState(true), [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
+  const [tried, setTried] = useState(false), [always, setAlways] = useState(true), [tags, setTags] = useState<string[]>(from?.tags ?? plan?.tags ?? []), [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
   const payees = useMemo(() => [...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort(), [])
   const converted = amount === null ? null : convert(amount, cur, own, date, s.rates), native = cur === own ? amount : booked ?? converted
   const arriving = amount === null ? null : own === target ? amount : received ?? convert(amount, own, target, date, s.rates)
@@ -156,10 +160,10 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   const save = () => {
     if (problem || native === null) { setTried(true); if (!amount) document.getElementById('amount')?.focus(); return }
     if (!tx) { remember('account', acc); if (mode !== 'transfer' && MAIN.includes(cur)) remember(`currency:${acc}`, cur) }
-    const changes: Change[] = [], base = { date, memo: memo.trim(), review: false, deleted: false }
+    const changes: Change[] = [], base = { date, memo: memo.trim(), review: false, deleted: false, ...(tags.length || from?.tags?.length ? { tags } : {}) }
     const sign = mode === 'in' ? 1 : -1, parts: Split[] | null = splits?.length && mode !== 'transfer' ? splits.filter(p => p.amount).map(p => ({ categoryId: p.categoryId, amount: sign * p.amount! })) : null
     if (planned) {
-      const id = plan?.id ?? newId(), v: Schedule = { id, accountId: acc, amount: sign * amount!, payee: mode === 'transfer' ? '' : payee.trim(), memo: memo.trim(), categoryId: parts || !needsCategory ? null : cat, start: date, every: every || 'once', currency: mode !== 'transfer' && cur !== own ? cur : null, toAccountId: mode === 'transfer' ? to : null, received: mode === 'transfer' && own !== target ? received : null, splits: parts }
+      const id = plan?.id ?? newId(), v: Schedule = { id, accountId: acc, amount: sign * amount!, payee: mode === 'transfer' ? '' : payee.trim(), memo: memo.trim(), categoryId: parts || !needsCategory ? null : cat, start: date, every: every || 'once', currency: mode !== 'transfer' && cur !== own ? cur : null, toAccountId: mode === 'transfer' ? to : null, received: mode === 'transfer' && own !== target ? received : null, splits: parts, ...(tags.length || plan?.tags?.length ? { tags } : {}) }
       const undo = s.write([{ kind: 'schedule', id, patch: { ...v, deleted: false } }]), before = d.tx.size
       if (services) services.backend.enterDue(today()); else s.enter(dueChanges(s.data, today(), s.rates))
       ui.toast(plan ? 'Planned transaction updated' : 'Transaction planned', s.data.tx.size > before ? undefined : undo)
@@ -204,6 +208,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       <Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
       {(plan || !tx) && <Field icon="repeat" label="Repeat"><select id="repeat" value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
       <Field icon="note" label="Memo"><input id="memo" value={memo} onChange={e => setMemo(e.target.value)} /></Field>
+      <Field icon="tag" label="Tags"><TagField id="tags" value={tags} onChange={setTags} /></Field>
       {services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}
       </div>
       {problem && tried && <p className="note bad" role="alert">{problem}</p>}

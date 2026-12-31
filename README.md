@@ -54,7 +54,7 @@ From an export file:
 1. In the YNAB web app, open the menu at the top left and export the plan (older versions: budget). YNAB saves a ZIP file.
 2. In the app, open Settings, "Import from YNAB", and select the ZIP file. Unpacking is not needed.
 3. Check the overview. Type and currency of every account can be changed before the import. YNAB exports all amounts in one currency, so another currency is correct only for accounts whose amounts were typed into YNAB in that currency.
-4. Existing data is only replaced after the switch "Replace the current data" is set. A backup can be saved on the same page.
+4. "Import into" selects between this budget and a new one. Existing data is only replaced after the switch "Replace the current data" is set. A backup can be saved on the same page.
 5. Compare the balances shown at the end with YNAB.
 
 Accounts, category groups, categories, all transactions including transfers, and the budgeted amounts of every month are imported. A YNAB export does not contain goals or scheduled transactions.
@@ -90,6 +90,7 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 
 - CSV with column assignment per account, OFX, QFX, QIF, CAMT.053.
 - An existing entry with the same amount is completed instead of duplicated: with a similar payee or an unambiguous case within seven days, otherwise within three days. Rows that were imported before are skipped, deleted ones too unless selected otherwise.
+- A completed entry keeps its date, payee, category, memo, tags and splits. Only an estimated amount in a foreign currency is replaced by the booked one (up to 5 percent difference, with the same foreign amount or a similar payee).
 - If the history is older than the opening balance, the opening balance can be adjusted so that today's balance stays the same.
 
 ## Bank transactions
@@ -103,11 +104,23 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 
 ## Payee names and duplicates
 
-- Bank texts are shortened: "Cafe, City Notanr 12345" becomes "Cafe". The full text stays in the memo.
+- Bank texts are shortened: "Cafe, City Notanr 12345" becomes "Cafe". The memo contains further information of the bank and stays empty when it would only repeat the payee.
 - Renaming the payee of a bank transaction applies to other waiting entries with the same bank name and to all later ones. The switch "Always use this name" limits the change to one entry. Settings, "Payee names and rules" lists these rules and accepts own ones.
 - "Possible duplicates" above a transaction list shows pairs of a bank entry and an entered one with the same account and amount and close dates. They can be joined or kept.
 - A YNAB import compares existing bank entries with the YNAB data. Equal ones are joined, the others are added, and the bank connection continues with the assigned YNAB account.
 - Several transactions: check boxes on a computer (Shift selects a range, Ctrl or Cmd a single entry), "Select" on a phone.
+
+## Several budgets
+
+- The name at the top of the menu opens the list of budgets. Every budget has its own accounts, categories, rules, tags and currency. Name and existence of the budgets are synced.
+- The sync connection, the bank connection and the exchange rates are shared. Every budget assigns the bank accounts for itself and imports when it is open. The regular deliveries contain the last 85 days.
+- Deleting a budget removes it from all devices and its current files from `budget-data`. Earlier encrypted versions stay in the history there.
+- The files of the first budget are in `data` and `photos`, those of further ones in `budgets/ID`.
+
+## Tags and deleted accounts
+
+- Tags are added in the transaction form (Enter or a comma) or for several selected transactions. They can be searched, filtered, exported and evaluated in the report "By tag". Settings, "Tags" renames and deletes them. Flags from the direct YNAB import become tags.
+- A closed account can be deleted under "Edit account". Its transactions are deleted as well, also in past months. The other side of a transfer stays as an ordinary entry under "Ready to budget".
 
 ## Export and receipts
 
@@ -141,4 +154,4 @@ An update is a commit to the branch `main` of `budget-app`. After the run in the
 
 ## Development
 
-`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.

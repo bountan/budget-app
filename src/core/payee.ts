@@ -1,16 +1,18 @@
 // Names of payees: readable names from bank texts, comparison, and renaming rules.
 import { CURRENCIES, parseAmount } from './money'
+import { scaleSplits } from './schedule'
 import { Data, Rule, Tx, live } from './types'
 
 // Parts that differ with every payment: receipt number, foreign amount with rate, reference codes
-const NOISE = [/\bNotanr\.?\s*\d+/gi, /\b[A-Z]{3}\s+[\d.]+,\d{2}\s+Kurs\s+[\d.,]+/g, /\b(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{8,}\b/g, /\b\d{6,}\b/g]
-const tidy = (t: string) => t.replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').replace(/^[\s,.;:-]+|[\s,;:-]+$/g, '')
+const NOISE = [/\bNotanr\.?\s*\S+/gi, /^MOB\.PAY\*/i, /\b[A-Z]{3}\s+[\d.]+,\d{2}\s+Kurs\s+[\d.,]+/g, /\b(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{8,}\b/g, /\b\d{6,}\b/g]
+const tidy = (t: string) => t.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').replace(/^[\s,.;:-]+|[\s,;:-]+$/g, '')
 // "Shop, City Notanr 12345" becomes "Shop". MobilePay names the actual payee in the message.
 export function cleanPayee(payee: string, memo = ''): string {
-  const raw = tidy(payee), mobile = /^(vipps )?mobilepay\b/i.test(raw) ? memo.match(/^\s*MobilePay:?\s+(\S.*)$/i)?.[1] : undefined
+  const raw = tidy(payee), mobile = /^(vipps )?mobilepay\b/i.test(raw) ? memo.match(/^\s*(?:MobilePay:?\s+)+(\S.*)$/i)?.[1] : undefined
   if (mobile) return tidy(mobile)
   const short = tidy(NOISE.reduce((t, r) => t.replace(r, ' '), raw)), card = /\bNotanr\b/i.test(raw) || /^(vipps )?mobilepay\b/i.test(raw)
-  return (card ? tidy(short.split(',')[0]) : short) || raw
+  // Card texts have a limited length, which can cut off a bracket
+  return (card ? tidy(short.split(',')[0].replace(/\s\([^)]*$/, '')) : short) || raw
 }
 // Comparable form: letters and digits without case, accents and changing parts
 export const payeeCore = (payee: string, memo = '') => cleanPayee(payee, memo).toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/å/g, 'aa').replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\d]+/gu, ' ').trim()
@@ -37,14 +39,14 @@ export function foreignAmount(text: string, amount: number, own: string): { orig
 
 // A rule applies to a text part of payee and memo, or exactly to one bank name. Exact rules come first.
 export const orderedRules = (data: Data) => live(data.rule).sort((a, b) => Number(!!b.exact) - Number(!!a.exact) || a.sort - b.sort)
-export const ruleFits = (x: Rule, payee: string, memo = '') => !!x.contains.trim() && (x.exact ? payeeCore(payee, memo) === x.contains : `${payee} ${memo}`.toLowerCase().includes(x.contains.trim().toLowerCase()))
+export const ruleFits = (x: Rule, payee: string, memo = '') => !!x.contains.trim() && (x.exact ? ['', 'mobilepay ', 'mob pay '].some(p => p + payeeCore(payee, memo) === x.contains) : `${payee} ${memo}`.toLowerCase().includes(x.contains.trim().toLowerCase()))
 export const findRule = (rules: Rule[], payee: string, memo = '') => rules.find(x => ruleFits(x, payee, memo))
 // Text that the bank delivered for an entry
 export const bankName = (t: Tx) => t.imported ?? (t.importKey ? cleanPayee(t.payee, t.memo) : '')
 // Names that entries of a bank name mostly have in the app, for example after a match with entered or migrated ones
 export function learnedNames(data: Data): Map<string, string> {
   const seen = new Map<string, Map<string, number>>()
-  for (const t of live(data.tx)) if (t.imported && t.payee && !t.review && !t.transferId) { const k = payeeCore(t.imported), n = seen.get(k) ?? new Map(); seen.set(k, n.set(t.payee, (n.get(t.payee) ?? 0) + 1)) }
+  for (const t of live(data.tx)) if (t.imported && t.payee && !t.review && !t.transferId) { const k = payeeCore(t.imported), n = seen.get(k) ?? new Map(), name = t.payee === t.imported ? cleanPayee(t.payee) : t.payee; seen.set(k, n.set(name, (n.get(name) ?? 0) + 1)) }
   const out = new Map<string, string>()
   for (const [k, n] of seen) { const [name, count] = [...n].sort((a, b) => b[1] - a[1])[0]; if (similarPayee(k, name) || (count > 1 && count * 2 > [...n.values()].reduce((x, y) => x + y, 0))) out.set(k, name) }
   return out
@@ -62,7 +64,7 @@ export interface Pair { bank: Tx; own: Tx }
 // Entries of one account that probably describe the same payment: one from the bank, one entered or migrated
 export function findDuplicates(data: Data): Pair[] {
   const groups = new Map<string, Tx[]>(), out: (Pair & { score: number })[] = [], day = (d: string) => Date.parse(d) / 86400000
-  for (const t of live(data.tx)) if (!t.starting && !data.account.get(t.accountId)?.deleted) { const k = `${t.accountId}|${t.amount}`; groups.set(k, [...(groups.get(k) ?? []), t]) }
+  for (const t of live(data.tx)) if (!t.starting && !data.account.get(t.accountId)?.deleted) for (const k of [`${t.accountId}|${t.amount}`, ...(t.origCurrency && t.origAmount ? [`${t.accountId}|${t.origCurrency}|${t.origAmount}`] : [])]) groups.set(k, [...(groups.get(k) ?? []), t])
   for (const l of groups.values()) for (const bank of l) if (bank.importKey) for (const own of l) if (!own.importKey && !own.apart?.includes(bank.id)) {
     const gap = Math.abs(day(bank.date) - day(own.date)), same = similarPayee(bankName(bank), own.payee) || similarPayee(bank.payee, own.payee)
     if (gap <= (same || !own.payee ? 7 : 2)) out.push({ bank, own, score: gap + (same ? 0 : 10) })
@@ -70,7 +72,7 @@ export function findDuplicates(data: Data): Pair[] {
   const used = new Set<string>()
   return out.sort((a, b) => a.score - b.score).filter(p => !used.has(p.bank.id) && !used.has(p.own.id) && used.add(p.bank.id) && used.add(p.own.id)).sort((a, b) => (a.bank.date < b.bank.date ? 1 : -1))
 }
-// The entered entry stays with its category and receives the bank data
+// The entered entry stays as it is and is marked as delivered by the bank. An estimated foreign amount is replaced by the booked one.
 export const mergePair = ({ bank, own }: Pair) => [
-  { kind: 'tx' as const, id: own.id, patch: { importKey: bank.importKey, imported: bankName(bank), date: bank.date, review: false, ...(own.payee || own.transferId ? {} : { payee: bank.payee }), ...(own.memo ? {} : { memo: bank.memo ?? '' }), ...(own.categoryId || own.splits?.length || own.transferId ? {} : { categoryId: bank.categoryId, splits: bank.splits ?? null }) } },
+  { kind: 'tx' as const, id: own.id, patch: { importKey: bank.importKey, imported: bankName(bank), review: false, ...(own.amount === bank.amount ? {} : { amount: bank.amount, ...(own.splits?.length ? { splits: scaleSplits(own.splits, bank.amount) } : {}) }), ...(own.payee || own.transferId ? {} : { payee: bank.payee }), ...(own.memo ? {} : { memo: bank.memo ?? '' }), ...(own.tags?.length || !bank.tags?.length ? {} : { tags: bank.tags }), ...(own.categoryId || own.splits?.length || own.transferId ? {} : { categoryId: bank.categoryId, splits: bank.splits ?? null }) } },
   { kind: 'tx' as const, id: bank.id, patch: { deleted: true } }]

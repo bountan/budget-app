@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { bankChanges, BankData } from '../src/core/bank'
-import { importChanges, matchRows } from '../src/core/import'
+import { importChanges, importedMemo, matchRows } from '../src/core/import'
 import { cleanPayee, findDuplicates, foreignAmount, mergePair, payeeCore, renameChanges, ruleId, similarPayee } from '../src/core/payee'
-import { Account, Data, emptyData, live } from '../src/core/types'
+import { addTag, allTags, byTag, replaceTag } from '../src/core/tags'
+import { Store, deleteAccount } from '../src/data/store'
+import { Account, Data, INCOME, emptyData, live } from '../src/core/types'
 import { readGoal, readPlan } from '../src/core/ynabapi'
 import { addDays, today } from '../src/core/dates'
 import { plan } from './plan'
@@ -26,7 +28,7 @@ describe('payee names', () => {
   })
   it('learns a changed name, applies it to waiting entries and to the next import', () => {
     const d = apply(emptyData(), [acc('a')]); apply(d, importChanges(matchRows([row('2026-12-01', -100, 'CAFE Notanr 1'), row('2026-12-02', -200, 'CAFE Notanr 2'), row('2026-12-02', -300, 'Other')], a(d), d), a(d), d, date => `${date}${d.tx.size}${Math.random()}`, false))
-    const [t] = live(d.tx); expect(t).toMatchObject({ payee: 'CAFE', imported: 'CAFE', memo: 'CAFE Notanr 1' })
+    const [t] = live(d.tx); expect(t).toMatchObject({ payee: 'CAFE', imported: 'CAFE', memo: '' })
     apply(d, renameChanges(d, t, 'Morning coffee')); expect(live(d.tx).map(x => x.payee)).toEqual(['CAFE', 'Morning coffee', 'Other']); expect(d.rule.get(ruleId('cafe'))).toMatchObject({ exact: true, payee: 'Morning coffee' })
     const next = matchRows([row('2026-12-20', -900, 'CAFE Notanr 77'), row('2026-12-20', -901, 'CAFE CENTRAL Notanr 78')], a(d), d); expect(next.map(r => r.name)).toEqual(['Morning coffee', 'CAFE CENTRAL'])
     // Own rules look for a part of the text
@@ -46,7 +48,7 @@ describe('duplicates', () => {
     const d = apply(emptyData(), [acc('a'), tx('b', '2026-12-05', -100, 'NETTO', { importKey: 'k', imported: 'NETTO', review: true }), tx('o', '2026-12-03', -100, 'Netto', { categoryId: 'food' }), tx('x', '2026-12-20', -100, 'Uber')]), [p, ...rest] = findDuplicates(d)
     expect(rest).toEqual([]); expect(p.own.id).toBe('o')
     const e = apply(structuredClone(d), [{ kind: 'tx', id: 'o', patch: { apart: ['b'] } }]); expect(findDuplicates(e)).toEqual([])
-    apply(d, mergePair(p)); expect(live(d.tx).map(t => t.id)).toEqual(['o', 'x']); expect(d.tx.get('o')).toMatchObject({ importKey: 'k', date: '2026-12-05', categoryId: 'food', payee: 'Netto' }); expect(findDuplicates(d)).toEqual([])
+    apply(d, mergePair(p)); expect(live(d.tx).map(t => t.id)).toEqual(['o', 'x']); expect(d.tx.get('o')).toMatchObject({ importKey: 'k', date: '2026-12-03', categoryId: 'food', payee: 'Netto' }); expect(findDuplicates(d)).toEqual([])
   })
   it('joins a YNAB budget with the existing bank entries', () => {
     const list: [string, string, string, string][] = [['1', '2026-12-01', '-50.00', 'Before'], ['2', '2026-12-10', '-1200.50', 'Shop Notanr 1'], ['3', '2026-12-11', '-20.00', 'Bakery Notanr 2'], ['4', '2026-12-12', '-9.00', 'Gone'], ['5', '2026-12-13', '-30.00', 'Kiosk']]
@@ -66,7 +68,43 @@ describe('duplicates', () => {
     const d = apply(emptyData(), [acc('a', { bankId: 'b1', bankSince: '2026-11-01' })]), list: [string, string, string, string][] = [['1', '2026-12-01', '-50.00', 'CAFE Notanr 1'], ['2', '2026-12-02', '-60.00', 'Univ of X']]
     apply(d, bankChanges(d, delivery(list))); const [x, y] = live(d.tx).sort((p, q) => (p.date < q.date ? -1 : 1)); for (const t of [x, y]) delete (d.tx.get(t.id) as any).imported
     apply(d, [{ kind: 'tx', id: x.id, patch: { payee: 'CAFE Notanr 1', memo: '' } }, { kind: 'tx', id: y.id, patch: { payee: 'Work', review: false } }])
-    apply(d, bankChanges(d, delivery(list))); expect(d.tx.get(x.id)).toMatchObject({ payee: 'CAFE', memo: 'CAFE Notanr 1' }); expect(d.tx.get(y.id)).toMatchObject({ payee: 'Work', imported: 'Univ of X' }); expect(d.rule.get(ruleId('univ of x'))).toMatchObject({ payee: 'Work', exact: true }); expect(bankChanges(d, delivery(list))).toEqual([])
+    apply(d, bankChanges(d, delivery(list))); expect(d.tx.get(x.id)).toMatchObject({ payee: 'CAFE', memo: '' }); expect(d.tx.get(y.id)).toMatchObject({ payee: 'Work', imported: 'Univ of X' }); expect(d.rule.get(ruleId('univ of x'))).toMatchObject({ payee: 'Work', exact: true }); expect(bankChanges(d, delivery(list))).toEqual([])
+  })
+})
+
+describe('bank import and existing entries', () => {
+  it('neither doubles nor overwrites entries that match roughly', () => {
+    const own = { categoryId: 'food', memo: 'With friends', tags: ['Trip'] }, d = apply(emptyData(), [acc('a', { bankId: 'b1', bankSince: '2026-11-01' }), tx('1', '2026-12-01', -12050, 'Corner bakery', own), tx('2', '2026-12-05', -9900, 'Groceries', own), tx('3', '2026-12-09', -20000, 'Train', { ...own, origAmount: -2500, origCurrency: 'CHF' }), tx('4', '2026-12-12', -5000, '', { splits: [{ categoryId: 'food', amount: -2000 }, { categoryId: 'fun', amount: -3000 }] }), tx('5', '2026-12-20', -7000, 'Museum', own)]), before = structuredClone(d.tx)
+    const list: [string, string, string, string][] = [['1', '2026-12-04', '-120.50', 'CORNER BAKERY APS, Oslo Notanr C123'], ['2', '2026-12-06', '-99.00', 'SHOP 77'], ['3', '2026-12-11', '-203.40', 'Rail Ticket, Genf, CHF 25,00 Kurs 813,60 Notanr 2'], ['4', '2026-12-13', '-50.00', 'Club'], ['5', '2026-12-29', '-70.00', 'Garage']]
+    apply(d, bankChanges(d, delivery(list))); const all = live(d.tx); expect(all).toHaveLength(6); expect(all.find(t => !before.has(t.id))).toMatchObject({ payee: 'Garage', review: true })
+    for (const id of ['1', '2', '3', '5']) { const { importKey, imported, amount, ...t } = d.tx.get(id)! as any, { amount: old, ...b } = before.get(id)! as any; expect(t).toEqual(b); if (id !== '3') expect(amount).toBe(old) }
+    // Only an estimated foreign amount is replaced by the booked one
+    expect(d.tx.get('3')!.amount).toBe(-20340); expect(d.tx.get('4')).toMatchObject({ payee: 'Club', date: '2026-12-12', splits: before.get('4')!.splits }); expect(bankChanges(d, delivery(list))).toEqual([])
+  })
+  it('leaves the memo empty when it repeats the payee, also in earlier imports', () => {
+    expect(['CAFE, City Notanr C96', 'Kiosk app Notanr Qx1YC_', 'HALL 700 (404040) Notanr C9', 'Hall Cafe (8 Notanr C41', 'MOB.PAY*STORE, CITY V Notanr 7'].map(x => cleanPayee(x))).toEqual(['CAFE', 'Kiosk app', 'HALL 700', 'Hall Cafe', 'STORE']); expect(cleanPayee('MobilePay', 'MobilePay: MobilePay Kim Example')).toBe('Kim Example')
+    expect([['CAFE, City Notanr 1', ''], ['CAFE', 'CAFE, City Notanr 1'], ['MobilePay', 'MobilePay: MobilePay Kim Example'], ['University of X', 'University'], ['Bank', 'Interest'], ['Kim', 'Kim invoice 7']].map(([payee, memo]) => importedMemo({ payee, memo }))).toEqual(['', '', '', '', 'Interest', 'Kim invoice 7'])
+    const d = apply(emptyData(), [acc('a', { bankId: 'b1', bankSince: '2026-11-01' })]), list: [string, string, string, string][] = [['1', '2026-12-01', '-50.00', 'CAFE, City Notanr C1'], ['2', '2026-12-02', '-60.00', 'CAFE, City Notanr C2'], ['3', '2026-12-03', '-70.00', 'CAFE, City Notanr C3']]
+    apply(d, bankChanges(d, delivery(list))); const [x, y, z] = live(d.tx).sort((p, q) => (p.date < q.date ? -1 : 1)), old = (t: any, i: number, more = {}) => ({ kind: 'tx', id: t.id, patch: { payee: `CAFE Notanr C${i}`, imported: `CAFE Notanr C${i}`, memo: `CAFE, City Notanr C${i}`, ...more } })
+    apply(d, [old(x, 1), old(y, 2, { memo: 'Own text', review: false }), old(z, 3, { payee: 'Breakfast', review: false })]); apply(d, bankChanges(d, delivery(list)))
+    expect(d.tx.get(x.id)).toMatchObject({ payee: 'CAFE', imported: 'CAFE', memo: '' }); expect(d.tx.get(y.id)).toMatchObject({ payee: 'CAFE', memo: 'Own text' }); expect(d.tx.get(z.id)).toMatchObject({ payee: 'Breakfast', memo: '' }); expect(d.rule.get(ruleId('cafe'))!.payee).toBe('Breakfast'); expect(bankChanges(d, delivery(list))).toEqual([])
+  })
+})
+
+describe('tags', () => {
+  it('adds, renames, counts and sums tags', () => {
+    expect(addTag(['Trip'], ' #trip', [])).toEqual(['Trip']); expect(addTag([], 'WORK', ['Work'])).toEqual(['Work'])
+    const s = new Store(), c = (id: string, amount: number, tags: string[]) => tx(id, '2026-12-05', amount, 'P', { tags }); s.write([acc('a'), c('1', -100, ['Trip', 'Food']), c('2', -50, ['trip']), c('3', -7, [])] as any)
+    expect(allTags(s.data)).toEqual([{ name: 'Food', count: 1 }, { name: 'Trip', count: 2 }]); expect(byTag(s.budget(), '2026-12', '2026-12')).toEqual({ total: 150, rows: [{ id: 'trip', name: 'Trip', amount: 150 }, { id: 'food', name: 'Food', amount: 100 }] })
+    s.write(replaceTag(s.data, 'Trip', 'Food')); expect(s.data.tx.get('1')!.tags).toEqual(['Food']); expect(s.data.tx.get('2')!.tags).toEqual(['Food']); s.write(replaceTag(s.data, 'food')); expect(allTags(s.data)).toEqual([])
+  })
+})
+
+describe('account deletion', () => {
+  it('removes the transactions and keeps the other side of transfers', () => {
+    const s = new Store(); s.write([acc('a'), acc('b', { bankId: 'x', closed: true }), acc('t', { kind: 'tracking' }), { kind: 'group', id: 'g', patch: { name: 'G' } }, { kind: 'category', id: 'c', patch: { name: 'C', groupId: 'g' } }, tx('1', '2026-12-01', 1000, 'Pay', { accountId: 'b', categoryId: INCOME }), tx('2', '2026-12-02', -300, 'Shop', { accountId: 'b', categoryId: 'c' }), tx('3', '2026-12-03', -700, '', { accountId: 'b', transferId: '4' }), tx('4', '2026-12-03', 700, '', { transferId: '3' }), { kind: 'schedule', id: 's', patch: { accountId: 'a', toAccountId: 'b', amount: -1, start: '2030-01-01', every: 'once' } }] as any)
+    const r = deleteAccount(s.data, 'b'), undo = s.write(r.changes), b = s.budget('2026-12'), m = b.months.get('2026-12')!; expect(r).toMatchObject({ transactions: 3, transfers: 1 }); expect(live(s.data.tx).map(t => t.id)).toEqual(['4']); expect(s.data.tx.get('4')).toMatchObject({ payee: 'Transfer from b', categoryId: INCOME, transferId: null, amount: 700 }); expect(live(s.data.schedule)).toEqual([]); expect(m.ready).toBe(700); expect(b.balances.get('a')).toBe(700)
+    s.write(undo); expect(live(s.data.tx)).toHaveLength(4); expect(s.data.tx.get('4')!.transferId).toBe('3')
   })
 })
 

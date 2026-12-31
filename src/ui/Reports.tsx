@@ -3,6 +3,7 @@ import { ReactNode, PointerEvent as ReactPointerEvent, useEffect, useRef, useSta
 import { MONTHS, addMonths, monthLabel, monthOf, monthRange, today } from '../core/dates'
 import { digits, money, symbol } from '../core/money'
 import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, savingsRate, spending, spendingTrend } from '../core/reports'
+import { byTag } from '../core/tags'
 import { Widget } from '../core/types'
 import { Store, newId } from '../data/store'
 import { Field, Icon, Segments, Sheet, useStore, useUi } from './kit'
@@ -38,7 +39,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   )
 }
 
-const REPORTS = { worth: ['Net worth', 'wallet'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], category: ['By category', 'tag'], payee: ['By payee', 'user'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], age: ['Money age', 'clock'] } as const
+const REPORTS = { worth: ['Net worth', 'wallet'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], age: ['Money age', 'clock'] } as const
 type Report = keyof typeof REPORTS
 const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
 
@@ -77,6 +78,10 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     case 'payee': case 'income': {
       const income = report === 'income', r = byPayee(b, from, now, income ? 'income' : 'spending')
       return { title: income ? 'Income flow' : 'Spending by payee', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: period, tone: income ? 'green' : '', empty: r.length ? '' : 'Nothing recorded in this period.', graphic: r.length > 0 && horizontal(r), list: rows(income ? 'Income sources' : 'Payees', r.slice(0, 40), cur, income ? 'green' : '') }
+    }
+    case 'tag': {
+      const r = byTag(b, from, now)
+      return { title: 'Spending by tag', figure: tip(r.total), sub: period, empty: r.rows.length ? '' : 'No tagged spending in this period.', graphic: r.rows.length > 0 && horizontal(r.rows), list: rows('Tags', r.rows.slice(0, 40), cur) }
     }
     case 'versus': {
       const f = incomeVsSpending(b, [month])[0], net = f.income - f.spending
@@ -176,7 +181,7 @@ function Dashboard({ edit, adding, closeAdd, onOpen }: { edit: boolean; adding: 
           {w.part === 'list' && <div className="widget-body scroll">{c.empty && <p className="empty">{c.empty}</p>}{c.list}</div>}
           {edit && <><i className="widget-drag" aria-hidden="true" onPointerDown={e => drag(e, w.id)} /><i className="widget-size" aria-hidden="true" onPointerDown={e => resize(e, w.id)} /></>}
         </section> })}</div>
-      {!list.length && <p className="empty">The dashboard is empty. Widgets are added under Edit.</p>}
+      {!list.length && <p className="empty">No widgets.</p>}
       {edit && <button className="plain center" onClick={() => ui.toast('Standard dashboard restored', s.write([{ kind: 'settings', id: 'main', patch: { dashboard: null } }]))}>Restore standard dashboard</button>}
       {adding && <WidgetSheet onClose={closeAdd} onAdd={w => { save([...saved(s), { ...w, id: newId() }]); closeAdd() }} />}
       {chosen && <WidgetSheet widget={chosen} onClose={() => setOptions(null)} onChange={p => change(chosen.id, p)} onShift={n => shift(chosen.id, n)} onRemove={() => { setOptions(null); ui.toast('Widget removed', save(saved(s).filter(w => w.id !== chosen.id))) }} />}

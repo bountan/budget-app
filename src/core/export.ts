@@ -6,7 +6,7 @@ import { Data, INCOME, Tx } from './types'
 
 // local: semicolon and decimal comma as in Danish and German Excel. plain: comma and decimal point.
 export type CsvStyle = 'local' | 'plain'
-const HEAD = ['Date', 'Account', 'Payee', 'Category group', 'Category', 'Memo', 'Amount', 'Currency', 'Original amount', 'Original currency', 'Amount in budget currency', 'Budget currency', 'Transfer account']
+const HEAD = ['Date', 'Account', 'Payee', 'Category group', 'Category', 'Memo', 'Amount', 'Currency', 'Original amount', 'Original currency', 'Amount in budget currency', 'Budget currency', 'Transfer account', 'Tags']
 
 export function toCsv(data: Data, rates: Rates, txs: Tx[], style: CsvStyle): string {
   const base = data.settings.get('main')?.currency ?? 'DKK', sep = style === 'local' ? ';' : ','
@@ -23,7 +23,7 @@ export function toCsv(data: Data, rates: Rates, txs: Tx[], style: CsvStyle): str
       used += original ?? 0
       const known = a.currency === base || rates.rate(a.currency, base, t.date) !== null
       return [t.date, text(a.name), text(target ? '' : t.payee), text(c ? data.group.get(c.groupId)?.name ?? '' : ''), text(p.categoryId === INCOME ? 'Ready to budget' : c?.name ?? ''), text([t.memo, p.memo].filter(Boolean).join(', ')), number(p.amount, a.currency), a.currency,
-        original === null ? '' : number(original, t.origCurrency!), t.origCurrency ?? '', known ? number(convert(p.amount, a.currency, base, t.date, rates), base) : '', base, text(target)].join(sep)
+        original === null ? '' : number(original, t.origCurrency!), t.origCurrency ?? '', known ? number(convert(p.amount, a.currency, base, t.date, rates), base) : '', base, text(target), text((t.tags ?? []).join(', '))].join(sep)
     })
   })
   // The byte order mark lets Excel recognize UTF-8

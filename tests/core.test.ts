@@ -126,7 +126,7 @@ describe('bank files', () => {
     let m = matchRows(rows, acc(d), d), n = 0
     expect(m.map(r => r.state)).toEqual(['match', 'new', 'new']); expect(m[1].categoryId).toBe('c')
     for (const w of importChanges(m, acc(d), d, () => `n${n++}`, false)) d.tx.set(w.id, { ...(d.tx.get(w.id) ?? { id: w.id }), ...w.patch })
-    expect(d.tx.get('manual')).toMatchObject({ date: '2026-01-10', payee: 'Cafe' })
+    expect(d.tx.get('manual')).toMatchObject({ date: '2026-01-08', payee: 'Cafe' })
     m = matchRows(rows, acc(d), d); expect(m.map(r => r.state)).toEqual(['known', 'known', 'known'])
     d.tx.get('n0').deleted = true
     expect(matchRows(rows, acc(d), d).filter(r => r.state === 'new').length).toBe(0); expect(matchRows(rows, acc(d), d, true).filter(r => r.state === 'new').length).toBe(1)
@@ -208,7 +208,7 @@ describe('export', () => {
     const s = new Store(); s.setRates({ DKK: { '2026-01-01': 7.5 }, CHF: { '2026-01-01': 0.9375 } })
     s.write([{ kind: 'account', id: 'c', patch: { name: 'Swiss; "main"', currency: 'CHF', kind: 'cash' } }, { kind: 'group', id: 'g', patch: { name: 'Daily' } }, { kind: 'category', id: 'x', patch: { name: 'Food', groupId: 'g' } }, { kind: 'tx', id: '1', patch: { accountId: 'c', date: '2026-01-02', amount: -1000, payee: '=SUM(A1)', memo: 'm', origAmount: -8001, origCurrency: 'DKK', splits: [{ categoryId: 'x', amount: -250 }, { categoryId: null, amount: -750 }] } }])
     const l = toCsv(s.data, s.rates, [...s.data.tx.values()], 'local').split('\r\n')
-    expect(l[1]).toBe(`2026-01-02;"Swiss; ""main""";'=SUM(A1);Daily;Food;m;-2,50;CHF;-20,00;DKK;-20,00;DKK;`); expect(l[2]).toContain('-7,50;CHF;-60,01;DKK'); expect(l).toHaveLength(4)
+    expect(l[1]).toBe(`2026-01-02;"Swiss; ""main""";'=SUM(A1);Daily;Food;m;-2,50;CHF;-20,00;DKK;-20,00;DKK;;`); expect(l[2]).toContain('-7,50;CHF;-60,01;DKK'); expect(l).toHaveLength(4)
     expect(toCsv(s.data, s.rates, [...s.data.tx.values()], 'plain')).toContain(',-2.50,CHF,-20.00,DKK,')
   })
 })

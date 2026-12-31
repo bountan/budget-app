@@ -70,7 +70,7 @@ describe('bank connection', () => {
     await approve(g, api, a); expect(a.sync.bank.expired).toBe(false)
   })
   it('stays out of backups and ends completely', async () => {
-    const { g, api, a } = await setup(), link = () => a.store.data.settings.get('bank')?.link
+    const { g, api, a } = await setup(), link = () => a.sync.bank.link
     account(a, 'a', { bankId: 'hash-one', bankSince: day(30) }); await approve(g, api, a)
     const file = await a.b.backup(); expect(file).not.toMatch(/privateKey/); await a.b.restore(file); expect(link()).toBeTruthy()
     await a.sync.bank.stop(); expect(link()).toBeNull(); expect(a.store.data.account.get('a')!.bankId).toBeNull(); await runJob(g, api); await a.sync.run()

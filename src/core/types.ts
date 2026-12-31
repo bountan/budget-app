@@ -51,6 +51,7 @@ export interface Tx {
   review?: boolean
   // Ids of receipt photos, which are stored separately from the records
   photos?: string[] | null
+  tags?: string[] | null
   deleted?: boolean
 }
 // Id has the form YYYY-MM:categoryId, so two devices always address the same record
@@ -64,6 +65,7 @@ export interface Schedule { id: string; accountId: string; amount: number; payee
   currency?: string | null
   // Set for transfers. A fixed received amount replaces the conversion.
   toAccountId?: string | null; received?: number | null
+  tags?: string[] | null
   // Parts are proportions of the booked amount
   splits?: Split[] | null
 }

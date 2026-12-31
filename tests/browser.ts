@@ -31,7 +31,7 @@ await b.c.setOffline(false); await b.p.waitForTimeout(500)
 await b.tab('Settings'); await b.p.click('.sheet >> text=Sync'); await b.p.waitForTimeout(500); await b.p.screenshot({ path: '/tmp/s/sync.png' }); await b.close()
 await a.tab('Settings'); await a.p.click('.sheet >> text=Sync'); await a.p.click('text=Sync now'); await a.p.waitForTimeout(700); await a.close(); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=Kiosk')
 // Imported rows wait for review, also on the second device
-await b.p.click('.banner'); await b.p.click('.approve >> nth=0'); await b.p.selectOption('#category', { index: 2 }); await b.p.click('.sheet footer .primary')
+await b.p.click('.banner'); await b.p.click('.tx-main >> nth=0'); await b.p.selectOption('#category', { index: 2 }); await b.p.click('.sheet footer .primary')
 // A monthly payment planned for tomorrow appears in the calendar
 await a.p.click('.fab'); await a.p.fill('#amount', '20'); await a.p.fill('#payee', 'Phone plan'); await a.p.fill('#date', iso(-1)); await a.p.selectOption('#repeat', 'month'); await a.p.click('.sheet footer .primary')
 await a.tab('Calendar'); await a.p.waitForSelector('.planned >> text=Phone plan')

@@ -19,10 +19,11 @@ import { Field, Icon, UiContext, useServices, useStore } from './kit'
 type Tab = 'budget' | 'calendar' | 'transactions' | 'reports' | 'accounts'
 const TABS: [Tab, string, string][] = [['budget', 'Budget', 'grid'], ['calendar', 'Calendar', 'cal'], ['transactions', 'Transactions', 'receipt'], ['reports', 'Reports', 'bars']]
 
-export function App({ approval }: { approval?: Approval | null }) {
+export function App({ approval, notice }: { approval?: Approval | null; notice?: string }) {
   const s = useStore(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false)
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[]) => { setToast({ text, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
+  useEffect(() => { if (notice) show(notice) }, [notice])
   const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); scrollTo(0, 0) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -47,6 +48,7 @@ export function App({ approval }: { approval?: Approval | null }) {
       <div className="app">
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
         <nav className={`rail ${menu ? 'open' : ''}`} aria-label="Main">
+          {services && <button className="budget-switch" aria-label={`Budgets, open: ${services.backend.list.name(services.backend.id)}`} onClick={() => { setMenu(false); setSettings('budgets') }}><b>{services.backend.list.name(services.backend.id)}</b><Icon name="updown" /></button>}
           <button className="find" onClick={() => { setMenu(false); setSearch(true) }}><Icon name="search" />Quick actions<kbd>{/Mac|iP/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'}</kbd></button>
           <div className="rail-main">{TABS.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>
           <div className="rail-accounts"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button>
@@ -75,7 +77,7 @@ export function App({ approval }: { approval?: Approval | null }) {
       {bank && s.data.account.get(bank) && <ImportSheet account={s.data.account.get(bank)!} onClose={() => setBank(null)} />}
       {settings && <Settings start={settings} onClose={() => setSettings(null)} />}
       {back && services && <BankReturn approval={back} onDone={open => { setBack(null); if (open) setSettings('bank') }} />}
-      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'wallet', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
+      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'wallet', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...(services?.backend.list.items() ?? []).filter(x => x.id !== services!.backend.id).map(x => ({ label: `Open budget ${x.name}`, icon: 'layers', run: () => { services!.budgets.open(x.id) } })), ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
       <div className="toast-area" role="status">{toast && <div className="toast">{toast.text}{toast.undo && <button onClick={() => { store.past.at(-1) === toast.undo ? store.undo() : store.write(toast.undo!); setToast(null) }}>Undo</button>}</div>}</div>
     </UiContext.Provider>
   )

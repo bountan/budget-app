@@ -1,22 +1,28 @@
 // Exchange of encrypted files between devices.
-import type { Backend } from './backend'
+import { Backend } from './backend'
 import { Bank } from './bank'
+import { LIST, ownerOf, prefixOf } from './budgets'
 import { deriveKey, fromBase64, seal, toBase64, unseal } from './crypto'
 import { isRec } from './records'
 import { live } from '../core/types'
-import { Conflict, GitHubRemote, Offline, Remote } from './remote'
+import { Conflict, GitHubRemote, Offline, Remote, Snapshot } from './remote'
+import { Store } from './store'
 
 export interface SyncConfig { repo: string; token: string; key: CryptoKey }
 export type SyncState = { on: boolean; busy: boolean; error: string; offline: boolean; at: string }
 // Raised when both the device and the repository contain a budget and no choice has been made
 export class OwnData extends Error {}
-const VAULT = 'vault.json', fileOf = (shard: string) => `data/${shard}.bin`, photoOf = (id: string) => `photos/${id}.bin`, shardIn = (path: string) => path.match(/^data\/(core|\d{4}-\d{2})\.bin$/)?.[1]
+const VAULT = 'vault.json', isData = (path: string) => /^(budgets\/[^/]+\/)?data\/(core|\d{4}-\d{2})\.bin$/.test(path)
+// Files of one budget
+const fileOf = (b: Backend, shard: string) => `${prefixOf(b.id)}data/${shard}.bin`, photoOf = (b: Backend, id: string) => `${prefixOf(b.id)}photos/${id}.bin`, shardIn = (b: Backend, path: string) => (isData(path) && ownerOf(path) === b.id ? path.match(/([^/]+)\.bin$/)![1] : null)
 
 export class Sync {
   // True once the stored connection has been read
   started = false
   state: SyncState = { on: false, busy: false, error: '', offline: false, at: '' }
   onState: () => void = () => {}
+  // Called when the open budget was deleted on another device
+  onGone: () => void = () => {}
   private remote: Remote | null = null
   private key: CryptoKey | null = null
   // Content id of each file that has already been merged
@@ -24,6 +30,9 @@ export class Sync {
   private timer: ReturnType<typeof setTimeout> | undefined
   private running = false
   private again = false
+  private closed = false
+  // Other budgets on this device can hold changes that were not uploaded before they were closed
+  private rest = true
   // Counts merged files
   private moved = 0
   readonly bank: Bank
@@ -32,42 +41,52 @@ export class Sync {
 
   async start() {
     await this.bank.load()
-    const c: SyncConfig | undefined = await this.b.db.get('meta', 'sync')
-    this.b.onDirty = () => this.soon(); this.started = true
+    const c = await this.config()
+    this.b.onDirty = () => this.soon(); this.b.list.onChange = () => { this.onState(); this.soon() }; this.started = true
     if (!c) return this.onState()
     this.remote = this.make(c.repo, c.token); this.key = c.key; this.seen = new Map(await this.b.db.get('meta', 'seen') ?? [])
     this.set({ on: true, at: (await this.b.db.get('meta', 'syncedAt')) ?? '' })
     await this.run()
   }
-  async config() { return (await this.b.db.get('meta', 'sync')) as SyncConfig | undefined }
+  // Ends the exchange for this budget, because another one is opened
+  close() { this.closed = true; clearTimeout(this.timer); this.onState = () => {}; this.onGone = () => {}; this.b.onDirty = () => {}; this.b.list.onChange = () => {} }
+  async config() { return (await this.b.shared.get('meta', 'sync')) as SyncConfig | undefined }
 
   // Checks access and passphrase, creates the key file on first use, then runs the first exchange
   async connect(repo: string, token: string, passphrase: string, own?: 'merge' | 'replace') {
     const remote = this.make(repo, token)
-    let key: CryptoKey | null = null, filled = false
+    let key: CryptoKey | null = null, files = new Set<string>()
     for (let i = 0; i < 3 && !key; i++) {
       const snap = await remote.list(), id = snap.files.get(VAULT)
       if (id) {
         const v = JSON.parse(await remote.read(id)), k = await deriveKey(passphrase, fromBase64(v.salt), v.iterations)
         try { await unseal(k, VAULT, v.check) } catch { throw new Error('The passphrase does not match the data in this repository.') }
-        key = k; filled = [...snap.files.keys()].some(shardIn)
+        key = k; files = new Set(snap.files.keys())
       } else {
-        if ([...snap.files.keys()].some(shardIn)) throw new Error('The key file vault.json is missing in the repository.')
+        if ([...snap.files.keys()].some(isData)) throw new Error('The key file vault.json is missing in the repository.')
         const salt = crypto.getRandomValues(new Uint8Array(16)), k = await deriveKey(passphrase, salt, this.iterations)
         const v = { version: 1, kdf: 'PBKDF2-SHA256', cipher: 'AES-256-GCM', iterations: this.iterations, salt: toBase64(salt), check: await seal(k, VAULT, 'budget') }
         try { await remote.write(snap.head, new Map([[VAULT, JSON.stringify(v, null, 1)]])); key = k } catch (e) { if (!(e instanceof Conflict)) throw e }
       }
     }
     if (!key) throw new Error('Another device is writing at the moment. Please retry.')
-    if (filled) {
-      const has = this.b.hasData()
-      if (has && !own) throw new OwnData('This device and the repository both contain a budget.')
-      // The settings in the repository apply to all devices, so those of the new device are dropped
-      await this.b.clear(has && own === 'merge' ? 'settings' : 'all')
+    const others = (await this.b.list.local()).filter(id => id !== this.b.id), filled = [...files].some(isData)
+    let has = this.b.hasData()
+    for (const id of others) has ||= (await Backend.peek(this.b.name, id)).filled
+    if (filled && has && !own) throw new OwnData('This device and the repository both contain a budget.')
+    const drop = filled && !(has && own === 'merge')
+    // The settings in the repository apply to all devices, so those of the new device are dropped
+    if (drop) { await this.b.clear('all'); await this.b.list.reset() } else if (files.has(fileOf(this.b, 'core'))) await this.b.clear('settings')
+    for (const id of others) {
+      if (drop) { await Backend.wipe(this.b.name, id); await this.b.list.keep(id, false); continue }
+      const b = await Backend.open(new Store(), this.b.name, id)
+      if (files.has(fileOf(b, 'core'))) await b.clear('settings')
+      await b.markAll(); await b.db.put('meta', [], 'seen'); await b.close()
     }
+    this.rest = true
     this.remote = remote; this.key = key; this.seen = new Map(); await this.bank.forget()
-    await this.b.db.put('meta', { repo, token, key } satisfies SyncConfig, 'sync'); await this.b.db.put('meta', [], 'seen')
-    await this.b.markAll()
+    await this.b.shared.put('meta', { repo, token, key } satisfies SyncConfig, 'sync'); await this.b.db.put('meta', [], 'seen')
+    await this.b.markAll(); if (!drop) await this.b.list.markAll()
     this.set({ on: true, error: '', offline: false, at: '' })
     await this.run()
     if (this.state.error) throw new Error(this.state.error)
@@ -78,22 +97,22 @@ export class Sync {
     if (!c) return
     const remote = this.make(c.repo, token)
     if (!(await remote.list()).files.has(VAULT)) throw new Error('The key file vault.json is missing in the repository.')
-    await this.b.db.put('meta', { ...c, token } satisfies SyncConfig, 'sync'); this.remote = remote
+    await this.b.shared.put('meta', { ...c, token } satisfies SyncConfig, 'sync'); this.remote = remote
     this.set({ error: '', offline: false }); await this.run()
   }
   async disconnect() {
     clearTimeout(this.timer); this.remote = null; this.key = null; this.seen = new Map()
-    await this.b.db.delete('meta', 'sync'); await this.b.db.delete('meta', 'seen'); await this.bank.forget()
+    await this.b.shared.delete('meta', 'sync'); await this.b.db.delete('meta', 'seen'); await this.bank.forget()
     this.set({ on: false, error: '', offline: false, at: '' })
   }
   // Collects edits for some seconds so that one upload covers several of them
-  soon(ms = 8000) { if (this.remote) { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms) } }
+  soon(ms = 8000) { if (this.remote && !this.closed) { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms) } }
 
   // Looks for changes of other devices. The display only changes when something was exchanged or failed.
   async check() { if (this.remote && !this.running) await this.run(!this.b.dirty.size) }
 
   async run(quiet = false) {
-    if (!this.remote || !this.key) return
+    if (!this.remote || !this.key || this.closed) return
     if (this.running) { this.again = true; return }
     clearTimeout(this.timer)
     const before = this.state.error, head = this.moved
@@ -108,34 +127,73 @@ export class Sync {
       else { await this.b.db.put('meta', at, 'syncedAt'); this.set({ busy: false, error: '', offline: false, at }) }
     } catch (e) { const error = e instanceof Error ? e.message : String(e); if (this.state.busy || error !== before) this.set({ busy: false, error, offline: e instanceof Offline }); if (this.b.dirty.size) this.soon(60000) }
     this.running = false
+    if (!this.b.list.has(this.b.id)) return this.onGone()
     if (this.again) { this.again = false; this.soon(1000) }
   }
   private async exchange(remote: Remote, key: CryptoKey) {
     const moved = this.moved
-    let snap = await remote.list()
+    let snap = await this.names(remote, key, await remote.list())
+    if (!this.b.list.has(this.b.id)) return
+    snap = await this.pass(remote, key, snap, this.b, this.seen)
+    if (await this.bank.update(remote, snap, this.moved !== moved)) this.moved++
+    snap = await this.pictures(remote, key, snap, this.b)
+    if (this.rest) { await this.others(remote, key, snap); this.rest = false }
+  }
+  // Merges the list of budgets and removes the files of deleted ones
+  private async names(remote: Remote, key: CryptoKey, snap: Snapshot) {
+    const list = this.b.list, id = snap.files.get(LIST), before = this.seen.get(LIST)
+    await list.reload()
+    if (id && before !== id) {
+      let recs: unknown
+      try { recs = JSON.parse(await unseal(key, LIST, await remote.read(id))) } catch (e) { if (e instanceof DOMException || e instanceof SyntaxError) throw new Error(`The file ${LIST} cannot be decrypted.`); throw e }
+      if (!Array.isArray(recs)) throw new Error(`The file ${LIST} has an unexpected format.`)
+      if (await list.merge(recs.filter(isRec))) { this.moved++; this.rest = true }
+      this.seen.set(LIST, id)
+    }
+    if (list.edits) { const n = list.edits; this.rest = true; snap = await remote.write(snap.head, new Map([[LIST, await seal(key, LIST, JSON.stringify(list.all()))]])); this.seen.set(LIST, snap.files.get(LIST)!); await list.uploaded(n) }
+    const gone = [...snap.files.keys()].filter(p => { const o = ownerOf(p); return !!o && list.deleted(o) })
+    if (gone.length) snap = await remote.write(snap.head, new Map(gone.map(p => [p, null])))
+    if (this.seen.get(LIST) !== before) await this.b.db.put('meta', [...this.seen], 'seen')
+    return snap
+  }
+  // Uploads what is left in budgets that are not open, and removes deleted ones from this device
+  private async others(remote: Remote, key: CryptoKey, snap: Snapshot) {
+    for (const id of await this.b.list.local()) {
+      if (id === this.b.id) continue
+      if (this.b.list.deleted(id)) { await Backend.wipe(this.b.name, id); await this.b.list.keep(id, false); continue }
+      if (!(await Backend.peek(this.b.name, id)).waiting) continue
+      const b = await Backend.open(new Store(), this.b.name, id)
+      try { snap = await this.pictures(remote, key, await this.pass(remote, key, snap, b, new Map(await b.db.get('meta', 'seen') ?? [])), b) } finally { await b.close() }
+    }
+  }
+  // Exchange of the records of one budget
+  private async pass(remote: Remote, key: CryptoKey, snap: Snapshot, b: Backend, seen: Map<string, string>) {
+    const moved = this.moved
     for (const [path, id] of snap.files) {
-      const shard = shardIn(path)
-      if (!shard || this.seen.get(path) === id) continue
+      const shard = shardIn(b, path)
+      if (!shard || seen.get(path) === id) continue
       let recs: unknown
       try { recs = JSON.parse(await unseal(key, path, await remote.read(id))) } catch (e) { if (e instanceof DOMException || e instanceof SyntaxError) throw new Error(`The file ${path} cannot be decrypted.`); throw e }
       if (!Array.isArray(recs)) throw new Error(`The file ${path} has an unexpected format.`)
-      await this.b.merge(shard, recs.filter(isRec))
-      this.seen.set(path, id); this.moved++
+      await b.merge(shard, recs.filter(isRec))
+      seen.set(path, id); this.moved++
     }
-    const versions = new Map(this.b.dirty)
+    const versions = new Map(b.dirty)
     if (versions.size) {
       const files = new Map<string, string>()
-      for (const s of versions.keys()) files.set(fileOf(s), await seal(key, fileOf(s), JSON.stringify(this.b.shard(s))))
+      for (const s of versions.keys()) files.set(fileOf(b, s), await seal(key, fileOf(b, s), JSON.stringify(b.shard(s))))
       snap = await remote.write(snap.head, files)
-      for (const p of files.keys()) this.seen.set(p, snap.files.get(p)!)
-      await this.b.uploaded(versions)
+      for (const p of files.keys()) seen.set(p, snap.files.get(p)!)
+      await b.uploaded(versions)
     }
-    if (versions.size || this.moved !== moved) await this.b.db.put('meta', [...this.seen], 'seen')
-    // Photos follow after the records, so a slow upload does not hold back the amounts
-    const used = new Set(live(this.b.store.data.tx).flatMap(t => t.photos ?? []))
-    const news = await this.bank.update(remote, snap, this.moved !== moved)
-    if (news) this.moved++
-    if (used.size) for (const id of await this.b.photos.ids()) if (used.has(id) && !snap.files.has(photoOf(id))) snap = await remote.write(snap.head, new Map([[photoOf(id), await seal(key, photoOf(id), (await this.b.photos.get(id))!)]]))
+    if (versions.size || this.moved !== moved) await b.db.put('meta', [...seen], 'seen')
+    return snap
+  }
+  // Photos follow after the records, so a slow upload does not hold back the amounts
+  private async pictures(remote: Remote, key: CryptoKey, snap: Snapshot, b: Backend) {
+    const used = new Set(live(b.store.data.tx).flatMap(t => t.photos ?? []))
+    if (used.size) for (const id of await b.photos.ids()) if (used.has(id) && !snap.files.has(photoOf(b, id))) snap = await remote.write(snap.head, new Map([[photoOf(b, id), await seal(key, photoOf(b, id), (await b.photos.get(id))!)]]))
+    return snap
   }
   // Stores files for the bank job
   private async send(files: Map<string, string>) {
@@ -146,9 +204,9 @@ export class Sync {
   async photo(id: string): Promise<string | null> {
     const own = await this.b.photos.get(id)
     if (own || !this.remote || !this.key) return own ?? null
-    const blob = (await this.remote.list()).files.get(photoOf(id))
+    const blob = (await this.remote.list()).files.get(photoOf(this.b, id))
     if (!blob) return null
-    const data = await unseal(this.key, photoOf(id), await this.remote.read(blob))
+    const data = await unseal(this.key, photoOf(this.b, id), await this.remote.read(blob))
     await this.b.photos.put(id, data)
     return data
   }

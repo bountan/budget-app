@@ -38,7 +38,7 @@ const fresh = (rates: Rates, from: string, to: string, date: string) => rates.ra
 export interface Entry { kind: 'tx'; id: string; patch: Partial<Tx> }
 // Transactions for all dates that have been reached. Entries without an exchange rate wait until one is available.
 export const dueChanges = (data: Data, today: string, rates: Rates): Entry[] => upcoming(data, '0000', today).flatMap(({ s, date }): Entry[] => {
-  const id = occurrenceId(s, date), base = { date, memo: s.memo ?? '', review: true }
+  const id = occurrenceId(s, date), base = { date, memo: s.memo ?? '', review: true, ...(s.tags?.length ? { tags: s.tags } : {}) }
   if (s.toAccountId) {
     const from = data.account.get(s.accountId)!.currency, to = data.account.get(s.toAccountId)!.currency
     if (from !== to && !s.received && !fresh(rates, from, to, date)) return []

@@ -30,8 +30,8 @@ const digest = (t: string) => {
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
   return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0')
 }
-// Automatic writes carry a date and a step, so that every manual edit takes precedence
-export interface BankWrite { kind: 'tx' | 'rule'; id: string; patch: Record<string, unknown>; auto?: string; step?: number }
+// Automatic writes carry a date and a step, so that every manual edit takes precedence. Corrections with after follow directly on the present value.
+export interface BankWrite { kind: 'tx' | 'rule'; id: string; patch: Record<string, unknown>; auto?: string; step?: number; after?: boolean }
 // Changes for all assigned accounts. New entries get the same id on every device, so simultaneous imports do not double them.
 export function bankChanges(data: Data, bank: BankData): BankWrite[] {
   const fresh: { a: Account; r: MatchedRow; id: string }[] = []
@@ -50,11 +50,17 @@ export function bankChanges(data: Data, bank: BankData): BankWrite[] {
     // Entries from before the short names: the bank name is added, and unchanged ones receive the short name
     const older = rows.filter(r => r.state === 'known').flatMap((r): BankWrite[] => {
       const t = data.tx.get(r.txId!)!, raw = r.payee.replace(/\s+/g, ' ').trim(), imported = cleanPayee(r.payee, r.memo), core = payeeCore(r.payee, r.memo), auto = { auto: r.date, step: 1 }
-      if (t.imported !== undefined || t.deleted) return []
-      if (t.review && t.payee === raw) return [{ kind: 'tx', id: t.id, patch: { imported, payee: r.name, ...(t.memo ? {} : { memo: importedMemo(r) }), ...(t.categoryId || t.splits?.length || !r.categoryId || a.kind === 'tracking' ? {} : { categoryId: r.categoryId }), ...(t.origCurrency ? {} : foreignAmount(r.payee, r.amount, a.currency)) }, ...auto }]
+      if (t.deleted) return []
+      // Texts from earlier versions: a memo that only repeats the payee, and names with receipt numbers
+      const memo = t.memo && (t.memo === r.memo || t.memo === raw) && !importedMemo(r) ? { memo: '' } : {}
+      if (t.imported !== undefined) {
+        const name = t.imported === imported ? {} : { imported, ...(t.payee === t.imported ? { payee: t.review ? r.name : imported } : {}) }, patch = { ...memo, ...name }, own = t.payee && t.payee !== t.imported && t.imported !== imported && !t.transferId && t.id.includes('-bank-') && core && !data.rule.has(ruleId(core))
+        return [...(Object.keys(patch).length ? [{ kind: 'tx' as const, id: t.id, patch, after: true }] : []), ...(own ? [{ kind: 'rule' as const, id: ruleId(core), patch: { contains: core, exact: true, from: imported, payee: t.payee, sort: 0 }, ...auto }] : [])]
+      }
+      if (t.review && t.payee === raw) return [{ kind: 'tx', id: t.id, patch: { imported, payee: r.name, ...(t.memo ? memo : { memo: importedMemo(r) }), ...(t.categoryId || t.splits?.length || !r.categoryId || a.kind === 'tracking' ? {} : { categoryId: r.categoryId }), ...(t.origCurrency ? {} : foreignAmount(r.payee, r.amount, a.currency)) }, ...auto }]
       // A name that was changed by hand becomes a renaming rule
       const renamed = t.id.includes('-bank-') && t.payee && t.payee !== raw && t.payee !== imported && !t.transferId && core && !data.rule.has(ruleId(core))
-      return [{ kind: 'tx', id: t.id, patch: { imported }, ...auto }, ...(renamed ? [{ kind: 'rule' as const, id: ruleId(core), patch: { contains: core, exact: true, from: imported, payee: t.payee, sort: 0 }, ...auto }] : [])]
+      return [{ kind: 'tx', id: t.id, patch: { imported }, ...auto }, ...(Object.keys(memo).length ? [{ kind: 'tx' as const, id: t.id, patch: memo, after: true }] : []), ...(renamed ? [{ kind: 'rule' as const, id: ruleId(core), patch: { contains: core, exact: true, from: imported, payee: t.payee, sort: 0 }, ...auto }] : [])]
     })
     // Another device may have completed a manual entry while this one created a new entry for the same row
     const seen = new Map<string, string[]>()

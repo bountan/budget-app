@@ -97,7 +97,9 @@ export const Segments = <T extends string>({ value, options, onChange, label }: 
 export const Money = ({ v, c }: { v: number; c: string }) => <span className={`num ${v < 0 ? 'neg' : ''}`}>{money(v, c)}</span>
 
 // Device storage, sync and rate loading. Absent in the preview.
-export interface Services { backend: Backend; sync: Sync; refreshRates: (extra?: string[], force?: boolean) => Promise<void>; rateError: () => string }
+export interface Services { backend: Backend; sync: Sync; refreshRates: (extra?: string[], force?: boolean) => Promise<void>; rateError: () => string
+  budgets: { open: (id: string) => Promise<void>; create: (name: string, changes: Change[], notice?: string) => Promise<void>; remove: (id: string) => Promise<void> }
+}
 export const ServicesContext = createContext<Services | null>(null)
 export const useServices = () => useContext(ServicesContext)
 

@@ -3,12 +3,14 @@ import { DBSchema, IDBPDatabase, openDB } from 'idb'
 import { RateSeries } from '../core/fx'
 import { emptyData } from '../core/types'
 import { Clock, Rec, autoStamp, isKnown, isRec, mergeRec, plainRec, recKey, shardOf } from './records'
+import { BudgetList, HOME } from './budgets'
 import { Photos } from './photos'
 import { dueChanges } from '../core/schedule'
 import { Change, Store } from './store'
 
-interface Schema extends DBSchema { recs: { key: string; value: Rec }; meta: { key: string; value: any }; rates: { key: string; value: { currency: string; from: string; checked: string; days: Record<string, number> } } }
+export interface Schema extends DBSchema { recs: { key: string; value: Rec }; meta: { key: string; value: any }; rates: { key: string; value: { currency: string; from: string; checked: string; days: Record<string, number> } } }
 
+const openStore = (name: string, id = HOME) => openDB<Schema>(id === HOME ? name : `${name}-${id}`, 1, { upgrade(d) { d.createObjectStore('recs'); d.createObjectStore('meta'); d.createObjectStore('rates') } })
 // The bank connection contains a key and stays out of backups
 const isBank = (r: Rec) => r.k === 'settings' && r.id === 'bank'
 
@@ -21,21 +23,36 @@ export class Backend {
   private channel: BroadcastChannel | null
   private writes: Promise<unknown> = Promise.resolve()
   readonly photos: Photos
-  private constructor(readonly db: IDBPDatabase<Schema>, readonly store: Store) { this.photos = new Photos(`${db.name}-photos`); this.channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`budget:${db.name}`) }
+  // The store of the first budget also holds what all budgets share: sync access, list of budgets and exchange rates
+  private constructor(readonly db: IDBPDatabase<Schema>, public store: Store, readonly name: string, readonly id: string, readonly shared: IDBPDatabase<Schema>, readonly list: BudgetList) { this.photos = new Photos(`${db.name}-photos`); this.channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`budget:${db.name}`) }
 
-  static async open(store: Store, name = 'budget') {
-    const db = await openDB<Schema>(name, 1, { upgrade(d) { d.createObjectStore('recs'); d.createObjectStore('meta'); d.createObjectStore('rates') } })
-    const b = new Backend(db, store)
+  // Name of the device storage. Without an id, the budget is chosen with the help of the list.
+  static async open(store: Store, name = 'budget', id: string | ((l: BudgetList) => string) = HOME) {
+    const shared = await openStore(name), list = await BudgetList.load(shared), own = typeof id === 'string' ? id : id(list), db = own === HOME ? shared : await openStore(name, own)
+    if (own !== HOME) await list.keep(own, true)
+    const b = new Backend(db, store, name, own, shared, list)
     for (const r of await db.getAll('recs')) b.take(r)
     for (const s of (await db.get('meta', 'dirty')) ?? []) b.dirty.set(s, 1)
     const series: RateSeries = {}
-    for (const r of await db.getAll('rates')) series[r.currency] = r.days
-    store.setRates(series)
-    b.rebuild()
+    for (const r of await shared.getAll('rates')) series[r.currency] = r.days
+    store.setRates(series); store.past = []; store.future = []
+    b.rebuild(); b.adopt()
     store.onWrite = c => b.local(c)
     // A second open tab applies the same records
     if (b.channel) b.channel.onmessage = e => { if (e.data?.clear) b.forget(e.data.clear); if (e.data?.recs) { for (const r of e.data.recs as Rec[]) b.take(mergeRec(b.recs.get(recKey(r)), r).rec); for (const x of e.data.dirty as string[]) if (!b.dirty.has(x)) b.mark(x); b.rebuild() } }
     return b
+  }
+  private adopt() { if (this.id === HOME) this.list.adopt(this.recs.get('settings|bank')) }
+  // Separates the budget from the display. A running exchange can finish without affecting the next budget.
+  detach() { const s = new Store(); s.data = this.store.data; s.rates = this.store.rates; this.store.onWrite = () => {}; s.onWrite = c => this.local(c); this.store = s; this.onDirty = () => {}; this.channel?.close(); this.channel = null }
+  async close() { this.detach(); await this.writes; await this.photos.close(); this.db.close(); if (this.shared !== this.db) this.shared.close() }
+  // Looks into a budget that is not open: whether it has changes to upload, and whether it contains data
+  static async peek(name: string, id: string) { const db = await openStore(name, id), waiting = !!(await db.get('meta', 'dirty'))?.length, filled = (await db.getAllKeys('recs')).some(k => /^(account|category|tx)\|/.test(k)); db.close(); return { waiting, filled } }
+  // Removes a budget from this device
+  static async wipe(name: string, id: string) {
+    const db = await openStore(name, id), t = db.transaction(['recs', 'meta'], 'readwrite'), photos = new Photos(`${db.name}-photos`)
+    t.objectStore('recs').clear(); for (const k of ['dirty', 'seen', 'syncedAt', 'bank']) t.objectStore('meta').delete(k)
+    await t.done; db.close(); await photos.clear(); await photos.close()
   }
   private take(r: Rec) { this.recs.set(recKey(r), r); for (const v of Object.values(r.f)) this.clock.see(v[1]) }
   private rebuild() {
@@ -60,9 +77,9 @@ export class Backend {
 
   private local(changes: Change[]) {
     const out = new Map<string, Rec>(), at = this.clock.next()
-    for (const { kind, id, patch, at: fixed } of changes) {
+    for (const { kind, id, patch, at: fixed, after } of changes) {
       const key = recKey({ k: kind, id }), old = this.recs.get(key), f = { ...old?.f }
-      for (const [k, v] of Object.entries(patch)) if (k !== 'id' && v !== undefined) f[k] = [v, fixed ?? at]
+      for (const [k, v] of Object.entries(patch)) if (k !== 'id' && v !== undefined) f[k] = [v, after && f[k] ? `${f[k][1]}+` : fixed ?? at]
       const r: Rec = { k: kind, id, f }
       this.recs.set(key, r); out.set(key, r); this.mark(shardOf(kind, id))
     }
@@ -95,7 +112,7 @@ export class Backend {
       if (m.changed) { this.take(m.rec); changed.push(m.rec) }
     }
     if (ahead || [...this.recs.values()].some(r => shardOf(r.k, r.id) === shard && !seen.has(recKey(r)))) this.mark(shard)
-    if (changed.length) this.rebuild()
+    if (changed.length) { this.rebuild(); this.adopt() }
     await this.save(changed)
   }
   shard(name: string) { return [...this.recs.values()].filter(r => shardOf(r.k, r.id) === name).sort((a, b) => (recKey(a) < recKey(b) ? -1 : 1)) }
