@@ -1,0 +1,69 @@
+// In-memory state with change notification. Persistence and sync attach through onWrite.
+import { Budget, computeBudget } from '../core/budget'
+import { today } from '../core/dates'
+import { RateSeries, Rates } from '../core/fx'
+import { Data, Kind, Tx, emptyData, live } from '../core/types'
+
+export interface Change { kind: Kind; id: string; patch: Record<string, unknown> }
+
+export class Store {
+  data: Data = emptyData()
+  rates = new Rates()
+  version = 0
+  preview = false
+  // Called with every local change
+  onWrite: (changes: Change[]) => void = () => {}
+  private listeners = new Set<() => void>()
+  private cache: { key: string; budget: Budget } | null = null
+
+  subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
+  notify() { this.version++; this.listeners.forEach(f => f()) }
+  setRates(series: RateSeries) { this.rates = new Rates(series); this.notify() }
+
+  // Applies changes and returns the changes that restore the previous state
+  write(changes: Change[]): Change[] {
+    const undo = this.apply(changes)
+    this.past = [...this.past.slice(-99), undo]; this.future = []
+    this.notify()
+    return undo
+  }
+  past: Change[][] = []
+  future: Change[][] = []
+  undo() { const c = this.past.pop(); if (c) { this.future.push(this.apply(c)); this.notify() } }
+  redo() { const c = this.future.pop(); if (c) { this.past.push(this.apply(c)); this.notify() } }
+
+  private apply(changes: Change[]): Change[] {
+    const undo: Change[] = []
+    for (const { kind, id, patch } of changes) {
+      const map = this.data[kind] as Map<string, any>, old = map.get(id)
+      undo.unshift({ kind, id, patch: old ? Object.fromEntries(Object.keys(patch).map(k => [k, old[k] ?? null])) : { deleted: true } })
+      map.set(id, { ...(old ?? { id }), ...patch })
+    }
+    this.onWrite(changes)
+    return undo
+  }
+
+  budget(through?: string): Budget {
+    const now = today(), key = `${this.version}|${through ?? ''}|${now}`
+    if (this.cache?.key !== key) this.cache = { key, budget: computeBudget(this.data, this.rates, now, through) }
+    return this.cache!.budget
+  }
+}
+export const store = new Store()
+
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('')
+// The month prefix assigns a transaction permanently to one sync file, also when its date changes later
+export const newTxId = (date: string) => `${date.slice(0, 7)}-${newId()}`
+export const setAssigned = (month: string, categoryId: string, amount: number, currency: string): Change =>
+  ({ kind: 'assign', id: `${month}:${categoryId}`, patch: { amount, currency, deleted: false } })
+// Deletes a transaction together with its transfer counterpart
+export const deleteTx = (data: Data, t: Tx): Change[] =>
+  [t.id, ...(t.transferId && data.tx.has(t.transferId) ? [t.transferId] : [])].map(id => ({ kind: 'tx' as const, id, patch: { deleted: true } }))
+export const isTransfer = (data: Data, t: Tx) => !!t.transferId && !!data.tx.get(t.transferId) && !data.tx.get(t.transferId)!.deleted
+// Most recent category used for a payee
+export const lastCategory = (data: Data, payee: string): string | null => {
+  const p = payee.trim().toLowerCase()
+  let best: Tx | null = null
+  if (p) for (const t of live(data.tx)) if (t.categoryId && !t.starting && t.payee.trim().toLowerCase() === p && (!best || t.date > best.date)) best = t
+  return best?.categoryId ?? null
+}

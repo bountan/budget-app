@@ -1,0 +1,94 @@
+// Report calculations in the budget currency.
+import { Budget, convert } from './budget'
+import { addMonths, dayNumber, monthEnd, monthOf } from './dates'
+import { Rates } from './fx'
+import { Account, Data, INCOME, live } from './types'
+
+export interface SpendingRow { id: string; name: string; amount: number }
+
+// Net spending per category or group in a month range. Refunds reduce spending.
+export function spending(data: Data, b: Budget, from: string, to: string, by: 'category' | 'group' = 'category'): SpendingRow[] {
+  const sums = new Map<string, number>()
+  for (const f of b.flows) {
+    if (f.month < from || f.month > to || f.categoryId === INCOME) continue
+    const c = f.categoryId ? data.category.get(f.categoryId) : undefined, id = c ? (by === 'group' ? c.groupId : c.id) : ''
+    sums.set(id, (sums.get(id) ?? 0) - f.amount)
+  }
+  const name = (id: string) => (id ? (by === 'group' ? data.group.get(id)?.name : data.category.get(id)?.name) ?? 'Unknown' : 'Without category')
+  return [...sums].filter(([, v]) => v !== 0).map(([id, amount]) => ({ id, name: name(id), amount })).sort((x, y) => y.amount - x.amount)
+}
+
+export function incomeVsSpending(b: Budget, months: string[]) {
+  const rows = new Map(months.map(month => [month, { month, income: 0, spending: 0 }]))
+  for (const f of b.flows) {
+    const r = rows.get(f.month)
+    if (!r || (f.categoryId === INCOME && f.tx.starting)) continue
+    if (f.categoryId === INCOME) r.income += f.amount; else r.spending -= f.amount
+  }
+  return [...rows.values()]
+}
+
+// Assets and debts of all accounts, tracking accounts included, valued at the month-end rate
+export function netWorth(data: Data, b: Budget, rates: Rates, months: string[]) {
+  const accounts = live(data.account), txs = live(data.tx)
+  return months.map(month => {
+    const end = monthEnd(month), at = end < b.today ? end : b.today, sums = new Map<string, number>()
+    for (const t of txs) if (t.date <= end) sums.set(t.accountId, (sums.get(t.accountId) ?? 0) + t.amount)
+    let assets = 0, debts = 0
+    for (const a of accounts) { const v = convert(sums.get(a.id) ?? 0, a.currency, b.currency, at, rates); if (v > 0) assets += v; else debts -= v }
+    return { month, assets, debts, net: assets - debts }
+  })
+}
+
+// First-in first-out age of the money spent, averaged over the last ten outflows up to each month end.
+// Opening balances supply money but are not counted as outflows. Null until ten outflows exist.
+export function ageOfMoney(b: Budget, months: string[]) {
+  const sums = new Map<string, { date: string; amount: number; starting: boolean }>()
+  for (const f of b.flows) {
+    const e = sums.get(f.tx.id) ?? { date: f.date, amount: 0, starting: !!f.tx.starting }
+    e.amount += f.amount; sums.set(f.tx.id, e)
+  }
+  const list = [...sums.values()].filter(x => x.date <= b.today).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : y.amount - x.amount))
+  const buckets: { day: number; left: number }[] = [], ages: { month: string; age: number }[] = []
+  let head = 0
+  for (const e of list) {
+    if (e.amount > 0) { buckets.push({ day: dayNumber(e.date), left: e.amount }); continue }
+    let need = -e.amount, weighted = 0, used = 0
+    while (need > 0 && head < buckets.length) {
+      const k = buckets[head], take = Math.min(k.left, need)
+      weighted += take * (dayNumber(e.date) - k.day); used += take; need -= take; k.left -= take
+      if (!k.left) head++
+    }
+    if (!e.starting && e.amount < 0) ages.push({ month: monthOf(e.date), age: used ? weighted / (used + need) : 0 })
+  }
+  return months.map(month => {
+    const upTo = ages.filter(a => a.month <= month)
+    return { month, days: upTo.length < 10 ? null : Math.round(upTo.slice(-10).reduce((s, a) => s + a.age, 0) / 10) }
+  })
+}
+
+// Spending per month, split by category or group. The largest seven get their own series, the rest is combined.
+export function spendingTrend(data: Data, b: Budget, months: string[], by: 'category' | 'group') {
+  const rows = spending(data, b, months[0], months.at(-1)!, by), top = rows.filter(r => r.amount > 0).slice(0, 7), perMonth = months.map(m => new Map(spending(data, b, m, m, by).map(r => [r.id, r.amount])))
+  const series = top.map(r => ({ ...r, values: perMonth.map(p => Math.max(0, p.get(r.id) ?? 0)) })), named = new Set(top.map(r => r.id))
+  const other = perMonth.map(p => Math.max(0, [...p].reduce((n, [id, v]) => n + (named.has(id) ? 0 : v), 0)))
+  return { rows, total: rows.reduce((n, r) => n + r.amount, 0), series, other }
+}
+
+// Income or spending per payee
+export function byPayee(b: Budget, from: string, to: string, side: 'income' | 'spending'): SpendingRow[] {
+  const sums = new Map<string, number>()
+  for (const f of b.flows) if (f.month >= from && f.month <= to && (side === 'income' ? f.categoryId === INCOME && !f.tx.starting : f.categoryId !== INCOME)) { const k = f.tx.payee.trim() || 'Without payee'; sums.set(k, (sums.get(k) ?? 0) + (side === 'income' ? f.amount : -f.amount)) }
+  return [...sums].filter(([, v]) => v > 0).map(([name, amount]) => ({ id: name, name, amount })).sort((x, y) => y.amount - x.amount)
+}
+// Month-end balance per open account
+export function balanceHistory(data: Data, b: Budget, rates: Rates, months: string[]): { account: Account; values: number[] }[] {
+  return live(data.account).filter(a => !a.closed).map(account => ({ account, values: months.map(m => { const end = monthEnd(m), at = end < b.today ? end : b.today; return convert(live(data.tx).filter(t => t.accountId === account.id && t.date <= end).reduce((n, t) => n + t.amount, 0), account.currency, b.currency, at, rates) }) }))
+}
+// Share of income that is not spent, over the twelve months up to each month
+export function savingsRate(b: Budget, months: string[]) {
+  return months.map(month => {
+    const span = incomeVsSpending(b, Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11))), income = span.reduce((n, r) => n + r.income, 0), spent = span.reduce((n, r) => n + r.spending, 0)
+    return { month, rate: income > 0 ? (income - spent) / income : null }
+  })
+}

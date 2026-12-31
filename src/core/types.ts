@@ -1,0 +1,59 @@
+// Shared data model. All amounts are integers in the minor unit of their currency (øre, Rappen, cent).
+
+export type AccountKind = 'cash' | 'credit' | 'tracking'
+export type TargetType = 'monthly' | 'refill' | 'weekly' | 'bydate'
+
+export interface CsvMapping {
+  delimiter: string; skip: number; header: boolean; date: number; payee: number; memo: number
+  amount: number; inflow: number; outflow: number; id: number; dateFormat: string; flip: boolean; multiplier: number
+}
+export interface Account {
+  id: string; name: string; currency: string; kind: AccountKind; closed?: boolean; sort: number; csv?: CsvMapping | null; deleted?: boolean
+}
+export interface Group { id: string; name: string; sort: number; hidden?: boolean; deleted?: boolean }
+export interface Target {
+  type: TargetType; amount: number; currency: string
+  // ISO weekday 1-7 for weekly targets
+  weekday?: number
+  // Due month YYYY-MM for by-date targets
+  due?: string
+  // Repeat interval in months for by-date targets, 0 for one-time
+  every?: number
+}
+export interface Category { id: string; name: string; groupId: string; sort: number; hidden?: boolean; target?: Target | null; deleted?: boolean }
+export interface Split { categoryId: string | null; amount: number; memo?: string }
+export interface Tx {
+  id: string; accountId: string; date: string; amount: number; payee: string; memo?: string
+  // INCOME, a category id, or null when no category has been chosen
+  categoryId: string | null
+  cleared?: boolean
+  // Id of the counterpart transaction in the other account
+  transferId?: string | null
+  // Amount and currency at the point of sale when they differ from the account currency
+  origAmount?: number | null; origCurrency?: string | null
+  splits?: Split[] | null
+  // Marks an opening balance, which is assignable but is not reported as income
+  starting?: boolean
+  importKey?: string | null
+  // Imported or entered automatically and not yet confirmed
+  review?: boolean
+  deleted?: boolean
+}
+// Id has the form YYYY-MM:categoryId, so two devices always address the same record
+export interface Assignment { id: string; amount: number; currency: string; deleted?: boolean }
+export interface Rule { id: string; contains: string; payee?: string; categoryId?: string | null; sort: number; deleted?: boolean }
+export type Repeat = 'once' | 'week' | '2weeks' | 'month' | 'quarter' | 'year'
+// Planned transaction. Due dates are derived from the start date and the interval.
+export interface Schedule { id: string; accountId: string; amount: number; payee: string; memo?: string; categoryId: string | null; start: string; every: Repeat; deleted?: boolean }
+export interface Settings { id: string; currency: string }
+
+export interface Data {
+  account: Map<string, Account>; group: Map<string, Group>; category: Map<string, Category>
+  tx: Map<string, Tx>; assign: Map<string, Assignment>; rule: Map<string, Rule>; schedule: Map<string, Schedule>; settings: Map<string, Settings>
+}
+export type Kind = keyof Data
+export const KINDS: Kind[] = ['account', 'group', 'category', 'tx', 'assign', 'rule', 'schedule', 'settings']
+export const INCOME = 'income'
+export const emptyData = (): Data => ({ account: new Map(), group: new Map(), category: new Map(), tx: new Map(), assign: new Map(), rule: new Map(), schedule: new Map(), settings: new Map() })
+export const live = <T extends { deleted?: boolean }>(m: Map<string, T>): T[] => [...m.values()].filter(x => !x.deleted)
+export const bySort = <T extends { sort: number; name?: string }>(a: T, b: T) => a.sort - b.sort || (a.name ?? '').localeCompare(b.name ?? '')
