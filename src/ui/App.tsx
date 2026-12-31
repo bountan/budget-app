@@ -4,8 +4,10 @@ import { convert } from '../core/budget'
 import { monthOf, today } from '../core/dates'
 import { MAIN, currencyLabel, money } from '../core/money'
 import { Account, Schedule, Tx, bySort, live } from '../core/types'
+import { Approval } from '../data/bank'
 import { Change, store } from '../data/store'
 import { Accounts } from './Accounts'
+import { BankReturn } from './Bank'
 import { Budget } from './Budget'
 import { Calendar } from './Calendar'
 import { ImportSheet } from './Import'
@@ -17,9 +19,9 @@ import { Field, Icon, UiContext, useServices, useStore } from './kit'
 type Tab = 'budget' | 'calendar' | 'transactions' | 'reports' | 'accounts'
 const TABS: [Tab, string, string][] = [['budget', 'Budget', 'grid'], ['calendar', 'Calendar', 'cal'], ['transactions', 'Transactions', 'receipt'], ['reports', 'Reports', 'bars']]
 
-export function App() {
+export function App({ approval }: { approval?: Approval | null }) {
   const s = useStore(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false)
-  const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] } | null>(null), timer = useRef(0), waiting = useReview().list.length
+  const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[]) => { setToast({ text, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); scrollTo(0, 0) }
   useEffect(() => {
@@ -36,6 +38,8 @@ export function App() {
     return () => document.removeEventListener('keydown', key)
   }, [])
   const b = s.budget(), all = live(s.data.account).filter(a => !a.closed).sort(bySort), value = (l: Account[]) => l.reduce((n, a) => n + convert(b.balances.get(a.id) ?? 0, a.currency, b.currency, today(), s.rates), 0)
+  // Reminder before the approval of the bank ends
+  const link = services?.sync.bank, days = link?.daysLeft ?? null, renew = link?.expired ? 'The approval of the bank has expired. No transactions are fetched.' : link && days !== null && days <= 10 && !link.waiting && link.status?.step === 'ready' ? `The approval of the bank ends in ${days} ${days === 1 ? 'day' : 'days'}.` : ''
   const sections: [string, Account[]][] = [['Budget', all.filter(a => a.kind !== 'tracking')], ['Tracking', all.filter(a => a.kind === 'tracking')]]
   const tabs = (list: Tab[]) => list.map(id => { const [, label, icon] = TABS.find(t => t[0] === id)!; return <button key={id} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{id === 'transactions' && waiting > 0 && <i className="badge" />}</button> })
   return (
@@ -54,6 +58,7 @@ export function App() {
         <div className="view">
           {waiting > 0 && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
           {services?.sync.state.error && !services.sync.state.offline && <button className="note bad" onClick={() => setSettings('sync')}>{services.sync.state.error}<Icon name="right" /></button>}
+          {renew && <button className="note" onClick={() => setSettings('bank')}>{renew}<Icon name="right" /></button>}
           {services && !s.data.settings.has('main') && <Welcome onOpen={setSettings} />}
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
           {tab === 'calendar' && <Calendar onTx={setTx} onPlan={setPlan} />}
@@ -69,6 +74,7 @@ export function App() {
       {plan && <TxSheet plan={plan} onClose={() => setPlan(null)} />}
       {bank && s.data.account.get(bank) && <ImportSheet account={s.data.account.get(bank)!} onClose={() => setBank(null)} />}
       {settings && <Settings start={settings} onClose={() => setSettings(null)} />}
+      {back && services && <BankReturn approval={back} onDone={open => { setBack(null); if (open) setSettings('bank') }} />}
       {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'wallet', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
       <div className="toast-area" role="status">{toast && <div className="toast">{toast.text}{toast.undo && <button onClick={() => { store.past.at(-1) === toast.undo ? store.undo() : store.write(toast.undo!); setToast(null) }}>Undo</button>}</div>}</div>
     </UiContext.Provider>

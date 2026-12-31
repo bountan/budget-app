@@ -21,5 +21,7 @@ export function github(isPrivate = true) {
     if (m === 'PATCH') { const f = s.beforePatch; s.beforePatch = null; await f?.(); if ((commits.get(body.sha) as any).parent !== s.head) return r(422, { message: 'Update is not a fast forward' }); s.head = body.sha; s.writes++; return r(200, {}) }
     return r(404, { message: 'Not Found' })
   }
-  return Object.assign(s, { get: get as typeof fetch })
+  // Commit made outside the app. Files below the prefix that are not given are removed.
+  const put = (files: Map<string, string>, prefix: string) => { const t = new Map([...trees.get(commits.get(s.head)!.tree)!].filter(([p]) => !p.startsWith(prefix))); for (const [p, c] of files) t.set(p, blob(c)); s.head = commit(tree(t), s.head) }
+  return Object.assign(s, { get: get as typeof fetch, put })
 }

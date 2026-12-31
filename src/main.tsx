@@ -2,6 +2,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Backend } from './data/backend'
+import { takeApproval } from './data/bank'
 import { updateRates } from './data/rates'
 import { today } from './core/dates'
 import { store } from './data/store'
@@ -14,6 +15,7 @@ import { apply } from './ui/theme'
 import '@fontsource-variable/figtree/wght.css'
 import './ui/style.css'
 
+const approval = takeApproval()
 apply()
 startIcon()
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply())
@@ -36,7 +38,7 @@ async function start() {
   }
   sync.onState = () => store.refresh()
   backend.onError = text => alert(text)
-  root.render(<StrictMode><ServicesContext.Provider value={{ backend, sync, refreshRates, rateError: () => rateError }}><LockGate><App /></LockGate></ServicesContext.Provider></StrictMode>)
+  root.render(<StrictMode><ServicesContext.Provider value={{ backend, sync, refreshRates, rateError: () => rateError }}><LockGate><App approval={approval} /></LockGate></ServicesContext.Provider></StrictMode>)
   // Planned transactions are entered once their date is reached
   enterDue()
   // New currencies or older transactions can require additional rates

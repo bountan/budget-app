@@ -9,11 +9,12 @@ import { isZip, unzip } from '../core/zip'
 import { Change, newId, newTxId } from '../data/store'
 import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
 import { ICONS, icon, iconPage, iconUrl, setIcon } from './icons'
+import { BankPage, bankLabel } from './Bank'
 import { LockPage, lockLabel } from './Lock'
 import { OwnData } from '../data/sync'
 import { CategorySelect, Field, Icon, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
-export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock'
+export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Settings({ onClose, start = 'main' }: { onClose: () => void; start?: Page }) {
@@ -21,8 +22,8 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
   if (page !== 'main') return (
-    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup', icon: 'App icon', lock: 'App lock' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
-      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'backup' && sv && <BackupPage sv={sv} />}
+    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup', icon: 'App icon', lock: 'App lock', bank: 'Bank connection' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
+      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'bank' && sv && <BankPage sv={sv} onSync={() => setPage('sync')} />}{page === 'backup' && sv && <BackupPage sv={sv} />}
     </Sheet>)
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -36,6 +37,7 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
         {sync && link('sync', 'Sync', !sync.on ? 'Off. Data exists on this device only.' : sync.busy ? 'Running' : sync.offline ? 'Offline. Changes are stored on this device.' : sync.error || (sync.at ? `Last ${new Date(sync.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'On'))}
+        {sv && link('bank', 'Bank connection', bankLabel(sv))}
         {sv && link('icon', 'App icon', ICONS.find(i => i.id === icon())!.name)}
         {sv && link('lock', 'App lock', lockLabel())}
         {link('rules', 'Payee rules', 'Rename payees and set categories during import')}
@@ -151,7 +153,7 @@ function BackupPage({ sv }: { sv: Services }) {
   const [text, setText] = useState(''), [note, setNote] = useState('')
   const save = () => saveBackup(sv).catch(e => setNote(message(e)))
   return <>
-    <p>The backup file contains all data in readable form, including the receipt photos stored on this device. It does not contain the token or the passphrase.</p>
+    <p>The backup file contains all data in readable form, including the receipt photos stored on this device. It does not contain the token, the passphrase or the bank connection.</p>
     <button className="primary" onClick={save}>Save backup file</button>
     <Field label="Restore from file"><input id="backup-file" type="file" onChange={async e => { setNote(''); setText((await e.target.files?.[0]?.text()) ?? '') }} /></Field>
     {text && <button className="danger" onClick={async () => { try { await sv.backend.restore(text); setText(''); setNote('Backup restored.') } catch (e) { setNote(message(e)) } }}>Replace all current data with this backup</button>}

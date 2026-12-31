@@ -9,6 +9,9 @@ import { Change, Store } from './store'
 
 interface Schema extends DBSchema { recs: { key: string; value: Rec }; meta: { key: string; value: any }; rates: { key: string; value: { currency: string; from: string; checked: string; days: Record<string, number> } } }
 
+// The bank connection contains a key and stays out of backups
+const isBank = (r: Rec) => r.k === 'settings' && r.id === 'bank'
+
 export class Backend {
   recs = new Map<string, Rec>()
   clock = new Clock()
@@ -102,13 +105,13 @@ export class Backend {
   async uploaded(versions: Map<string, number>) { for (const [s, v] of versions) if (this.dirty.get(s) === v) this.dirty.delete(s); await this.save([], false) }
   settled() { return this.writes }
 
-  async backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()], photos: await this.photos.all() }) }
+  async backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()].filter(r => !isBank(r)), photos: await this.photos.all() }) }
   // Replaces the content with a backup. The new timestamps make the restored state win on all devices.
   async restore(text: string) {
     const j = JSON.parse(text)
     if (j.app !== 'budget' || !Array.isArray(j.records) || !j.records.every(isRec)) throw new Error('This file is not a backup of this app.')
     const incoming = new Set((j.records as Rec[]).map(recKey)), changes: Change[] = (j.records as Rec[]).map(r => ({ kind: r.k, id: r.id, patch: { deleted: false, ...Object.fromEntries(Object.entries(r.f).map(([k, v]) => [k, v[0]])) } }))
-    for (const [key, r] of this.recs) if (!incoming.has(key) && isKnown(r) && (r.k !== 'settings' || r.id !== 'main')) changes.push({ kind: r.k, id: r.id, patch: { deleted: true } })
+    for (const [key, r] of this.recs) if (!incoming.has(key) && isKnown(r) && (r.k !== 'settings' || r.id !== 'main') && !isBank(r)) changes.push({ kind: r.k, id: r.id, patch: { deleted: true } })
     for (const [id, data] of Object.entries(j.photos ?? {})) if (typeof data === 'string' && data.startsWith('data:image/')) await this.photos.put(id, data)
     this.store.write(changes)
   }

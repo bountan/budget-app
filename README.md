@@ -8,13 +8,9 @@ Required: a computer browser, a GitHub account with GitHub Pro and about 15 minu
 
 ### 1. Publish the app
 
-1. Unpack `budget-app.zip`. The result is a folder `budget-app` that contains `docs`, `README.md` and `source.zip`.
-2. Open https://github.com/new. Repository name: `budget-app`. Visibility: Private. Leave README, .gitignore and license switched off. Choose "Create repository".
-3. On the page of the empty repository, choose the link "uploading an existing file".
-4. Open the unpacked folder `budget-app`, select everything **inside** it and drag it into the browser window. Wait until all files are listed, then choose "Commit changes".
-5. Check: the start page of the repository lists `docs` directly. If it lists only a folder `budget-app`, the outer folder was uploaded: delete the repository and repeat from step 2.
-6. In the repository, open Settings, then Pages in the left column. Under "Build and deployment", Source: "Deploy from a branch". Branch: `main`, folder: `/docs`. Choose Save.
-7. Reload the Pages settings after some minutes. The address appears at the top, normally `https://NAME.github.io/budget-app/`.
+1. The private repository `budget-app` contains the finished app in the folder `docs` together with its source code.
+2. In the repository, open Settings, then Pages in the left column. Under "Build and deployment", Source: "Deploy from a branch". Branch: `main`, folder: `/docs`. Choose Save.
+3. Reload the Pages settings after some minutes. The address appears at the top, normally `https://NAME.github.io/budget-app/`.
 
 If the Pages run fails (red cross in the Actions tab):
 
@@ -54,6 +50,17 @@ The passphrase cannot be recovered. If it is lost, the files in `budget-data` ar
 
 Accounts, category groups, categories, all transactions including transfers, and the budgeted amounts of every month are imported. A YNAB export does not contain goals or scheduled transactions.
 
+### 5. Bank connection
+
+Optional. A scheduled job in `budget-data` fetches booked transactions through Enable Banking and encrypts them for the app. Required: sync is connected, and an active application at Enable Banking with the own accounts linked. Its redirect address is the address of the app including the final slash.
+
+1. In the app, open Settings, "Bank connection" and choose "Copy job file". Choose "New file". GitHub opens `budget-data` with the file name `.github/workflows/bank.yml`. Paste the text and choose "Commit changes".
+2. Choose "New secret" and create `ENABLE_BANKING_APP_ID` with the application ID. Create a second secret `ENABLE_BANKING_KEY` with the complete text of the `.pem` file, including the first and last line. Secrets belong only there, never in a file of the repository.
+3. In the app, choose the first day of the history and "Connect". After about one minute, "Open the bank" appears. Approve the access with MitID. The browser returns to the app. If another browser opens, it shows a code that is entered in the app.
+4. After about another minute, the bank accounts appear. Assign each one to an account of the app and check "Import from".
+
+The approval ends after the period set by the bank, often 90 or 180 days. The app reminds ten days before. "Renew the approval" repeats step 3, the assignment stays.
+
 ## Rules of calculation
 
 - Amounts are integers in the smallest unit of the currency. Balances are always calculated from transactions and budgeted amounts.
@@ -75,6 +82,15 @@ Accounts, category groups, categories, all transactions including transfers, and
 - CSV with column assignment per account, OFX, QFX, QIF, CAMT.053.
 - An existing entry with the same amount within seven days is completed instead of duplicated. Rows that were imported before are skipped, deleted ones too unless selected otherwise.
 - If the history is older than the opening balance, the opening balance can be adjusted so that today's balance stays the same.
+
+## Bank transactions
+
+- The job runs three times a day and after a request from the app. Banks allow about four fetches per day. GitHub can start scheduled jobs late.
+- Only booked transactions are imported. They are marked for review, with the category of a payee rule or the last category of the payee.
+- Every device imports the same delivery with the same identifiers, so nothing is doubled. Deleted entries do not return.
+- Opposite amounts of the same day in two connected budget accounts are joined as a transfer if there is only one candidate on each side.
+- "Check balance" starts with the booked balance delivered by the bank.
+- "Disconnect the bank" withdraws the approval and deletes the current files. Earlier encrypted versions stay in the history of `budget-data`.
 
 ## Export and receipts
 
@@ -98,16 +114,13 @@ Changes are sent about 8 seconds after an edit, and at once when the app moves t
 - Sync files are encrypted with AES-256-GCM. The key is derived from the passphrase with PBKDF2 (600 000 rounds). GitHub sees file names with months, file sizes and times.
 - Data on the device is not encrypted by the app. The device lock protects it.
 - Exchange rates are requested from frankfurter.dev. The request contains currency codes and dates, no amounts.
+- Bank transactions pass through Enable Banking and the GitHub job. The job encrypts them with a public key (RSA-OAEP, AES-256-GCM) before they are stored. The private key is part of the synced encrypted data. The job does not know the passphrase, and its log contains only numbers of accounts and transactions. Unencrypted in `budget-data`: technical identifiers of accounts and session, the end of the approval, the time of the last fetch and error messages.
 - The data repository keeps every earlier version. A backup file can be saved under Settings, Backup.
 
 ## Update
 
-1. Unpack the new package.
-2. Open `budget-app` on GitHub, choose "Add file", "Upload files", and drag everything **inside** the unpacked folder into the window, as in step 1 of the setup. Files with the same name are replaced.
-3. Choose "Commit changes" and wait until the run in the Actions tab is green. Then reload the app. An older version can appear for up to about ten minutes.
-
-The data is not part of these files and is not affected. Old files in `docs/assets` can stay. The folders `src`, `tests` and `public` of the first version are no longer used and can stay or be deleted.
+An update is a commit to the branch `main` of `budget-app`. After the run in the Actions tab is green, reload the app. An older version can appear for up to about ten minutes. The data is not part of this repository and is not affected.
 
 ## Development
 
-`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.

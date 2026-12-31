@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react'
 import { convert } from '../core/budget'
 import { addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { monthlyInterest, repay } from '../core/loan'
+import { bankBalance } from '../core/bank'
 import { MAIN, currencyLabel, digits, money, plain } from '../core/money'
 import { Account, AccountKind, INCOME, Tx, bySort, live } from '../core/types'
 import { Change, newId, newTxId } from '../data/store'
 import { Chart } from './Reports'
-import { AmountInput, CategorySelect, Field, Icon, Money, Sheet, useStore, useUi } from './kit'
+import { AmountInput, CategorySelect, Field, Icon, Money, Sheet, useServices, useStore, useUi } from './kit'
 import { TxList } from './Transactions'
 
 const KIND: Record<AccountKind, string> = { cash: 'Cash', credit: 'Credit', tracking: 'Tracking' }
@@ -68,7 +69,7 @@ export function AccountSheet({ account, onClose }: { account?: Account; onClose:
 
 // Compares the calculated balance with the one shown by the bank and enters the difference on request
 function CheckSheet({ account: a, onTx, onClose }: { account: Account; onTx: (t: Tx) => void; onClose: () => void }) {
-  const s = useStore(), ui = useUi(), now = today(), [bank, setBank] = useState<number | null>(null), [cat, setCat] = useState<string | null>(INCOME), txs = live(s.data.tx).filter(t => t.accountId === a.id)
+  const s = useStore(), ui = useUi(), now = today(), delivery = useServices()?.sync.bank.data, reported = a.bankId ? delivery?.accounts.find(x => x.id === a.bankId) : undefined, [bank, setBank] = useState<number | null>(reported ? bankBalance(reported) : null), [cat, setCat] = useState<string | null>(INCOME), txs = live(s.data.tx).filter(t => t.accountId === a.id)
   // Entries with a later date are not part of the bank balance yet
   const own = txs.filter(t => t.date <= now).reduce((n, t) => n + t.amount, 0), later = txs.filter(t => t.date > now).length, diff = bank === null ? 0 : bank - own
   // A missing or doubled entry has the size of the difference, a wrong sign half of it
@@ -83,7 +84,7 @@ function CheckSheet({ account: a, onTx, onClose }: { account: Account; onTx: (t:
     <Sheet title="Check balance" sub={a.name} onClose={onClose}>
       <dl><div><dt>Balance in the app today</dt><dd><Money v={own} c={a.currency} /></dd></div></dl>
       {later > 0 && <p className="hint">{later} {later === 1 ? 'entry' : 'entries'} with a later date {later === 1 ? 'is' : 'are'} not included.</p>}
-      <Field label="Balance at the bank" hint={own < 0 || a.kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="bank-balance" big value={bank} currency={a.currency} onChange={setBank} /></Field>
+      <Field label="Balance at the bank" hint={reported && bank === bankBalance(reported) ? `Booked balance delivered by the bank on ${dateLabel(delivery!.at.slice(0, 10))}` : own < 0 || a.kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="bank-balance" big value={bank} currency={a.currency} onChange={setBank} /></Field>
       {bank !== null && !diff && <><p className="callout green"><span>Both balances match.</span><Icon name="check" /></p><button className="primary" onClick={() => save(false)}>Confirm for today</button></>}
       {bank !== null && diff !== 0 && <>
         <dl><div className="sum"><dt>Difference</dt><dd><Money v={diff} c={a.currency} /></dd></div></dl>

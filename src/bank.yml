@@ -1,0 +1,124 @@
+# Fetches booked transactions through Enable Banking and stores them encrypted for the budget app.
+name: Bank
+on:
+  push:
+    paths: [bank/request.json]
+  schedule:
+    - cron: '17 4,11,17 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bank
+jobs:
+  bank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Load the repository
+        env:
+          TOKEN: ${{ github.token }}
+        run: git clone --quiet --depth 1 "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" .
+      - name: Exchange data with the bank
+        env:
+          APP_ID: ${{ secrets.ENABLE_BANKING_APP_ID }}
+          APP_KEY: ${{ secrets.ENABLE_BANKING_KEY }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import { constants, createCipheriv, createSign, publicEncrypt, randomBytes } from 'node:crypto'
+          import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+          import { gzipSync } from 'node:zlib'
+
+          const API = process.env.BANK_API ?? 'https://api.enablebanking.com', DAY = 86400000
+          const load = f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null)
+          // Files contain only ASCII characters
+          const save = (f, v) => writeFileSync(f, JSON.stringify(v).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')))
+          const request = load('bank/request.json'), state = load('bank/state.json') ?? {}, fresh = !!request && request.id !== state.request
+          const b64 = v => Buffer.from(v).toString('base64url'), day = t => new Date(t).toISOString().slice(0, 10)
+
+          function token() {
+            const now = Math.floor(Date.now() / 1000), text = b64(JSON.stringify({ typ: 'JWT', alg: 'RS256', kid: process.env.APP_ID.trim() })) + '.' + b64(JSON.stringify({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat: now, exp: now + 900 }))
+            return text + '.' + createSign('RSA-SHA256').update(text).sign(process.env.APP_KEY.trim() + '\n').toString('base64url')
+          }
+          async function call(method, path, body) {
+            const r = await fetch(API + path, { method, signal: AbortSignal.timeout(60000), headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }), j = await r.json().catch(() => ({}))
+            if (!r.ok) throw Object.assign(new Error(`Enable Banking answered with status ${r.status}. ${[j.error, j.message].filter(x => typeof x === 'string').join(': ')}`), { status: r.status, code: j.error })
+            return j
+          }
+          // Only the app holds the private key for reading
+          function seal(value) {
+            const key = randomBytes(32), iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv), data = Buffer.concat([c.update(gzipSync(JSON.stringify(value))), c.final(), c.getAuthTag()])
+            const pem = '-----BEGIN PUBLIC KEY-----\n' + state.publicKey.match(/.{1,64}/g).join('\n') + '\n-----END PUBLIC KEY-----\n'
+            return JSON.stringify({ key: publicEncrypt({ key: pem, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key).toString('base64'), iv: iv.toString('base64'), data: data.toString('base64') })
+          }
+          // All pages of the booked transactions of one account
+          async function history(uid, from, strategy) {
+            const list = []
+            let key = ''
+            do {
+              const q = new URLSearchParams({ date_from: from, ...(strategy ? { strategy } : {}), ...(key ? { continuation_key: key } : {}) }), page = await call('GET', `/accounts/${uid}/transactions?${q}`)
+              for (const t of page.transactions ?? []) if (!t.status || t.status === 'BOOK') list.push({ ref: t.entry_reference ?? null, amount: t.transaction_amount?.amount, currency: t.transaction_amount?.currency, side: t.credit_debit_indicator ?? null, date: [t.booking_date, t.value_date, t.transaction_date].find(d => d && d !== '1970-01-01') ?? null, name: (t.credit_debit_indicator === 'CRDT' ? t.debtor?.name : t.creditor?.name) ?? '', text: t.remittance_information ?? [] })
+              key = page.continuation_key ?? ''
+            } while (key)
+            return list
+          }
+          const recent = () => day(Date.now() - 85 * DAY)
+          async function collect(from, strategy, names = {}) {
+            const accounts = []
+            let count = 0
+            for (const a of state.accounts) {
+              const { balances = [] } = await call('GET', `/accounts/${a.uid}/balances`)
+              // A bank that refuses the long period is asked for the recent one
+              const transactions = await history(a.uid, from, strategy).catch(e => { if (e.code === 'WRONG_TRANSACTIONS_PERIOD' && from < recent()) return history(a.uid, recent()); throw e })
+              // Booked balances fit the booked transactions, available balances can include a credit line
+              const booked = balances.filter(b => ['ITBD', 'CLBD'].includes(b.balance_type)).sort((x, y) => String(y.reference_date ?? '').localeCompare(String(x.reference_date ?? '')) || (y.balance_type === 'ITBD') - (x.balance_type === 'ITBD'))[0]
+              count += transactions.length
+              accounts.push({ id: a.id, ...names[a.uid], balance: booked?.balance_amount?.amount ?? null, transactions })
+            }
+            console.log(`${accounts.length} accounts, ${count} transactions`)
+            return { at: new Date().toISOString(), accounts }
+          }
+          const answer = v => save('bank/status.json', { request: state.request ?? null, at: new Date().toISOString(), until: state.until ?? null, ...v })
+
+          try {
+            if (fresh) { state.request = request.id; state.publicKey = request.publicKey ?? state.publicKey }
+            if (!process.env.APP_ID || !process.env.APP_KEY) throw new Error('The secrets ENABLE_BANKING_APP_ID and ENABLE_BANKING_KEY are missing in the repository.')
+            if (fresh && request.type === 'connect') {
+              const plain = t => t.toLowerCase().replace(/\s+/g, ' ').trim(), { aspsps } = await call('GET', `/aspsps?country=${request.country}`), near = aspsps.filter(x => plain(x.name).includes(plain(request.bank)) || plain(request.bank).includes(plain(x.name))), bank = aspsps.find(x => plain(x.name) === plain(request.bank)) ?? (near.length === 1 ? near[0] : null)
+              if (!bank) throw new Error(`The bank ${request.bank} was not found. Offered in ${request.country}: ${aspsps.map(x => x.name).join(', ')}`)
+              const valid = Math.min((bank.maximum_consent_validity || 90 * 86400) * 1000, 180 * DAY) - 3600000
+              const { url } = await call('POST', '/auth', { access: { valid_until: new Date(Date.now() + valid).toISOString() }, aspsp: { name: bank.name, country: bank.country }, state: request.state, redirect_url: request.redirect, psu_type: 'personal' })
+              answer({ step: 'login', url })
+            } else if (fresh && request.type === 'code') {
+              const s = await call('POST', '/sessions', { code: request.code })
+              state.session = s.session_id; state.until = s.access?.valid_until ?? null
+              // Names and digits go only into the encrypted file
+              const names = Object.fromEntries(s.accounts.map(a => [a.uid, { name: a.name ?? '', digits: (a.account_id?.iban ?? '').slice(-4), currency: a.currency ?? '' }]))
+              state.accounts = s.accounts.map(a => ({ uid: a.uid, id: a.identification_hash ?? a.uid }))
+              // The full history is available only shortly after the approval
+              writeFileSync('bank/first.bin', seal(await collect(request.since, 'longest', names)))
+              rmSync('bank/data.bin', { force: true })
+              answer({ step: 'ready' })
+            } else if (fresh && request.type === 'stop') {
+              if (state.session) await call('DELETE', `/sessions/${state.session}`).catch(e => console.log(e.message))
+              for (const k of ['session', 'accounts', 'until', 'publicKey']) delete state[k]
+              for (const f of ['bank/first.bin', 'bank/data.bin']) rmSync(f, { force: true })
+              answer({ step: 'off' })
+            } else if (state.accounts?.length) {
+              if (state.until && Date.parse(state.until) < Date.now()) throw Object.assign(new Error('The approval of the bank has expired.'), { code: 'EXPIRED_SESSION' })
+              writeFileSync('bank/data.bin', seal(await collect(recent())))
+              answer({ step: 'ready' })
+            } else console.log('No bank is connected yet.')
+          } catch (e) {
+            console.log(e.message)
+            answer({ step: 'error', error: e.message, expired: !(e.status >= 500) && /session/i.test(`${e.code} ${e.message}`), limit: e.status === 429 })
+          }
+          save('bank/state.json', state)
+          SCRIPT
+      - name: Store the result
+        run: |
+          git config user.name bank && git config user.email bank@users.noreply.github.com
+          mkdir -p bank && git add bank && git diff --cached --quiet && exit 0
+          git commit --quiet -m "Update bank data"
+          for i in 1 2 3 4 5; do git push --quiet && exit 0; git fetch --quiet --unshallow || true; git pull --quiet --rebase || true; sleep 2; done
+          exit 1

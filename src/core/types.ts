@@ -12,7 +12,11 @@ export interface Account {
   // Last comparison with the balance shown by the bank
   checked?: { date: string; amount: number } | null
   loan?: LoanPlan | null
+  // Assigned account of the bank connection and the first date to import
+  bankId?: string | null; bankSince?: string | null
 }
+// Keys and last request of the bank connection. The private key reads the files of the fetch job.
+export interface BankLink { publicKey: string; privateKey: JsonWebKey; request: string; type: 'connect' | 'code' | 'fetch' | 'stop'; state: string; since: string; sent: string }
 // Annual interest rate in percent, amounts per month in the account currency
 export interface LoanPlan { rate: number; payment: number; extra: number }
 export interface Group { id: string; name: string; sort: number; hidden?: boolean; deleted?: boolean }
@@ -60,8 +64,8 @@ export interface Schedule { id: string; accountId: string; amount: number; payee
 }
 // Part of the report dashboard. Width counts columns of a grid with four columns, height counts rows.
 export interface Widget { id: string; report: string; part: 'figure' | 'chart' | 'list'; w: number; h: number; span: number; view?: string; by?: 'group' | 'category' }
-// The record main holds the settings. Records with the id note:YYYY-MM hold the note of a month.
-export interface Settings { id: string; currency: string; dashboard?: Widget[] | null; note?: string }
+// The record main holds the settings. Records with the id note:YYYY-MM hold the note of a month, the record bank the bank connection.
+export interface Settings { id: string; currency: string; dashboard?: Widget[] | null; note?: string; link?: BankLink | null }
 
 export interface Data {
   account: Map<string, Account>; group: Map<string, Group>; category: Map<string, Category>

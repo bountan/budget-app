@@ -1,5 +1,6 @@
 // Exchange of encrypted files between devices.
 import type { Backend } from './backend'
+import { Bank } from './bank'
 import { deriveKey, fromBase64, seal, toBase64, unseal } from './crypto'
 import { isRec } from './records'
 import { live } from '../core/types'
@@ -12,6 +13,8 @@ export class OwnData extends Error {}
 const VAULT = 'vault.json', fileOf = (shard: string) => `data/${shard}.bin`, photoOf = (id: string) => `photos/${id}.bin`, shardIn = (path: string) => path.match(/^data\/(core|\d{4}-\d{2})\.bin$/)?.[1]
 
 export class Sync {
+  // True once the stored connection has been read
+  started = false
   state: SyncState = { on: false, busy: false, error: '', offline: false, at: '' }
   onState: () => void = () => {}
   private remote: Remote | null = null
@@ -23,13 +26,15 @@ export class Sync {
   private again = false
   // Counts merged files
   private moved = 0
-  constructor(private b: Backend, private make: (repo: string, token: string) => Remote = (r, t) => new GitHubRemote(r, t), private iterations = 600000) {}
+  readonly bank: Bank
+  constructor(private b: Backend, private make: (repo: string, token: string) => Remote = (r, t) => new GitHubRemote(r, t), private iterations = 600000) { this.bank = new Bank(b, files => this.send(files)) }
   private set(p: Partial<SyncState>) { this.state = { ...this.state, ...p }; this.onState() }
 
   async start() {
+    await this.bank.load()
     const c: SyncConfig | undefined = await this.b.db.get('meta', 'sync')
-    this.b.onDirty = () => this.soon()
-    if (!c) return
+    this.b.onDirty = () => this.soon(); this.started = true
+    if (!c) return this.onState()
     this.remote = this.make(c.repo, c.token); this.key = c.key; this.seen = new Map(await this.b.db.get('meta', 'seen') ?? [])
     this.set({ on: true, at: (await this.b.db.get('meta', 'syncedAt')) ?? '' })
     await this.run()
@@ -60,7 +65,7 @@ export class Sync {
       // The settings in the repository apply to all devices, so those of the new device are dropped
       await this.b.clear(has && own === 'merge' ? 'settings' : 'all')
     }
-    this.remote = remote; this.key = key; this.seen = new Map()
+    this.remote = remote; this.key = key; this.seen = new Map(); await this.bank.forget()
     await this.b.db.put('meta', { repo, token, key } satisfies SyncConfig, 'sync'); await this.b.db.put('meta', [], 'seen')
     await this.b.markAll()
     this.set({ on: true, error: '', offline: false, at: '' })
@@ -78,7 +83,7 @@ export class Sync {
   }
   async disconnect() {
     clearTimeout(this.timer); this.remote = null; this.key = null; this.seen = new Map()
-    await this.b.db.delete('meta', 'sync'); await this.b.db.delete('meta', 'seen')
+    await this.b.db.delete('meta', 'sync'); await this.b.db.delete('meta', 'seen'); await this.bank.forget()
     this.set({ on: false, error: '', offline: false, at: '' })
   }
   // Collects edits for some seconds so that one upload covers several of them
@@ -128,7 +133,14 @@ export class Sync {
     if (versions.size || this.moved !== moved) await this.b.db.put('meta', [...this.seen], 'seen')
     // Photos follow after the records, so a slow upload does not hold back the amounts
     const used = new Set(live(this.b.store.data.tx).flatMap(t => t.photos ?? []))
+    const news = await this.bank.update(remote, snap, this.moved !== moved)
+    if (news) this.moved++
     if (used.size) for (const id of await this.b.photos.ids()) if (used.has(id) && !snap.files.has(photoOf(id))) snap = await remote.write(snap.head, new Map([[photoOf(id), await seal(key, photoOf(id), (await this.b.photos.get(id))!)]]))
+  }
+  // Stores files for the bank job
+  private async send(files: Map<string, string>) {
+    if (!this.remote) throw new Error('Sync is not connected.')
+    for (let i = 0; ; i++) try { await this.remote.write((await this.remote.list()).head, files); return } catch (e) { if (!(e instanceof Conflict) || i === 5) throw e }
   }
   // Photo from this device, otherwise from the repository. Null when it has not been uploaded by the other device yet.
   async photo(id: string): Promise<string | null> {
