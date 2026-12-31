@@ -219,7 +219,7 @@ function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month:
     <Section title="Note"><NoteBox id="category-note" label={`Note for ${c.name}`} value={c.note ?? ''} onSave={note => s.write([{ kind: 'category', id: c.id, patch: { note } }])} /></Section>
     <Section title="Auto-budget" open={false}><AutoBudget month={month} only={c.id} /></Section>
     <Section title="Spending, six months"><div className="spark" role="img" aria-label={past.map((p, i) => `${monthLabel(p)}: ${money(spent[i], cur)}`).join(', ')}>{past.map((p, i) => <span key={p} title={`${monthLabel(p)}: ${money(spent[i], cur)}`}><i style={{ height: `${spent[i] / top * 78}%` }} className={p === month ? 'now' : ''} /><small>{MONTHS[Number(p.slice(5)) - 1]}</small></span>)}</div></Section>
-    <Section title={`Transactions in ${monthLabel(month)}`} value={<span className="hint">{flows.length}</span>}>{flows.length ? <ul className="mini">{flows.map((f, i) => <li key={i}><span>{f.tx.payee || 'Without payee'}<small>{dateLabel(f.date)}</small></span><span className="num">{money(f.amount, cur)}</span></li>)}</ul> : <p className="empty">None.</p>}</Section>
+    <Section title={`Transactions in ${monthLabel(month)}`} value={<span className="hint">{flows.length}</span>}>{flows.length ? <ul className="mini">{flows.map((f, i) => <li key={i}><span>{f.tx.payee}<small>{dateLabel(f.date)}</small></span><span className="num">{money(f.amount, cur)}</span></li>)}</ul> : <p className="empty">None.</p>}</Section>
   </>
 }
 

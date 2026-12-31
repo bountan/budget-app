@@ -78,7 +78,7 @@ export function spendingTrend(data: Data, b: Budget, months: string[], by: 'cate
 // Income or spending per payee
 export function byPayee(b: Budget, from: string, to: string, side: 'income' | 'spending'): SpendingRow[] {
   const sums = new Map<string, number>()
-  for (const f of b.flows) if (f.month >= from && f.month <= to && (side === 'income' ? f.categoryId === INCOME && !f.tx.starting : f.categoryId !== INCOME)) { const k = f.tx.payee.trim() || 'Without payee'; sums.set(k, (sums.get(k) ?? 0) + (side === 'income' ? f.amount : -f.amount)) }
+  for (const f of b.flows) if (f.month >= from && f.month <= to && (side === 'income' ? f.categoryId === INCOME && !f.tx.starting : f.categoryId !== INCOME)) { const k = f.tx.payee.trim(); sums.set(k, (sums.get(k) ?? 0) + (side === 'income' ? f.amount : -f.amount)) }
   return [...sums].filter(([, v]) => v > 0).map(([name, amount]) => ({ id: name, name, amount })).sort((x, y) => y.amount - x.amount)
 }
 // Month-end balance per open account

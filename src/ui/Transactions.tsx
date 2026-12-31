@@ -22,17 +22,17 @@ export const longDate = (d: string) => `${WEEK[new Date(`${d}T00:00:00Z`).getUTC
 export function TxRow({ t, onOpen, accountName = true, picked, onPick }: { t: Tx; onOpen: (t: Tx, e?: MouseEvent) => void; accountName?: boolean; picked?: boolean; onPick?: (t: Tx, e: MouseEvent) => void }) {
   const s = useStore(), d = s.data, a = d.account.get(t.accountId)!, l = describeTx(d, t), needs = !l.sub && a.kind !== 'tracking' && !isTransfer(d, t)
   return (
-    <div className={`tx ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
-      {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
+    <div className={`tx ${accountName ? '' : 'single'} ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
+      {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <button className="tx-main" aria-pressed={picked} onClick={e => onOpen(t, e)}>
         <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}{money(t.amount, a.currency)}</span>
-        <span className="meta">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{t.tags?.map(x => <span className="tag" key={x}>#{x}</span>)}{accountName && <span className="acc">{a.name}</span>}{t.memo && <span className="memo">{t.memo}</span>}{!!t.photos?.length && <Icon name="camera" />}</span>
+        <span className="meta"><span className="what">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{t.tags?.map(x => <span className="tag" key={x}>#{x}</span>)}{!!t.photos?.length && <Icon name="camera" />}</span>{t.memo && <span className="memo">{t.memo}</span>}</span>{accountName && <span className="acc">{a.name}</span>}
       </button>
     </div>
   )
 }
 const describeTx = (d: Data, t: Tx) => isTransfer(d, t) ? { title: `Transfer ${t.amount < 0 ? 'to' : 'from'} ${d.account.get(d.tx.get(t.transferId!)!.accountId)?.name ?? ''}`, sub: t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
-  : { title: t.payee || 'Without payee', sub: t.categoryId === INCOME ? 'Ready to budget' : t.splits?.length ? `Split: ${t.splits.map(p => (p.categoryId ? d.category.get(p.categoryId)?.name : null) ?? 'without category').join(', ')}` : t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
+  : { title: t.payee, sub: t.categoryId === INCOME ? 'Ready to budget' : t.splits?.length ? `Split: ${t.splits.map(p => (p.categoryId ? d.category.get(p.categoryId)?.name : null) ?? 'without category').join(', ')}` : t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
 
 export function TxList({ accountId, review, setReview, onOpen }: { accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
   const s = useStore(), ui = useUi(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), [compare, setCompare] = useState(false), [tag, setTag] = useState(''), last = useRef(''), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
@@ -61,7 +61,7 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
         {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
-      <div className={`txs ${picked ? 'picking' : ''}`}>{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
+      <div className={`txs ${picked ? 'picking' : ''}`}>{list.length > 0 && <div className={`tx-heads ${accountId ? 'single' : ''}`} aria-hidden="true"><span>Payee</span><span>Category</span>{!accountId && <span>Account</span>}<span>Memo</span><span>Amount</span></div>}{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
       {picked && <BulkBar list={chosen} total={chosen.length ? money(sum(chosen), cur) : ''} all={list.length} onAll={() => setPicked(new Set(chosen.length === list.length ? [] : list.map(t => t.id)))} onDone={() => setPicked(null)} />}
       {compare && <DuplicateSheet pairs={doubles} onClose={() => setCompare(false)} />}
@@ -92,7 +92,7 @@ function BulkBar({ list, total, all, onAll, onDone }: { list: Tx[]; total: strin
 // Pairs of a bank entry and an entered or migrated one that probably describe the same payment
 function DuplicateSheet({ pairs, onClose }: { pairs: Pair[]; onClose: () => void }) {
   const s = useStore(), ui = useUi(), join = (l: Pair[]) => ui.toast(`${l.length} ${l.length === 1 ? 'duplicate' : 'duplicates'} joined`, s.write(l.flatMap(mergePair)))
-  const line = (t: Tx, from: string) => <span className="name">{t.payee || 'Without payee'}<small>{[dateLabel(t.date), from, t.categoryId && t.categoryId !== INCOME && s.data.category.get(t.categoryId)?.name].filter(Boolean).join(', ')}</small></span>
+  const line = (t: Tx, from: string) => <span className="name">{t.payee}<small>{[dateLabel(t.date), from, t.categoryId && t.categoryId !== INCOME && s.data.category.get(t.categoryId)?.name].filter(Boolean).join(', ')}</small></span>
   return <Sheet title="Possible duplicates" onClose={onClose}>
     {!pairs.length ? <p className="empty">No possible duplicates are left.</p> : <><p className="hint">Same account and amount, close dates. Joining keeps the entered transaction.</p>
       <ul className="doubles">{pairs.map(p => <li key={p.bank.id}><div className="pair-line">{line(p.own, 'entered')}<b className="num">{money(p.own.amount, s.data.account.get(p.own.accountId)!.currency)}</b></div><div className="pair-line">{line(p.bank, 'from the bank')}</div>

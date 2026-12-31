@@ -97,7 +97,7 @@ function CheckSheet({ account: a, onTx, onClose }: { account: Account; onTx: (t:
       {bank !== null && !diff && <><p className="callout green"><span>Both balances match.</span><Icon name="check" /></p><button className="primary" onClick={() => save(false)}>Confirm for today</button></>}
       {bank !== null && diff !== 0 && <>
         <dl><div className="sum"><dt>Difference</dt><dd><Money v={diff} c={a.currency} /></dd></div></dl>
-        {hints.length > 0 && <><h3>Entries that could explain it</h3><ul className="mini">{hints.map(t => <li key={t.id}><button onClick={() => onTx(t)}><span>{t.payee || 'Without payee'}<small>{dateLabel(t.date)}</small></span><span className="num">{money(t.amount, a.currency)}</span></button></li>)}</ul></>}
+        {hints.length > 0 && <><h3>Entries that could explain it</h3><ul className="mini">{hints.map(t => <li key={t.id}><button onClick={() => onTx(t)}><span>{t.payee}<small>{dateLabel(t.date)}</small></span><span className="num">{money(t.amount, a.currency)}</span></button></li>)}</ul></>}
         {a.kind !== 'tracking' && <Field label="Category of the adjustment"><CategorySelect id="check-category" data={s.data} value={cat} onChange={setCat} /></Field>}
         <button className="primary" data-enter="off" disabled={a.kind !== 'tracking' && !cat} onClick={() => save(true)}>Enter adjustment of {money(diff, a.currency)}</button></>}
     </Sheet>
@@ -125,7 +125,7 @@ function LoanSheet({ account: a, debt, onClose }: { account: Account; debt: numb
         <dl><div className="sum"><dt>Paid off</dt><dd>{monthLabel(addMonths(now, r.months))}</dd></div><div><dt>Remaining term</dt><dd>{span(r.months)}</dd></div><div><dt>Interest until then</dt><dd className="num">{money(r.interest, c)}</dd></div>
           {base && base.months !== null && <div><dt>Saved by the extra payment</dt><dd className="num">{money(base.interest - r.interest, c)}<small>{span(base.months - r.months) || 'same term'}</small></dd></div>}</dl>
         <h3>Remaining debt</h3>
-        <Chart months={points.map(p => addMonths(now, p.i))} lines={[{ name: 'Debt', color: 'var(--chart)', values: points.map(p => p.v) }]} area axis={v => plain(Math.round(v), c).slice(0, digits(c) ? -3 : undefined)} tip={v => money(v, c)} />
+        <Chart months={points.map(p => addMonths(now, p.i))} lines={[{ name: 'Debt', color: 'var(--chart)', values: points.map(p => p.v) }]} axis={v => plain(Math.round(v), c).slice(0, digits(c) ? -3 : undefined)} tip={v => money(v, c)} />
         <p className="hint">Calculated with monthly interest on the remaining debt and a constant rate. Fees and changes of the rate are not included.</p></>}
       <button className="primary" data-missing="Enter interest rate and payment." disabled={rate === null || !payment} onClick={keep}>Save plan</button>
       {ready && interest > 0 && <><button className="plain center" onClick={book}>Enter interest of {money(interest, c)} for {monthLabel(now)}</button><p className="hint">Interest increases the debt in the app. Payments are entered as transfers to this account and can be repeated monthly.</p></>}

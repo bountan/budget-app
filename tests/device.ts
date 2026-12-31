@@ -35,7 +35,7 @@ export async function device(wide = false) {
     return r.fulfill({ headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(rows) })
   })
   await p.goto(url)
-  return { c, p, tab: async (t: string) => { await p.click('.tabs [aria-label=Menu]'); await p.click(`.rail >> text="${t}"`) }, close: () => p.click('.sheet [aria-label=Close]') }
+  return { c, p, tab: async (t: string) => { await p.click('.tabs [aria-label=Menu]'); await p.click(t === 'Settings' ? '.rail-settings' : t === 'Transactions' ? '.rail-main >> text=Transactions' : `.rail >> text="${t}"`) }, close: () => p.click('.sheet [aria-label=Close]') }
 }
 export const connect = async (d: Awaited<ReturnType<typeof device>>) => {
   await d.tab('Settings'); await d.p.click('.sheet >> text="Sync"'); await d.p.fill('#repo', 'https://github.com/o/data'); await d.p.fill('#token', 'good'); await d.p.fill('#passphrase', 'a long test phrase'); await d.p.click('.sheet .primary')

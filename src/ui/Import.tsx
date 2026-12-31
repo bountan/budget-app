@@ -68,7 +68,7 @@ export function ImportSheet({ account, onClose }: { account: Account; onClose: (
         <ul className="import">{rows.slice(0, 300).map((r, i) => (
           <li key={i} className={r.state === 'known' || off.has(i) ? 'out' : ''}>
             <input type="checkbox" aria-label={`Import ${r.name}`} disabled={r.state === 'known'} checked={r.state !== 'known' && !off.has(i)} onChange={() => { const n = new Set(off); n.has(i) ? n.delete(i) : n.add(i); setOff(n) }} />
-            <span className="name">{r.name || 'Without payee'}<small>{dateLabel(r.date)}. {STATE[r.state]}</small></span><span className="num">{money(r.amount, cur)}</span>
+            <span className="name">{r.name}<small>{dateLabel(r.date)}. {STATE[r.state]}</small></span><span className="num">{money(r.amount, cur)}</span>
             {r.state === 'new' && !off.has(i) && account.kind !== 'tracking' && <CategorySelect id={`import-cat-${i}`} label={`Category for ${r.name}`} data={s.data} value={i in cats ? cats[i] : r.categoryId} onChange={v => setCats({ ...cats, [i]: v })} />}
           </li>))}</ul>
         {rows.length > 300 && <p className="empty">The first 300 of {rows.length} lines are shown. All are imported.</p>}

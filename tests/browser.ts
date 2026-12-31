@@ -42,8 +42,8 @@ await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK');
 await a.p.click('.fab'); await a.p.selectOption('#currency', 'other'); await a.p.fill('#other-currency', 'vnd'); await a.p.fill('#amount', '90000'); await a.p.fill('#payee', 'Market'); await a.p.press('#payee', 'Enter'); await a.p.waitForSelector('text=No exchange rate for VND'); await a.p.fill('#booked', '3'); await a.p.press('#booked', 'Enter'); await a.p.waitForSelector('.sheet', { state: 'detached' }); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=-VND')
 await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK'); assert.deepEqual(await a.p.locator('#currency option').allInnerTexts(), ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD', 'Other']); await a.close()
 // Dashboard: a widget is removed, the others stay after a restart
-await a.tab('Reports'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.toolbar >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
-await a.tab('Reports'); assert.equal(await a.p.locator('.widget').count(), widgets - 1)
+await a.tab('Overview'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.greeting >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
+await a.tab('Overview'); assert.equal(await a.p.locator('.widget').count(), widgets - 1); await a.tab('Reports')
 await a.p.click('.pick'); await a.p.click('[role=option] >> text=Money age'); await a.p.waitForSelector('.report >> text=Money age')
 await a.tab('Settings'); await a.p.screenshot({ path: '/tmp/s/settings.png' }); await a.p.click('text=Backup')
 const [saved] = await Promise.all([a.p.waitForEvent('download'), a.p.click('text=Save backup file')]), file = JSON.parse(fs.readFileSync(await saved.path(), 'utf8'))

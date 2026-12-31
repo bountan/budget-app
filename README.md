@@ -110,6 +110,12 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - A YNAB import compares existing bank entries with the YNAB data. Equal ones are joined, the others are added, and the bank connection continues with the assigned YNAB account.
 - Several transactions: check boxes on a computer (Shift selects a range, Ctrl or Cmd a single entry), "Select" on a phone.
 
+## Overview and reports
+
+- The overview shows three key figures and widgets. Widgets can be added, moved, resized and removed.
+- Reports cover 6, 12 or 24 months or all dates. The arrows move the period. Spending trends, spending by category and net worth can be limited to categories or accounts.
+- "Runway" is the money in the budget accounts (without tracking accounts) divided by the average spending of the full months in the period.
+
 ## Currency of an account
 
 - YNAB has one currency for all accounts. During the import, or later under "Edit account", an account can move to another currency.
