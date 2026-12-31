@@ -36,11 +36,19 @@ at = await bar(1); assert.match(await note(), /Food\s+kr\.\s9000\.00\s+75\.0% of
 await p.click('.crumbs button >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2); await p.click('.crumbs button >> text=Spending trends'); assert.equal(await p.locator('.crumbs').count(), 0)
 // Every chart with bars names one part or the total, without a shade over the month and without a line between the totals
 const lines = () => p.locator('.chart svg path').count(), circle = async () => { const r = (await p.locator('.chart svg circle').last().boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2) }
-for (const [name, total] of [['Cash flow', 'Net'], ['Net worth', 'Net worth'], ['Income vs expense', 'Net']]) {
+for (const [name, total] of [['Cash flow', 'Net'], ['Income vs expense', 'Net']]) {
   await p.click('.pick'); await p.click(`[role=option] >> text=${name}`); await p.waitForTimeout(250); assert.equal(await lines(), 0, name)
   await circle(); assert.ok((await note()).startsWith(total), name); assert.equal(await p.locator('.tip').count(), 1); assert.equal(await p.locator('.chart .hot').count(), 0)
-  const r = (await p.locator('.chart g > rect').last().boundingBox())!; await p.mouse.move(r.x + r.width * 0.2, r.y + r.height * 0.5); assert.match(await note(), /^(Inflow|Outflow|Assets|Debts|Surplus|Shortfall)\s/, name); assert.equal(await p.locator('.chart .lit').count(), 1); assert.doesNotMatch(await note(), /% of total/)
+  const r = (await p.locator('.chart g > rect').last().boundingBox())!; await p.mouse.move(r.x + r.width * 0.2, r.y + r.height * 0.5); assert.match(await note(), /^(Inflow|Outflow|Surplus|Shortfall)\s/, name); assert.equal(await p.locator('.chart .lit').count(), 1); assert.doesNotMatch(await note(), /% of total/)
 }
+// Net worth has one centered bar per month without names and highlights, or a line
+await p.click('.pick'); await p.click('[role=option] >> text=Net worth'); await p.waitForTimeout(250); const last = (await p.locator('.chart rect.part').last().boundingBox())!, dot = (await p.locator('.chart svg circle').last().boundingBox())!
+assert.ok(Math.abs(last.x + last.width / 2 - dot.x - dot.width / 2) < 1); assert.ok(Math.abs(last.y - dot.y - dot.height / 2) < 1); await p.mouse.move(last.x + last.width / 2, last.y + last.height / 2); assert.match(await note(), /^-?kr\.\s[\d\s.]+\w{3} \d{4}$/); assert.equal(await p.locator('.chart .lit').count(), 0); assert.equal(await p.locator('.legend').count(), 0)
+await p.click('.views [aria-label=Line]'); assert.equal(await p.locator('.chart rect.part').count(), 0)
+// Payees are listed once
+await p.click('.pick'); await p.click('[role=option] >> text=By payee'); assert.equal(await p.locator('.hbars').count(), 0); assert.equal(await p.locator('.report').count(), 1); assert.ok(await p.locator('.report .shares li').count() > 0)
+// A figure in a widget of more than one row shows its chart
+await p.click('.rail-main >> text=Overview'); await p.click('[aria-label="Options for Net worth"] >> nth=0'); await p.click('.segments >> text=Figure'); const charts = await p.locator('.dash .chart').count(); await p.click('[aria-label="Increase height"]'); assert.equal(await p.locator('.dash .chart').count(), charts + 1); await p.keyboard.press('Escape'); await p.click('.rail-main >> text=Reports')
 await p.click('.pick'); await p.click('[role=option] >> text=Spending trends'); assert.equal(await lines(), 0)
 const inside = await p.locator('.report-title .segments button').evaluateAll((l: any[]) => l.every(e => e.scrollWidth <= e.clientWidth)); assert.ok(inside)
 // All parts have their own colored tile, the runway ends with the present month

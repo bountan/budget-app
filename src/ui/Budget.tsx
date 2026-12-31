@@ -41,8 +41,8 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
     <div className="split-view">
       <main className="budget">
         <div className="budget-top">
-          <div className="month"><button className="icon-button" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button><button className="icon-button" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button>
-            <h1><button onClick={() => setDialog({ type: 'month' })}>{monthLabel(month)}</button></h1></div>
+          <div className="month"><button className="icon-button" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button>
+            <h1><button onClick={() => setDialog({ type: 'month' })}>{monthLabel(month)}</button></h1><button className="icon-button" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button></div>
           <div className={`ready ${r.ready < 0 ? 'red' : r.ready ? 'open' : 'done'}`}>
             <button className="ready-main" onClick={() => setDialog({ type: 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready === 0 && <Icon name="check" />}{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}<Icon name="info" /></span></button>
             {r.ready !== 0 && <button className="cover" onClick={() => setDialog({ type: r.ready < 0 ? 'cover' : 'ready' })}>{r.ready < 0 ? 'Cover' : 'Budget'}</button>}

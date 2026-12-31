@@ -21,7 +21,7 @@ export function Calendar({ onTx, onPlan }: { onTx: (t: Tx) => void; onPlan: (s: 
   const where = (id: string) => s.data.account.get(id)!.currency
   let shown = month
   const stats = <div className="stats"><div><small>In</small><b className="num">{money(flow.filter(v => v > 0).reduce((n, v) => n + v, 0), cur)}</b></div><div><small>Out</small><b className="num">{money(-flow.filter(v => v < 0).reduce((n, v) => n + v, 0), cur)}</b></div><div><small>To come</small><b className="num">{money(rest, cur)}</b></div></div>
-  const head = <><div className="month"><button className="icon-button" aria-label="Previous month" onClick={() => move(-1)}><Icon name="left" /></button><button className="icon-button" aria-label="Next month" onClick={() => move(1)}><Icon name="right" /></button><h1>{monthLabel(month)}</h1></div></>
+  const head = <><div className="month"><button className="icon-button" aria-label="Previous month" onClick={() => move(-1)}><Icon name="left" /></button><h1>{monthLabel(month)}</h1><button className="icon-button" aria-label="Next month" onClick={() => move(1)}><Icon name="right" /></button></div></>
   const timeline = <div className="timeline">{days.map(d => {
         const list = txs.filter(t => t.date === d), todo = plans.filter(p => p.date === d), total = todo.reduce((n, p) => n + value(p), 0), gap = dayNumber(d) - dayNumber(now), title = monthOf(d) !== shown ? ((shown = monthOf(d)), <h2>{monthLabel(d)}</h2>) : null
         return <div key={d}>{title}<section className={d === now ? 'now' : ''}><h3><span>{longDate(d)}<small>{gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : gap > 1 ? `in ${gap} days` : ''}</small></span>{total !== 0 && <span className="num">{money(total, cur)}</span>}</h3>

@@ -85,11 +85,20 @@ export function byPayee(b: Budget, from: string, to: string, side: 'income' | 's
 export function balanceHistory(data: Data, b: Budget, rates: Rates, months: string[]): { account: Account; values: number[] }[] {
   return live(data.account).filter(a => !a.closed).map(account => ({ account, values: months.map(m => { const end = monthEnd(m), at = end < b.today ? end : b.today; return convert(live(data.tx).filter(t => t.accountId === account.id && t.date <= end).reduce((n, t) => n + t.amount, 0), account.currency, b.currency, at, rates) }) }))
 }
-// Share of income that is not spent, over the twelve months up to each month
-export function savingsRate(b: Budget, months: string[]) {
+// Share of income that is not spent, over the twelve months up to each month. Transfers to and from tracking accounts,
+// such as pension or investments, are neither income nor spending. Past months need three months of data.
+export function savingsRate(data: Data, b: Budget, months: string[]) {
+  const sums = new Map<string, { income: number; spent: number }>(), now = monthOf(b.today)
+  for (const f of b.flows) {
+    if (f.categoryId === INCOME && f.tx.starting) continue
+    const other = f.tx.transferId ? data.tx.get(f.tx.transferId) : undefined
+    if (other && data.account.get(other.accountId)?.kind === 'tracking') continue
+    const e = sums.get(f.month) ?? { income: 0, spent: 0 }; if (f.categoryId === INCOME) e.income += f.amount; else e.spent -= f.amount
+    sums.set(f.month, e)
+  }
   return months.map(month => {
-    const span = incomeVsSpending(b, Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11))), income = span.reduce((n, r) => n + r.income, 0), spent = span.reduce((n, r) => n + r.spending, 0)
-    return { month, rate: income > 0 ? (income - spent) / income : null }
+    const span = Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11)).filter(m => m >= b.first), income = span.reduce((n, m) => n + (sums.get(m)?.income ?? 0), 0), spent = span.reduce((n, m) => n + (sums.get(m)?.spent ?? 0), 0)
+    return { month, months: span, income, spent, rate: income > 0 && span.length >= (month === now ? 1 : 3) ? (income - spent) / income : null }
   })
 }
 // Months the money in the budget accounts would last, seen from the end of each month: balance divided by the average spending
@@ -99,6 +108,6 @@ export function runway(data: Data, b: Budget, rates: Rates, months: string[]) {
   return months.map(month => {
     const last = month < now ? month : addMonths(now, -1), full = Array.from({ length: 12 }, (_, i) => addMonths(last, i - 11)).filter(m => m >= b.first), average = full.length ? Math.round(full.reduce((n, m) => n + (spent.get(m) ?? 0), 0) / full.length) : 0
     const end = monthEnd(month), at = end < b.today ? end : b.today, cash = accounts.reduce((n, a) => n + convert(month === now ? b.balances.get(a.id) ?? 0 : txs.reduce((k, t) => (t.accountId === a.id && t.date <= end ? k + t.amount : k), 0), a.currency, b.currency, at, rates), 0)
-    return { month, cash, average, length: average > 0 && full.length >= (month === now ? 1 : 3) ? Math.max(0, cash / average) : null }
+    return { month, months: full, cash, average, length: average > 0 && full.length >= (month === now ? 1 : 3) ? Math.max(0, cash / average) : null }
   })
 }

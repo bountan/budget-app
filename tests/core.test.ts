@@ -4,7 +4,7 @@ import { addMonths, monthEnd, weekdayCount } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
 import { calculate, money, parseAmount } from '../src/core/money'
-import { ageOfMoney, incomeVsSpending, netWorth, runway, spending } from '../src/core/reports'
+import { ageOfMoney, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
 import { dates, dueChanges } from '../src/core/schedule'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
@@ -107,6 +107,11 @@ describe('reports', () => {
     const d = build([...base, tx('s', '2025-09-01', 10000, INCOME, { starting: true }), ...['09', '10', '11', '12'].map(m => tx(`x${m}`, `2025-${m}-15`, -1000, 'c')), tx('n', '2026-01-10', -3000, 'c'), tx('p', '2025-09-05', 9000, null, { accountId: 'p' })]), r = runway(d, computeBudget(d, rates, '2026-01-20'), rates, ['2025-10', '2025-11', '2025-12', '2026-01'])
     // Two full months are not enough for the past, tracking accounts and the unfinished month do not count
     expect(r.map(x => x.length)).toEqual([null, 7, 6, 3]); expect(r[3]).toMatchObject({ cash: 3000, average: 1000 })
+  })
+  it('counts money moved to tracking accounts as saved', () => {
+    const d = build([...base, tx('s', '2025-10-01', 10000, INCOME, { starting: true }), ...['10', '11', '12'].flatMap(m => [tx(`i${m}`, `2025-${m}-01`, 5000, INCOME), tx(`x${m}`, `2025-${m}-15`, -3000, 'c')]), tx('t', '2025-12-20', -1000, 'e', { transferId: 'u' }), tx('u', '2025-12-20', 1000, null, { accountId: 'p', transferId: 't' })]), r = savingsRate(d, computeBudget(d, rates, '2026-01-20'), ['2025-10', '2025-11', '2025-12'])
+    // The opening balance is no income, and fewer than three months give no rate
+    expect(r.map(x => x.rate)).toEqual([null, null, 0.4]); expect(r[2]).toMatchObject({ income: 15000, spent: 9000 })
   })
 })
 
