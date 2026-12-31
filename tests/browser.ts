@@ -6,6 +6,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { github } from './github.ts'
+import { zip } from './zip.ts'
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
 const server = http.createServer((q, r) => {
@@ -49,10 +50,10 @@ await a.tab('Accounts'); await a.p.click('main >> .card >> text=Swiss'); await a
 await a.p.setInputFiles('#bank-file', { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date;Text;Amount\n${iso(1)};Coop;-12.50\n${iso(2)};B\u00e4ckerei;-7.50\n`, 'latin1') })
 await a.p.waitForSelector('text=1 new, 1 complete existing entries, 0 already imported'); await a.p.waitForSelector('.import >> text=Bäckerei')
 await a.p.screenshot({ path: '/tmp/s/import.png' }); await a.p.click('text=Import 2 lines')
-assert.match(await a.p.innerText('.balance'), /CHF\s987\.50/)
+assert.match(await a.p.innerText('.balance'), /SFr\.\s987\.50/)
 await connect(a)
 const b = await device()
-await connect(b); await b.tab('Accounts'); await b.p.waitForSelector('main >> text=CHF\u00a0987.50')
+await connect(b); await b.tab('Accounts'); await b.p.waitForSelector('main >> text=SFr.\u00a0987.50')
 // Offline entry, restart without network, then exchange
 await b.p.evaluate(() => navigator.serviceWorker.ready); await b.p.waitForTimeout(500)
 await b.c.setOffline(true); server.closeAllConnections(); await b.p.reload(); await b.p.waitForSelector('.tabs')
@@ -62,13 +63,32 @@ await b.c.setOffline(false); await b.p.waitForTimeout(500)
 await b.tab('Settings'); await b.p.click('.sheet >> text=Sync'); await b.p.waitForTimeout(500); await b.p.screenshot({ path: '/tmp/s/sync.png' }); await b.close()
 await a.tab('Settings'); await a.p.click('.sheet >> text=Sync'); await a.p.click('text=Sync now'); await a.p.waitForTimeout(700); await a.close(); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=Kiosk')
 // Imported rows wait for review, also on the second device
-await b.p.click('.banner'); await b.p.click('.approve >> nth=0'); await b.p.waitForTimeout(300)
+await b.p.click('.banner'); await b.p.click('.approve >> nth=0'); await b.p.selectOption('#category', { index: 2 }); await b.p.click('.sheet footer .primary')
 // A monthly payment planned for tomorrow appears in the calendar
 await a.p.click('.fab'); await a.p.fill('#amount', '20'); await a.p.fill('#payee', 'Phone plan'); await a.p.fill('#date', iso(-1)); await a.p.selectOption('#repeat', 'month'); await a.p.click('.sheet footer .primary')
 await a.tab('Calendar'); await a.p.waitForSelector('.planned >> text=Phone plan')
-await a.tab('Reports'); await a.p.click('.pick'); await a.p.click('[role=option] >> text=Money age'); await a.p.waitForSelector('.report >> text=Money age')
+// The form starts with the last account and the last currency of that account
+await a.p.click('.fab'); await a.p.selectOption('#currency', 'DKK'); await a.p.fill('#amount', '30'); await a.p.fill('#payee', 'Train'); await a.p.click('.sheet footer .primary')
+await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK'); assert.match(await a.p.innerText('#account option:checked'), /Swiss/); await a.close()
+// An exceptional currency without a daily rate needs the booked amount and is not preselected later
+await a.p.click('.fab'); await a.p.selectOption('#currency', 'other'); await a.p.fill('#other-currency', 'vnd'); await a.p.fill('#amount', '90000'); await a.p.fill('#payee', 'Market'); assert.ok(await a.p.isDisabled('.sheet footer .primary')); await a.p.fill('#booked', '3'); await a.p.click('.sheet footer .primary'); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=-VND')
+await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK'); assert.deepEqual(await a.p.locator('#currency option').allInnerTexts(), ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD', 'Other']); await a.close()
+// Dashboard: a widget is removed, the others stay after a restart
+await a.tab('Reports'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.toolbar >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
+await a.tab('Reports'); assert.equal(await a.p.locator('.widget').count(), widgets - 1)
+await a.p.click('.pick'); await a.p.click('[role=option] >> text=Money age'); await a.p.waitForSelector('.report >> text=Money age')
 await a.tab('Settings'); await a.p.screenshot({ path: '/tmp/s/settings.png' }); await a.p.click('text=Backup')
 const [saved] = await Promise.all([a.p.waitForEvent('download'), a.p.click('text=Save backup file')]), file = JSON.parse(fs.readFileSync(await saved.path(), 'utf8'))
 assert.ok(file.records.length > 5); assert.ok(!JSON.stringify(file).includes('a long test phrase'))
+// Every icon has a start page that opens the same budget
+await a.p.click('.sheet [aria-label="Back to settings"]'); await a.p.click('.sheet >> text=App icon'); await a.p.click('[aria-label="Rising coin"]'); assert.equal(await a.p.getAttribute('link[rel=manifest]', 'href'), './rising-coin.webmanifest'); await a.p.waitForTimeout(300); await a.p.screenshot({ path: '/tmp/s/icons-page.png' })
+const start = await a.c.newPage(); await start.goto(`${url}app-rising-coin.html`); await start.waitForSelector('main'); assert.match(await start.getAttribute('link[rel=apple-touch-icon]', 'href') ?? '', /rising-coin/); await start.close()
+// A YNAB archive replaces the budget, also on the second device
+await a.p.click('.sheet [aria-label="Back to settings"]'); await a.p.click('.sheet >> text=Import from YNAB')
+const register = `"Account","Flag","Date","Payee","Category Group/Category","Category Group","Category","Memo","Outflow","Inflow","Cleared"\n${Array.from({ length: 30 }, (_, i) => `"Checking","","${iso(i).split('-').reverse().join('/')}","Shop ${i}","Food: Groceries","Food","Groceries","","kr. 10.00","kr. 0.00","Cleared"`).join('\n')}\n`
+await a.p.setInputFiles('#ynab-files', { name: 'export.zip', mimeType: 'application/zip', buffer: zip({ 'Home - Register.csv': register, 'Home - Plan.csv': `"Month","Category Group/Category","Category Group","Category","Assigned","Activity","Available"\n"${today.toLocaleString('en-US', { month: 'short' })} ${today.getFullYear()}","Food: Groceries","Food","Groceries","kr. 500.00","kr. 0.00","kr. 0.00"\n` }) })
+await a.p.waitForSelector('text=1 in 1 groups'); await a.p.screenshot({ path: '/tmp/s/ynab.png' }); assert.ok(await a.p.isDisabled('text=Import budget')); await a.p.check('#ynab-replace'); await a.p.click('text=Import budget'); await a.p.waitForSelector('text=30 transactions, 1 categories'); await a.close()
+await b.p.waitForSelector('main >> text=Shop 0', { timeout: 30000 }).catch(async () => { await b.tab('Transactions'); await b.p.waitForSelector('main >> text=Shop 0', { timeout: 20000 }) })
+assert.equal(await b.p.locator('main >> text=Kiosk').count(), 0)
 assert.deepEqual(errors, [])
 console.log('Browser run passed'); await browser.close(); server.close()

@@ -16,7 +16,10 @@ export class Sync {
   // Content id of each file that has already been merged
   private seen = new Map<string, string>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  private running = false
   private again = false
+  // Counts merged files
+  private moved = 0
   constructor(private b: Backend, private make: (repo: string, token: string) => Remote = (r, t) => new GitHubRemote(r, t), private iterations = 600000) {}
   private set(p: Partial<SyncState>) { this.state = { ...this.state, ...p }; this.onState() }
 
@@ -63,23 +66,29 @@ export class Sync {
   // Collects edits for some seconds so that one upload covers several of them
   soon(ms = 8000) { if (this.remote) { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms) } }
 
-  async run() {
+  // Looks for changes of other devices. The display only changes when something was exchanged or failed.
+  async check() { if (this.remote && !this.running) await this.run(!this.b.dirty.size) }
+
+  async run(quiet = false) {
     if (!this.remote || !this.key) return
-    if (this.state.busy) { this.again = true; return }
+    if (this.running) { this.again = true; return }
     clearTimeout(this.timer)
-    this.set({ busy: true })
+    const before = this.state.error, head = this.moved
+    this.running = true
+    if (!quiet) this.set({ busy: true })
     try {
       for (let i = 0; ; i++) {
         try { await this.exchange(this.remote, this.key); break } catch (e) { if (!(e instanceof Conflict) || i === 5) throw e instanceof Conflict ? new Error('Several devices are writing at the same time. The next attempt follows later.') : e }
       }
       const at = new Date().toISOString()
-      await this.b.db.put('meta', at, 'syncedAt')
-      this.set({ busy: false, error: '', at })
+      if (quiet && !before && head === this.moved) this.state = { ...this.state, at }
+      else { await this.b.db.put('meta', at, 'syncedAt'); this.set({ busy: false, error: '', at }) }
     } catch (e) { this.set({ busy: false, error: e instanceof Error ? e.message : String(e) }); if (this.b.dirty.size) this.soon(60000) }
+    this.running = false
     if (this.again) { this.again = false; this.soon(1000) }
   }
   private async exchange(remote: Remote, key: CryptoKey) {
-    const snap = await remote.list()
+    const moved = this.moved, snap = await remote.list()
     for (const [path, id] of snap.files) {
       const shard = shardIn(path)
       if (!shard || this.seen.get(path) === id) continue
@@ -87,7 +96,7 @@ export class Sync {
       try { recs = JSON.parse(await unseal(key, path, await remote.read(id))) } catch (e) { if (e instanceof DOMException || e instanceof SyntaxError) throw new Error(`The file ${path} cannot be decrypted.`); throw e }
       if (!Array.isArray(recs)) throw new Error(`The file ${path} has an unexpected format.`)
       await this.b.merge(shard, recs.filter(isRec))
-      this.seen.set(path, id)
+      this.seen.set(path, id); this.moved++
     }
     const versions = new Map(this.b.dirty)
     if (versions.size) {
@@ -97,6 +106,6 @@ export class Sync {
       for (const p of files.keys()) this.seen.set(p, next.files.get(p)!)
       await this.b.uploaded(versions)
     }
-    await this.b.db.put('meta', [...this.seen], 'seen')
+    if (versions.size || this.moved !== moved) await this.b.db.put('meta', [...this.seen], 'seen')
   }
 }

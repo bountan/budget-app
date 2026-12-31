@@ -1,5 +1,6 @@
 // Daily ECB reference rates from the Frankfurter API, kept on the device for offline use.
 import { addDays, today } from '../core/dates'
+import { CURRENCIES } from '../core/money'
 import { live } from '../core/types'
 import type { Backend } from './backend'
 
@@ -20,7 +21,7 @@ export async function updateRates(b: Backend, extra: string[] = [], force = fals
   const d = b.store.data, used = new Set([d.settings.get('main')?.currency ?? 'DKK', ...extra])
   let first = today()
   for (const a of live(d.account)) used.add(a.currency)
-  for (const t of live(d.tx)) { if (t.date < first) first = t.date; if (t.origCurrency) used.add(t.origCurrency) }
+  for (const t of live(d.tx)) { if (t.date < first) first = t.date; if (t.origCurrency && t.origCurrency in CURRENCIES) used.add(t.origCurrency) }
   for (const a of live(d.assign)) { used.add(a.currency); const m = `${a.id.slice(0, 7)}-01`; if (m < first) first = m }
   for (const c of live(d.category)) if (c.target) used.add(c.target.currency)
   used.delete('EUR')

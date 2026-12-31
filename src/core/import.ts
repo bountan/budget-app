@@ -157,8 +157,8 @@ export function importChanges(rows: MatchedRow[], account: Account, data: Data, 
   for (const r of rows) {
     if (r.state === 'match') {
       const t = data.tx.get(r.txId!)!
-      out.push({ kind: 'tx', id: t.id, patch: { date: r.date, cleared: true, importKey: t.importKey ?? r.key, ...(t.payee || t.transferId ? {} : { payee: r.name }) } })
-    } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: r.memo, categoryId: account.kind === 'tracking' ? null : r.categoryId, cleared: true, importKey: r.key, review: true } })
+      out.push({ kind: 'tx', id: t.id, patch: { date: r.date, importKey: t.importKey ?? r.key, ...(t.payee || t.transferId ? {} : { payee: r.name }) } })
+    } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: r.memo, categoryId: account.kind === 'tracking' ? null : r.categoryId, importKey: r.key, review: true } })
   }
   const opening = openingShift(rows, account, data)
   if (keepBalance && opening) out.push({ kind: 'tx', id: opening.tx.id, patch: { amount: opening.tx.amount - opening.sum, date: opening.date } })

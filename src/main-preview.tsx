@@ -5,11 +5,12 @@ import { dueChanges } from './core/schedule'
 import { demoChanges, demoRates } from './data/demo'
 import { store } from './data/store'
 import { App } from './ui/App'
-import { appearance, setAppearance } from './ui/theme'
+import { apply } from './ui/theme'
 import '@fontsource-variable/figtree/wght.css'
 import './ui/style.css'
 
-if (appearance() !== 'system') setAppearance(appearance())
+apply()
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply())
 store.preview = true
 store.write(demoChanges())
 store.setRates(demoRates())

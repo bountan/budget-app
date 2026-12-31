@@ -26,7 +26,6 @@ export interface Tx {
   id: string; accountId: string; date: string; amount: number; payee: string; memo?: string
   // INCOME, a category id, or null when no category has been chosen
   categoryId: string | null
-  cleared?: boolean
   // Id of the counterpart transaction in the other account
   transferId?: string | null
   // Amount and currency at the point of sale when they differ from the account currency
@@ -45,7 +44,9 @@ export interface Rule { id: string; contains: string; payee?: string; categoryId
 export type Repeat = 'once' | 'week' | '2weeks' | 'month' | 'quarter' | 'year'
 // Planned transaction. Due dates are derived from the start date and the interval.
 export interface Schedule { id: string; accountId: string; amount: number; payee: string; memo?: string; categoryId: string | null; start: string; every: Repeat; deleted?: boolean }
-export interface Settings { id: string; currency: string }
+// Part of the report dashboard. Width counts columns of a grid with four columns, height counts rows.
+export interface Widget { id: string; report: string; part: 'figure' | 'chart' | 'list'; w: number; h: number; span: number; view?: string; by?: 'group' | 'category' }
+export interface Settings { id: string; currency: string; dashboard?: Widget[] | null }
 
 export interface Data {
   account: Map<string, Account>; group: Map<string, Group>; category: Map<string, Category>

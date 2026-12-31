@@ -8,7 +8,11 @@ export const CURRENCIES: Record<string, string> = {
   KRW: 'South Korean won', MXN: 'Mexican peso', MYR: 'Malaysian ringgit', NZD: 'New Zealand dollar', PHP: 'Philippine peso', PLN: 'Polish zloty',
   RON: 'Romanian leu', SGD: 'Singapore dollar', THB: 'Thai baht', TRY: 'Turkish lira', ZAR: 'South African rand',
 }
-const SYMBOLS: Record<string, string> = { DKK: 'kr.', EUR: '€', USD: '$', GBP: '£' }
+// Currencies offered in all lists. Others can be entered for a single transaction.
+export const MAIN = ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD']
+export const currencyLabel = (c: string) => `${c in CURRENCIES ? CURRENCIES[c] : c} (${symbol(c)})`
+// Swedish and Norwegian kroner keep their code, so they are not confused with Danish kroner
+const SYMBOLS: Record<string, string> = { DKK: 'kr.', CHF: 'SFr.' }
 export const digits = (c: string) => (c === 'JPY' || c === 'KRW' || c === 'ISK' ? 0 : 2)
 export const symbol = (c: string) => SYMBOLS[c] ?? c
 

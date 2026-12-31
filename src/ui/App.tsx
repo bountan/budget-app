@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { convert } from '../core/budget'
 import { monthOf, today } from '../core/dates'
-import { CURRENCIES, money } from '../core/money'
+import { MAIN, currencyLabel, money } from '../core/money'
 import { Account, Schedule, Tx, bySort, live } from '../core/types'
 import { Change, store } from '../data/store'
 import { Accounts } from './Accounts'
@@ -10,7 +10,7 @@ import { Budget } from './Budget'
 import { Calendar } from './Calendar'
 import { ImportSheet } from './Import'
 import { Reports } from './Reports'
-import { Settings } from './Settings'
+import { Page, Settings } from './Settings'
 import { TxList, TxSheet, useReview } from './Transactions'
 import { Field, Icon, UiContext, useServices, useStore } from './kit'
 
@@ -19,7 +19,7 @@ const TABS: [Tab, string, string][] = [['budget', 'Budget', 'grid'], ['calendar'
 
 export function App() {
   const s = useStore(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false)
-  const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState(false), [toast, setToast] = useState<{ text: string; undo?: Change[] } | null>(null), timer = useRef(0), waiting = useReview().list.length
+  const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] } | null>(null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[]) => { setToast({ text, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); scrollTo(0, 0) }
   useEffect(() => {
@@ -47,12 +47,13 @@ export function App() {
           <div className="rail-accounts"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button>
             {sections.filter(x => x[1].length).map(([title, list]) => <div key={title}><p><span>{title}</span><span className="num">{money(value(list), b.currency)}</span></p>{list.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>)}</div>
           <div className="rail-end"><button disabled={!s.past.length} onClick={() => s.undo()}><Icon name="undo" />Undo</button><button disabled={!s.future.length} onClick={() => s.redo()}><Icon name="redo" />Redo</button></div>
-          <button className="rail-settings" onClick={() => { setMenu(false); setSettings(true) }}><Icon name="gear" />Settings</button>
+          {services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}
+          <button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button>
         </nav>
         <div className="view">
           {waiting > 0 && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
-          {services?.sync.state.error && <button className="note bad" onClick={() => setSettings(true)}>{services.sync.state.error}<Icon name="right" /></button>}
-          {services && !s.data.settings.size && <Welcome onSync={() => setSettings(true)} />}
+          {services?.sync.state.error && <button className="note bad" onClick={() => setSettings('main')}>{services.sync.state.error}<Icon name="right" /></button>}
+          {services && !s.data.settings.size && <Welcome onOpen={setSettings} />}
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
           {tab === 'calendar' && <Calendar onTx={setTx} onPlan={setPlan} />}
           {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} /></main>}
@@ -66,11 +67,18 @@ export function App() {
       {tx && <TxSheet tx={tx === 'new' ? undefined : tx} accountId={account ?? undefined} onClose={() => setTx(null)} />}
       {plan && <TxSheet plan={plan} onClose={() => setPlan(null)} />}
       {bank && s.data.account.get(bank) && <ImportSheet account={s.data.account.get(bank)!} onClose={() => setBank(null)} />}
-      {settings && <Settings onClose={() => setSettings(false)} />}
-      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'wallet', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings(true) }, ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
+      {settings && <Settings start={settings} onClose={() => setSettings(null)} />}
+      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'wallet', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
       <div className="toast-area" role="status">{toast && <div className="toast">{toast.text}{toast.undo && <button onClick={() => { store.past.at(-1) === toast.undo ? store.undo() : store.write(toast.undo!); setToast(null) }}>Undo</button>}</div>}</div>
     </UiContext.Provider>
   )
+}
+
+// Tells whether every change has reached the data repository
+function SyncLine({ onClick }: { onClick: () => void }) {
+  useStore()
+  const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text] = !st.on ? ['off', 'Sync is off'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed'] : st.busy ? ['wait', 'Syncing'] : open ? ['wait', 'Upload in a few seconds'] : ['ok', 'All changes synced']
+  return <button className={`sync-line ${tone}`} title={st.error || undefined} onClick={onClick}><i />{text}</button>
 }
 
 // Quick actions: sections, accounts and recent transactions by name
@@ -84,14 +92,14 @@ function Palette({ actions, openTx, onClose }: { actions: { label: string; icon:
 }
 
 // First start: currency of the budget, or connection to existing data
-function Welcome({ onSync }: { onSync: () => void }) {
+function Welcome({ onOpen }: { onOpen: (p: Page) => void }) {
   const s = useStore(), [currency, setCurrency] = useState('DKK')
   return (
     <section className="card report welcome">
       <h2>Set up the budget</h2>
-      <Field label="Budget currency" hint="Can be changed later. Each account has its own currency."><select id="first-currency" value={currency} onChange={e => setCurrency(e.target.value)}>{Object.entries(CURRENCIES).map(([c, n]) => <option key={c} value={c}>{c}: {n}</option>)}</select></Field>
+      <Field label="Budget currency" hint="Can be changed later. Each account has its own currency."><select id="first-currency" value={currency} onChange={e => setCurrency(e.target.value)}>{MAIN.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
       <button className="primary" onClick={() => s.write([{ kind: 'settings', id: 'main', patch: { currency } }])}>Start with an empty budget</button>
-      <button className="plain" onClick={onSync}>Connect to an existing budget or import from YNAB</button>
+      <div className="welcome-links"><button className="tool text" onClick={() => onOpen('ynab')}><Icon name="receipt" />Import a YNAB budget</button><button className="tool text" onClick={() => onOpen('sync')}><Icon name="repeat" />Connect to an existing budget</button></div>
     </section>
   )
 }

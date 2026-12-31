@@ -1,0 +1,42 @@
+[
+ {
+  "id": "coin-tree",
+  "name": "Coin tree"
+ },
+ {
+  "id": "bar-tree",
+  "name": "Bar tree"
+ },
+ {
+  "id": "ring-tree",
+  "name": "Ring tree"
+ },
+ {
+  "id": "branch-tree",
+  "name": "Branch tree"
+ },
+ {
+  "id": "stack-fir",
+  "name": "Stack fir"
+ },
+ {
+  "id": "pie-tree",
+  "name": "Pie tree"
+ },
+ {
+  "id": "tile-tree",
+  "name": "Tile tree"
+ },
+ {
+  "id": "growth-grove",
+  "name": "Growth grove"
+ },
+ {
+  "id": "balance-tree",
+  "name": "Balance tree"
+ },
+ {
+  "id": "rising-coin",
+  "name": "Rising coin"
+ }
+]

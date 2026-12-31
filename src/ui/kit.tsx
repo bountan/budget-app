@@ -7,7 +7,7 @@ import type { Backend } from '../data/backend'
 import { Change, store } from '../data/store'
 import type { Sync } from '../data/sync'
 
-export const useStore = () => { useSyncExternalStore(store.subscribe, () => store.version); return store }
+export const useStore = () => { useSyncExternalStore(store.subscribe, () => `${store.version}|${store.tick}`); return store }
 
 const PATHS: Record<string, string> = {
   plan: 'M4 7h16v12H4zM7 4h10M12 10.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5', list: 'M4 6h16M4 12h16M4 18h10', bank: 'M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18',
@@ -19,7 +19,7 @@ const PATHS: Record<string, string> = {
 export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
 
 // Bottom sheet on phones, centered dialog on wide screens
-export function Sheet({ title, onClose, children, action, foot, sub }: { title: string; sub?: string; onClose: () => void; children: ReactNode; action?: ReactNode; foot?: ReactNode }) {
+export function Sheet({ title, onClose, children, action, foot, sub, small }: { title: string; small?: boolean; sub?: string; onClose: () => void; children: ReactNode; action?: ReactNode; foot?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -38,7 +38,7 @@ export function Sheet({ title, onClose, children, action, foot, sub }: { title: 
   }, [])
   return (
     <div className="veil" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+      <div className={`sheet ${small ? 'small' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <i className="grip" aria-hidden="true" /><header><div><h2>{title}</h2>{sub && <small>{sub}</small>}</div>{action}<button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
         <div className="body">{children}</div>
         {foot && <footer>{foot}</footer>}

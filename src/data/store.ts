@@ -17,7 +17,10 @@ export class Store {
   private cache: { key: string; budget: Budget } | null = null
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
-  notify() { this.version++; this.listeners.forEach(f => f()) }
+  notify() { this.version++; this.refresh() }
+  // Redraws without a change of the data, so the budget is not calculated again
+  tick = 0
+  refresh() { this.tick++; this.listeners.forEach(f => f()) }
   setRates(series: RateSeries) { this.rates = new Rates(series); this.notify() }
 
   // Applies changes and returns the changes that restore the previous state

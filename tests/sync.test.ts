@@ -40,6 +40,12 @@ describe('sync', () => {
     await a.sync.run(); await again.sync.run(); await a.sync.run()
     expect(a.store.data.tx.get('2026-12-x')).toMatchObject({ payee: 'A', memo: 'B' }); expect(a.store.data.tx.get('2026-11-y')).toMatchObject({ amount: 7 }); expect(state(a)).toBe(state(again))
   })
+  it('receives changes through the short check without writing', async () => {
+    const g = github(), a = await device(g), b = await device(g)
+    await join(a); await join(b); put(a, '2026-12-a', { amount: 1 }); await a.sync.run()
+    const w = g.writes, at = b.store.version; await b.sync.check(); expect(b.store.data.tx.get('2026-12-a')!.amount).toBe(1); expect(g.writes).toBe(w); expect(b.store.version).toBeGreaterThan(at)
+    const v = b.store.version; await b.sync.check(); expect(b.store.version).toBe(v)
+  })
   it('repeats the exchange when another device writes first', async () => {
     const g = github(), a = await device(g), b = await device(g)
     await join(a); await join(b)

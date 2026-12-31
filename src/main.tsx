@@ -9,11 +9,14 @@ import { store } from './data/store'
 import { Sync } from './data/sync'
 import { App } from './ui/App'
 import { ServicesContext } from './ui/kit'
-import { appearance, setAppearance } from './ui/theme'
+import { startIcon } from './ui/icons'
+import { apply } from './ui/theme'
 import '@fontsource-variable/figtree/wght.css'
 import './ui/style.css'
 
-if (appearance() !== 'system') setAppearance(appearance())
+apply()
+startIcon()
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply())
 
 async function start() {
   const root = createRoot(document.getElementById('root')!)
@@ -30,7 +33,7 @@ async function start() {
     try { await updateRates(backend, extra, force); rateError = '' } catch (e) { rateError = `Exchange rates could not be updated. ${navigator.onLine ? (e instanceof Error ? e.message : String(e)) : 'The device is offline.'}` }
     store.notify()
   }
-  sync.onState = () => store.notify()
+  sync.onState = () => store.refresh()
   backend.onError = text => alert(text)
   root.render(<StrictMode><ServicesContext.Provider value={{ backend, sync, refreshRates, rateError: () => rateError }}><App /></ServicesContext.Provider></StrictMode>)
   // Planned transactions are entered once their date is reached
@@ -45,7 +48,10 @@ async function start() {
   const wake = () => { if (document.visibilityState === 'visible') { enterDue(); sync.run(); refreshRates() } else if (backend.dirty.size) sync.run() }
   document.addEventListener('visibilitychange', wake)
   addEventListener('online', wake)
-  setInterval(() => document.visibilityState === 'visible' && sync.run(), 60000)
+  addEventListener('pagehide', () => { if (backend.dirty.size) sync.run() })
+  // One small request per check: up to 360 per hour and device, the GitHub limit is 5000 per hour
+  setInterval(() => document.visibilityState === 'visible' && navigator.onLine && !sync.state.error && sync.check(), 10000)
+  setInterval(() => document.visibilityState === 'visible' && sync.state.error && sync.run(), 60000)
   await sync.start()
 }
 start()

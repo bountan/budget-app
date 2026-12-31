@@ -201,8 +201,8 @@ function CoverSheet({ month, r, onClose }: { month: string; r: MonthResult; onCl
 
 function MonthSheet({ month, onPick, onClose }: { month: string; onPick: (m: string) => void; onClose: () => void }) {
   const [year, setYear] = useState(Number(month.slice(0, 4))), now = monthOf(today())
-  return <Sheet title="Month" onClose={onClose}><div className="stepper"><button className="icon-button" aria-label="Previous year" onClick={() => setYear(year - 1)}><Icon name="left" /></button><b>{year}</b><button className="icon-button" aria-label="Next year" onClick={() => setYear(year + 1)}><Icon name="right" /></button></div>
-    <div className="months">{MONTHS.map((m, i) => { const v = `${year}-${String(i + 1).padStart(2, '0')}`; return <button key={m} aria-pressed={v === month} className={v === now ? 'now' : ''} onClick={() => onPick(v)}>{m}</button> })}</div><button className="plain" onClick={() => onPick(now)}>Go to the current month</button></Sheet>
+  return <Sheet small title="Month" onClose={onClose}><div className="stepper"><button className="icon-button" aria-label="Previous year" onClick={() => setYear(year - 1)}><Icon name="left" /></button><b>{year}</b><button className="icon-button" aria-label="Next year" onClick={() => setYear(year + 1)}><Icon name="right" /></button></div>
+    <div className="months">{MONTHS.map((m, i) => { const v = `${year}-${String(i + 1).padStart(2, '0')}`; return <button key={m} aria-pressed={v === month} className={v === now ? 'now' : ''} onClick={() => onPick(v)}>{m}</button> })}</div><button className="plain center" onClick={() => onPick(now)}>Current month</button></Sheet>
 }
 
 function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month: string; onMove: () => void; onBudgeted?: () => void }) {

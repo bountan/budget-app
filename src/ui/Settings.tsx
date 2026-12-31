@@ -1,35 +1,42 @@
 // Currency, sync, migration, payee rules and backup.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { dateLabel, today } from '../core/dates'
 import { decode } from '../core/import'
-import { CURRENCIES, money } from '../core/money'
-import { INCOME, bySort, live } from '../core/types'
-import { YnabResult, isPlan, isRegister, readYnab } from '../core/ynab'
-import { newId, newTxId } from '../data/store'
-import { appearance, setAppearance } from './theme'
+import { MAIN, currencyLabel, group, money } from '../core/money'
+import { AccountKind, INCOME, bySort, live } from '../core/types'
+import { YnabAccount, YnabResult, isPlan, isRegister, readYnab } from '../core/ynab'
+import { isZip, unzip } from '../core/zip'
+import { Change, newId, newTxId } from '../data/store'
+import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
+import { ICONS, icon, iconPage, iconUrl, setIcon } from './icons'
 import { CategorySelect, Field, Icon, Segments, Services, Sheet, useServices, useStore, useUi } from './kit'
 
-type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup'
+export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-export function Settings({ onClose }: { onClose: () => void }) {
-  const s = useStore(), sv = useServices(), b = s.budget(), [mode, setMode] = useState(appearance()), [page, setPage] = useState<Page>('main'), used = [...new Set(live(s.data.account).map(a => a.currency))].filter(c => c !== b.currency), sync = sv?.sync.state
+export function Settings({ onClose, start = 'main' }: { onClose: () => void; start?: Page }) {
+  const s = useStore(), sv = useServices(), b = s.budget(), [mode, setMode] = useState(appearance()), [look, setLook] = useState(scheme()), [page, setPage] = useState<Page>(start), used = [...new Set(live(s.data.account).map(a => a.currency))].filter(c => c !== b.currency), sync = sv?.sync.state
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
+  const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
   if (page !== 'main') return (
-    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
-      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'backup' && sv && <BackupPage sv={sv} />}
+    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup', icon: 'App icon' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
+      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'backup' && sv && <BackupPage sv={sv} />}
     </Sheet>)
   return (
     <Sheet title="Settings" onClose={onClose}>
       <Field label="Budget currency" hint="Budget and reports use this currency. Accounts keep their own currency."><select id="budget-currency" value={b.currency} onChange={e => s.write([{ kind: 'settings', id: 'main', patch: { currency: e.target.value } }])}>
-        {Object.entries(CURRENCIES).filter(([c]) => c === 'EUR' || s.rates.lastDate(c) || !s.preview).map(([c, n]) => <option key={c} value={c}>{c}: {n}</option>)}</select></Field>
+        {(MAIN.includes(b.currency) ? MAIN : [...MAIN, b.currency]).map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
       {used.length > 0 && <><h3>{s.preview ? 'Sample exchange rates' : 'Exchange rates'}</h3><dl>{used.map(c => { const day = [s.rates.lastDate(c), s.rates.lastDate(b.currency)].filter(x => x !== null).sort()[0]; return <div key={c}><dt>1 {c}{day && <small>{dateLabel(day)}</small>}</dt><dd className="num">{s.rates.rate(c, b.currency, today())?.toFixed(4) ?? 'not available'} {b.currency}</dd></div> })}</dl>
         {sv && <>{sv.rateError() && <p className="note bad">{sv.rateError()}</p>}<small>ECB reference rates, published on working days, loaded from frankfurter.dev.</small><button className="plain" onClick={() => sv.refreshRates([], true)}>Update rates now</button></>}</>}
       <div className="field"><span>Appearance</span><Segments label="Appearance" value={mode} onChange={m => { setMode(m); setAppearance(m) }} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
+      <div className="field"><span>Color scheme</span><div className="swatches" role="group" aria-label="Color scheme">{SCHEMES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.color === color} style={{ background: color }} onClick={() => pick({ color })}>{look.color === color && <Icon name="check" />}</button>)}
+        <label className={`swatch-own ${SCHEMES.some(x => x[1] === look.color) ? '' : 'on'}`} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value })} /></label></div></div>
+      <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
         {sync && link('sync', 'Sync', !sync.on ? 'Off. Data exists on this device only.' : sync.busy ? 'Running' : sync.error || (sync.at ? `Last ${new Date(sync.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'On'))}
+        {sv && link('icon', 'App icon', ICONS.find(i => i.id === icon())!.name)}
         {link('rules', 'Payee rules', 'Rename payees and set categories during import')}
-        {link('ynab', 'Import from YNAB')}
+        {link('ynab', 'Import from YNAB', 'Complete budget with accounts, categories and transactions')}
         {sv && link('backup', 'Backup')}
       </ul>
     </Sheet>
@@ -60,22 +67,68 @@ function SyncPage({ sv }: { sv: Services }) {
   </form>
 }
 
+// Icon of the browser tab and of the installed app
+function IconPage() {
+  const ui = useUi(), [at, setAt] = useState(icon()), page = iconPage(at), copy = () => navigator.clipboard.writeText(page).then(() => ui.toast('Link copied'), () => ui.toast('The link could not be copied'))
+  return <>
+    <div className="icon-list" role="group" aria-label="App icon">{ICONS.map(i => <button key={i.id} aria-label={i.name} title={i.name} aria-pressed={i.id === at} onClick={() => { setIcon(i.id); setAt(i.id) }}><img src={iconUrl(i.id)} alt="" width="60" height="60" loading="lazy" /></button>)}</div>
+    <p className="hint">The browser tab changes at once. An app installed on a computer takes over the icon later or after a new installation.</p>
+    <h3>iPhone</h3>
+    <p className="hint">An installed app keeps its icon. A different icon needs a new installation, which starts empty:</p>
+    <ol className="steps"><li>Check under Sync that all changes are sent. Without sync, save a backup file first.</li><li>Copy the link and open it in Safari.</li><li>Choose Share, "Add to Home Screen".</li><li>Open the new app and connect Sync with the same repository, token and passphrase, or restore the backup.</li><li>Delete the old app only when the budget is complete in the new one. Deleting it removes its data from the phone.</li></ol>
+    <button className="primary" onClick={copy}>Copy link for this icon</button><small className="page-link">{page}</small>
+  </>
+}
+
+// Offers the backup file for saving
+async function saveBackup(sv: Services) {
+  const f = new File([sv.backend.backup()], `budget-${today()}.json`, { type: 'application/json' })
+  // Installed iPhone apps save files through the share menu
+  if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] }) && !matchMedia('(pointer: fine)').matches) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') throw e } return }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+
+const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
+// Complete YNAB budget: files, overview with account settings, import
 function YnabPage() {
-  const s = useStore(), cur = s.budget().currency, [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult | null>(null), filled = live(s.data.tx).length > 0
+  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult | null>(null), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
+  const found = useMemo(() => (reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [reg, plan, cur, chosen]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
   const load = async (files: FileList | null) => {
     setError('')
-    for (const f of files ?? []) { const t = decode(new Uint8Array(await f.arrayBuffer())); if (isRegister(t)) setReg(t); else if (isPlan(t)) setPlan(t); else setError(`${f.name} is not a register or plan file from YNAB.`) }
+    try {
+      const all: { name: string; bytes: Uint8Array }[] = []
+      for (const f of files ?? []) { const bytes = new Uint8Array(await f.arrayBuffer()); if (isZip(bytes)) all.push(...await unzip(bytes)); else all.push({ name: f.name, bytes }) }
+      const texts = all.filter(f => !/(^|\/)(\.|__MACOSX)/.test(f.name)).map(f => ({ name: f.name, text: decode(f.bytes) })), r = texts.find(f => isRegister(f.text)), p = texts.find(f => isPlan(f.text)), wrong = texts.find(f => !isRegister(f.text) && !isPlan(f.text))
+      if (r) setReg(r.text)
+      if (p) setPlan(p.text)
+      if (!r && !p && wrong) setError(`${wrong.name} is not a register or plan file from YNAB.`)
+    } catch (e) { setError(message(e)) }
   }
-  const run = () => { const r = readYnab(reg, plan || null, cur, newId, newTxId); if (!r.transactions) return setError('No transactions could be read.'); s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...r.changes]); setDone(r) }
-  if (done) return <><p>{done.transactions} transactions and {done.categories} categories imported.{done.failed > 0 && ` ${done.failed} lines could not be read.`}{done.openTransfers > 0 && ` ${done.openTransfers} transfers have no counterpart and appear without category.`}</p>
-    <h3>Balances to compare with YNAB</h3><dl>{done.balances.map(b => <div key={b.name}><dt>{b.name}</dt><dd className="num">{money(b.amount, cur)}</dd></div>)}</dl><p>Accounts without any category were set to the type Tracking. Goals are not part of a YNAB export and are set again in the budget.</p></>
-  if (filled) return <p className="note">The migration requires an empty budget. Single accounts can be filled with the bank file import.</p>
+  const run = () => {
+    if (!found?.transactions) return setError('No transactions could be read.')
+    const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'rule', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))) : []
+    s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes]); setDone(found)
+  }
+  const set = (name: string, p: Partial<YnabAccount>) => setChosen({ ...chosen, [name]: { ...chosen[name], ...p } })
+  if (done) return <><p>{group(String(done.transactions))} transactions, {done.categories} categories and {group(String(done.assignments))} budgeted amounts imported.{done.failed > 0 && ` ${done.failed} lines could not be read.`}{done.openTransfers > 0 && ` ${done.openTransfers} transfers have no counterpart and appear without category.`}</p>
+    <h3>Balances to compare with YNAB</h3><dl>{done.balances.map(b => <div key={b.name}><dt>{b.name}</dt><dd className="num">{money(b.amount, b.currency)}</dd></div>)}</dl></>
   return <>
-    <p>YNAB exports a ZIP file. After unpacking, both CSV files can be selected here: the register with all transactions and the plan with assigned amounts.</p>
-    <Field label="Register and plan" hint={`All amounts are read in the budget currency, ${cur}.`}><input id="ynab-files" type="file" multiple onChange={e => load(e.target.files)} /></Field>
-    <p>{reg ? 'Register loaded.' : 'Register missing.'} {plan ? 'Plan loaded.' : 'Plan missing: without it, no assigned amounts are imported.'}</p>
+    <p>In the YNAB web app, open the menu at the top left and choose "Export Plan". The downloaded ZIP file can be selected here without unpacking it.</p>
+    <Field label="YNAB export" hint="ZIP file, or the register and plan CSV files together"><input id="ynab-files" type="file" multiple accept=".zip,.csv,application/zip,text/csv" onChange={e => load(e.target.files)} /></Field>
+    <Field label="Budget currency in YNAB"><select id="ynab-currency" value={cur} onChange={e => { setCur(e.target.value); setChosen({}) }}>{choices.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
     {error && <p className="note bad">{error}</p>}
-    <button className="primary" disabled={!reg} onClick={run}>Import</button>
+    {plan && !reg && <p className="note">The register file with the transactions is missing.</p>}
+    {found && <>
+      <h3>Found in the file</h3>
+      <dl><div><dt>Period</dt><dd>{found.first ? `${dateLabel(found.first)} to ${dateLabel(found.last)}` : 'No transactions'}</dd></div><div><dt>Transactions</dt><dd className="num">{group(String(found.transactions))}</dd></div><div><dt>Categories</dt><dd className="num">{found.categories} in {found.groups} groups</dd></div><div><dt>Budgeted amounts</dt><dd className="num">{plan ? group(String(found.assignments)) : 'Plan file missing'}</dd></div>{found.failed > 0 && <div><dt>Unreadable lines</dt><dd className="num">{found.failed}</dd></div>}</dl>
+      <h3>Accounts</h3>
+      <ul className="ynab-accounts">{found.balances.map(b => <li key={b.name}><span className="name">{b.name}<small className="num">{money(b.amount, b.currency)}</small></span><select aria-label={`Type of ${b.name}`} value={b.kind} onChange={e => set(b.name, { kind: e.target.value as AccountKind })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label={`Currency of ${b.name}`} value={b.currency} onChange={e => set(b.name, { currency: e.target.value })}>{choices.map(c => <option key={c}>{c}</option>)}</select></li>)}</ul>
+      <p className="hint">YNAB exports one currency only. Another currency is correct only for accounts whose amounts were typed into YNAB in that currency. The numbers stay the same and are not converted.</p>
+      <p className="hint">Not contained in a YNAB export: goals, scheduled transactions and closed accounts as such.</p>
+      {filled && <div className="panel"><p>The current budget contains {old.accounts} accounts, {old.categories} categories and {group(String(old.tx))} transactions. The import replaces them, on all synced devices.</p>
+        {sv && <button className="plain" onClick={() => saveBackup(sv).catch(e => setError(message(e)))}><Icon name="note" />Save a backup first</button>}
+        <label className="switch"><input id="ynab-replace" type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /><span>Replace the current data</span></label></div>}
+      <button className="primary" disabled={!found.transactions || (filled && !replace)} onClick={run}>Import budget</button></>}
   </>
 }
 
@@ -91,12 +144,7 @@ function Rules() {
 
 function BackupPage({ sv }: { sv: Services }) {
   const [text, setText] = useState(''), [note, setNote] = useState('')
-  const save = async () => {
-    const f = new File([sv.backend.backup()], `budget-${today()}.json`, { type: 'application/json' })
-    // Installed iPhone apps save files through the share menu
-    if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') setNote(message(e)) } return }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
-  }
+  const save = () => saveBackup(sv).catch(e => setNote(message(e)))
   return <>
     <p>The backup file contains all data in readable form. It does not contain the token or the passphrase.</p>
     <button className="primary" onClick={save}>Save backup file</button>

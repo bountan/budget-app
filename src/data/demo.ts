@@ -4,7 +4,7 @@ import { RateSeries } from '../core/fx'
 import { INCOME, Target } from '../core/types'
 import { Change, setAssigned } from './store'
 
-const PER_EURO: Record<string, number> = { DKK: 7.46, CHF: 0.93, USD: 1.16, GBP: 0.87, SEK: 11.0, NOK: 11.7 }
+const PER_EURO: Record<string, number> = { DKK: 7.46, CHF: 0.93, USD: 1.16, GBP: 0.87, SEK: 11.0, NOK: 11.7, CAD: 1.62 }
 
 export function demoRates(): RateSeries {
   const out: RateSeries = {}, end = today(), start = addDays(end, -400)
@@ -53,7 +53,7 @@ export function demoChanges(): Change[] {
   const tx = (date: string, accountId: string, amount: number, payee: string, categoryId: string | null, more: Record<string, unknown> = {}) => {
     if (date > now) return ''
     const tid = `${monthOf(date)}-d${k++}`
-    put('tx', tid, { accountId, date, amount, payee, categoryId, cleared: dayNumber(now) - dayNumber(date) > 3, ...more })
+    put('tx', tid, { accountId, date, amount, payee, categoryId, ...more })
     return tid
   }
   tx(`${first}-01`, 'a1', kr(18400), 'Opening balance', INCOME, { starting: true })
@@ -78,8 +78,8 @@ export function demoChanges(): Change[] {
     tx(day(m, 16), 'a3', -between(18, 42), 'Alpine Bakery', id.Restaurant)
     const a = `${m}-t1`, b = `${m}-t2`
     if (day(m, 2) <= now) {
-      put('tx', a, { accountId: 'a1', date: day(m, 2), amount: -kr(1500), payee: '', categoryId: null, transferId: b, cleared: true })
-      put('tx', b, { accountId: 'a2', date: day(m, 2), amount: kr(1500), payee: '', categoryId: null, transferId: a, cleared: true })
+      put('tx', a, { accountId: 'a1', date: day(m, 2), amount: -kr(1500), payee: '', categoryId: null, transferId: b })
+      put('tx', b, { accountId: 'a2', date: day(m, 2), amount: kr(1500), payee: '', categoryId: null, transferId: a })
     }
     tx(day(m, 28), 'a4', kr(1400), 'Employer contribution', null)
   }

@@ -9,6 +9,8 @@ import { dates, dueChanges } from '../src/core/schedule'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
 import { readYnab } from '../src/core/ynab'
+import { unzip } from '../src/core/zip'
+import { zip } from './zip'
 import { demoChanges, demoRates } from '../src/data/demo'
 import { Store } from '../src/data/store'
 
@@ -24,6 +26,7 @@ describe('amounts', () => {
     for (const [t, v] of cases) expect(parseAmount(t, 'DKK'), t).toBe(v)
     expect(parseAmount('1.500', 'JPY')).toBe(1500)
   })
+  it('reads amounts with the symbols in use', () => { expect(parseAmount('SFr. 1 200.50', 'CHF')).toBe(120050); expect(parseAmount(money(-1234567, 'CHF'), 'CHF')).toBe(-1234567) })
   it('groups from 10 000 upward', () => { expect(money(999999, 'DKK')).toBe('kr.\u00a09999.99'); expect(money(-1000000, 'DKK')).toBe('-kr.\u00a010\u202f000.00'); expect(money(1500, 'JPY')).toBe('JPY\u00a01500') })
   it('handles calendar edges', () => { expect(addMonths('2026-01', -1)).toBe('2025-12'); expect(monthEnd('2028-02')).toBe('2028-02-29'); expect(weekdayCount('2026-12', 2)).toBe(5); expect(weekdayCount('2026-12', 1)).toBe(4) })
 })
@@ -121,7 +124,7 @@ describe('bank files', () => {
     let m = matchRows(rows, acc(d), d), n = 0
     expect(m.map(r => r.state)).toEqual(['match', 'new', 'new']); expect(m[1].categoryId).toBe('c')
     for (const w of importChanges(m, acc(d), d, () => `n${n++}`, false)) d.tx.set(w.id, { ...(d.tx.get(w.id) ?? { id: w.id }), ...w.patch })
-    expect(d.tx.get('manual')).toMatchObject({ date: '2026-01-10', cleared: true, payee: 'Cafe' })
+    expect(d.tx.get('manual')).toMatchObject({ date: '2026-01-10', payee: 'Cafe' })
     m = matchRows(rows, acc(d), d); expect(m.map(r => r.state)).toEqual(['known', 'known', 'known'])
     d.tx.get('n0').deleted = true
     expect(matchRows(rows, acc(d), d).filter(r => r.state === 'new').length).toBe(0); expect(matchRows(rows, acc(d), d, true).filter(r => r.state === 'new').length).toBe(1)
@@ -138,6 +141,16 @@ describe('bank files', () => {
     expect(r).toMatchObject({ failed: 0, transactions: 5, categories: 1, openTransfers: 0, balances: [{ name: 'Main', amount: 369950 }, { name: 'Save', amount: 11000 }] })
     const m = computeBudget(s.data, rates, '2026-12-31').months.get('2026-12')!
     expect([[...m.cats.values()][0].available, m.ready]).toEqual([29950, 351000])
+  })
+  it('sets type and currency of accounts and recognizes credit cards', () => {
+    const reg = '"Account","Date","Payee","Category Group","Category","Memo","Outflow","Inflow"\n"Card","31/12/2026","Shop","Food","Groceries","","20.00","0.00"\n"Swiss","30/12/2026","Shop","Food","Groceries","","5.00","0.00"\n', plan = '"Month","Category Group","Category","Assigned"\n"Dec 2026","Credit Card Payments","Card","0.00"\n'
+    let n = 0
+    const r = readYnab(reg, plan, 'DKK', () => `i${n++}`, d => `${d.slice(0, 7)}-${n++}`, { Swiss: { currency: 'CHF' } })
+    expect(r.balances).toEqual([{ name: 'Card', amount: -2000, kind: 'credit', currency: 'DKK' }, { name: 'Swiss', amount: -500, kind: 'cash', currency: 'CHF' }])
+  })
+  it('reads compressed and stored files of a ZIP archive', async () => {
+    const files = await unzip(new Uint8Array(zip({ 'My Budget - Register.csv': 'æ'.repeat(500), 'folder/': '', 'Plan.csv': 'x' })))
+    expect(files.map(f => [f.name, new TextDecoder().decode(f.bytes)])).toEqual([['My Budget - Register.csv', 'æ'.repeat(500)], ['Plan.csv', 'x']])
   })
 })
 

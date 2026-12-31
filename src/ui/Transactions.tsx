@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { convert, monthResult } from '../core/budget'
 import { dateLabel, monthOf, today } from '../core/dates'
-import { CURRENCIES, money } from '../core/money'
+import { CURRENCIES, MAIN, digits, money } from '../core/money'
 import { REPEAT, dueChanges } from '../core/schedule'
 import { Data, INCOME, Repeat, Schedule, Split, Tx, bySort, live } from '../core/types'
 import { Change, deleteTx, isTransfer, lastCategory, newId, newTxId } from '../data/store'
@@ -20,7 +20,7 @@ export function TxRow({ t, onOpen, accountName = true }: { t: Tx; onOpen: (t: Tx
     <div className={`tx ${needs ? 'needs' : t.review ? 'review' : ''}`}>
       <button className="tx-main" onClick={() => onOpen(t)}>
         <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{money(t.amount, a.currency)}{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}</span>
-        <span className="meta"><span className={`state ${t.cleared ? 'on' : ''}`} title={t.cleared ? 'Cleared' : 'Not cleared'}><Icon name="check" /></span>{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{accountName && <span className="acc">{a.name}</span>}{t.memo && <span className="memo">{t.memo}</span>}</span>
+        <span className="meta">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{accountName && <span className="acc">{a.name}</span>}{t.memo && <span className="memo">{t.memo}</span>}</span>
       </button>
       {t.review && <button className="approve" aria-label={needs ? `Choose a category for ${l.title}` : `Approve ${l.title}`} onClick={() => (needs ? onOpen(t) : s.write([{ kind: 'tx', id: t.id, patch: { review: false } }]))}><Icon name={needs ? 'folder' : 'check'} /></button>}
     </div>
@@ -30,9 +30,9 @@ const describeTx = (d: Data, t: Tx) => isTransfer(d, t) ? { title: `Transfer ${t
   : { title: t.payee || 'Without payee', sub: t.categoryId === INCOME ? 'Ready to budget' : t.splits?.length ? `Split: ${t.splits.map(p => (p.categoryId ? d.category.get(p.categoryId)?.name : null) ?? 'without category').join(', ')}` : t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
 
 export function TxList({ accountId, review, setReview, onOpen }: { accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
-  const s = useStore(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [uncleared, setUncleared] = useState(false), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
+  const s = useStore(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
   const own = live(d.tx).filter(t => d.account.get(t.accountId) && !d.account.get(t.accountId)!.deleted && (!accountId || t.accountId === accountId)), ids = new Set(waiting.list.map(t => t.id))
-  const list = own.filter(t => (!review || ids.has(t.id)) && (!uncleared || !t.cleared)).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
+  const list = own.filter(t => (!review || ids.has(t.id))).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
     .sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : x.id < y.id ? 1 : -1))
   // Day totals are shown in the currency of the account, or in the budget currency across accounts
   const cur = accountId ? d.account.get(accountId)!.currency : b.currency, days = new Map<string, Tx[]>()
@@ -41,7 +41,7 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
   return (
     <>
       <div className="toolbar"><label className="search"><Icon name="search" /><input id="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
-        <div className="filters" role="group" aria-label="Filter">{setReview && waiting.list.length > 0 && <button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button>}<button aria-pressed={uncleared} onClick={() => setUncleared(!uncleared)}>Uncleared<small>{own.filter(t => !t.cleared).length}</small></button></div></div>
+        {setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>}</div>
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
       <div className="txs">{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={onOpen} accountName={!accountId} />)}</section>)}</div>
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
@@ -49,19 +49,33 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
   )
 }
 
+// Last choices in the entry form, stored per device
+const recall = (key: string) => { try { return localStorage.getItem(`budget-last-${key}`) } catch { return null } }
+const remember = (key: string, v: string) => { try { localStorage.setItem(`budget-last-${key}`, v) } catch { /* The next form then starts with the defaults */ } }
+
 type Mode = 'out' | 'in' | 'transfer'
 export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan?: Schedule; accountId?: string; onClose: () => void }) {
   // A planned transaction is edited in the same form
   const tx: Tx | undefined = plan ? { ...plan, date: plan.start } : entry
   const s = useStore(), ui = useUi(), services = useServices(), d = s.data, accounts = live(d.account).filter(a => !a.closed || a.id === tx?.accountId).sort(bySort)
   const pair = tx?.transferId && isTransfer(d, tx) ? d.tx.get(tx.transferId) : undefined, from = pair && tx!.amount > 0 ? pair : tx, into = pair && tx!.amount > 0 ? tx : pair
-  const [mode, setMode] = useState<Mode>(pair ? 'transfer' : tx && tx.amount > 0 ? 'in' : 'out'), [acc, setAcc] = useState(from?.accountId ?? accountId ?? accounts[0]?.id ?? '')
+  const [mode, setMode] = useState<Mode>(pair ? 'transfer' : tx && tx.amount > 0 ? 'in' : 'out'), [acc, setAcc] = useState(from?.accountId ?? accountId ?? accounts.find(a => a.id === recall('account'))?.id ?? accounts[0]?.id ?? '')
   const [to, setTo] = useState(into?.accountId ?? accounts.find(a => a.id !== acc)?.id ?? '')
+  // Currency last used with an account, otherwise its own
+  const usual = (id: string) => { const c = recall(`currency:${id}`); return c && MAIN.includes(c) ? c : d.account.get(id)?.currency ?? 'DKK' }
   const own = d.account.get(acc)?.currency ?? 'DKK', target = d.account.get(to)?.currency ?? 'DKK', foreign = !!tx?.origCurrency && !pair
-  const [cur, setCur] = useState(foreign ? tx!.origCurrency! : own), [amount, setAmount] = useState<number | null>(from ? Math.abs(foreign ? tx!.origAmount! : from.amount) : null)
+  const [cur, setCur] = useState(foreign ? tx!.origCurrency! : tx ? own : usual(acc)), [amount, setAmount] = useState<number | null>(from ? Math.abs(foreign ? tx!.origAmount! : from.amount) : null)
+  // Code typed for an exceptional currency, null while a listed one is selected
+  const [other, setOther] = useState<string | null>(null)
+  const setCurrency = (c: string) => {
+    // Keeps the typed number when the number of decimals differs
+    if (amount !== null && digits(c) !== digits(cur)) setAmount(Math.round(amount * 10 ** (digits(c) - digits(cur))))
+    setCur(c); setBooked(null)
+    if (c !== own && c in CURRENCIES) services?.refreshRates([c, own])
+  }
   // Manually corrected amounts take precedence over the converted ones
   const [booked, setBooked] = useState<number | null>(foreign ? Math.abs(tx!.amount) : null), [received, setReceived] = useState<number | null>(into ? into.amount : null)
-  const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [memo, setMemo] = useState(tx?.memo ?? ''), [cleared, setCleared] = useState(!!tx?.cleared), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
+  const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [memo, setMemo] = useState(tx?.memo ?? ''), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
   const [splits, setSplits] = useState<{ categoryId: string | null; amount: number | null }[] | null>(tx?.splits?.length ? tx.splits.map(x => ({ ...x, amount: Math.abs(x.amount) })) : null)
   const payees = useMemo(() => [...new Set(live(d.tx).map(t => t.payee).filter(Boolean))].sort(), [])
   const converted = amount === null ? null : convert(amount, cur, own, date, s.rates), native = cur === own ? amount : booked ?? converted
@@ -70,13 +84,14 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   // Split parts are entered in the account currency
   const rest = splits && native !== null ? native - splits.reduce((x, p) => x + (p.amount ?? 0), 0) : 0
   const month = monthOf(date), left = (id: string) => { const b = s.budget(month); return money(monthResult(b, month).cats.get(id)?.available ?? 0, b.currency) }
-  const problem = !accounts.length ? 'An account is needed first.' : !amount ? 'Enter an amount.' : native === null || (native === 0 && cur !== own) ? `No exchange rate for ${cur}. Enter the booked amount.` : mode === 'transfer' && (!to || to === acc) ? 'Choose two different accounts.' : mode === 'transfer' && !arriving ? 'Enter the received amount.' : splits && mode !== 'transfer' && rest !== 0 ? `Split amounts differ from the total by ${money(rest, own)}.` : ''
-  const switchAccount = (id: string) => { if (cur === own) setCur(d.account.get(id)?.currency ?? 'DKK'); setAcc(id); setBooked(null); setReceived(null) }
+  const problem = !accounts.length ? 'An account is needed first.' : other !== null && other.length !== 3 && mode !== 'transfer' ? 'Enter the code of the other currency.' : !amount ? 'Enter an amount.' : native === null || (native === 0 && cur !== own) ? `No exchange rate for ${cur}. Enter the booked amount.` : mode === 'transfer' && (!to || to === acc) ? 'Choose two different accounts.' : mode === 'transfer' && !arriving ? 'Enter the received amount.' : splits && mode !== 'transfer' && rest !== 0 ? `Split amounts differ from the total by ${money(rest, own)}.` : ''
+  const switchAccount = (id: string) => { setOther(null); if (!tx && mode !== 'transfer') setCur(usual(id)); else if (cur === own) setCur(d.account.get(id)?.currency ?? 'DKK'); setAcc(id); setBooked(null); setReceived(null) }
   // Repeated entries and new entries with a future date become planned transactions
   const planned = !!plan || (!tx && mode !== 'transfer' && !splits && cur === own && (every !== '' || date > today()))
   const save = () => {
     if (problem || native === null) return
-    const changes: Change[] = [], base = { date, memo: memo.trim(), cleared, review: false, deleted: false }
+    if (!tx) { remember('account', acc); if (mode !== 'transfer' && MAIN.includes(cur)) remember(`currency:${acc}`, cur) }
+    const changes: Change[] = [], base = { date, memo: memo.trim(), review: false, deleted: false }
     if (planned && mode !== 'transfer') {
       const id = plan?.id ?? newId(), v: Schedule = { id, accountId: acc, amount: (mode === 'out' ? -1 : 1) * native, payee: payee.trim(), memo: memo.trim(), categoryId: tracking ? null : cat, start: date, every: every || 'once' }
       const undo = s.write([{ kind: 'schedule', id, patch: { ...v, deleted: false } }]), due = dueChanges(s.data, today())
@@ -87,7 +102,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
     if (mode === 'transfer') {
       const a = from?.id ?? newTxId(date), b = into?.id ?? newTxId(date)
       changes.push({ kind: 'tx', id: a, patch: { ...base, accountId: acc, amount: -amount!, payee: '', categoryId: needsCategory ? cat : null, transferId: b, splits: null, origAmount: null, origCurrency: null } })
-      changes.push({ kind: 'tx', id: b, patch: { ...base, cleared: into?.cleared ?? cleared, accountId: to, amount: arriving, payee: '', categoryId: into?.categoryId ?? null, transferId: a, splits: null, origAmount: null, origCurrency: null } })
+      changes.push({ kind: 'tx', id: b, patch: { ...base, accountId: to, amount: arriving, payee: '', categoryId: into?.categoryId ?? null, transferId: a, splits: null, origAmount: null, origCurrency: null } })
     } else {
       const sign = mode === 'out' ? -1 : 1
       if (pair) changes.push({ kind: 'tx', id: pair.id, patch: { deleted: true } })
@@ -99,9 +114,10 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   }
   return (
     <Sheet title={plan ? 'Edit planned transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose} foot={<button className="primary" disabled={!!problem} onClick={save}>{planned ? 'Save plan' : 'Save'}</button>}>
-      <div className={`mode ${mode}`}><Segments label="Type" value={mode} onChange={m => { setMode(m); setCur(own); if (m === 'in' && !tx && !cat) setCat(INCOME); if (m === 'out' && cat === INCOME) setCat(null) }} options={[['out', '- Outflow'], ['in', '+ Inflow'], ['transfer', 'Transfer']]} /></div>
+      <div className={`mode ${mode}`}><Segments label="Type" value={mode} onChange={m => { setMode(m); setOther(null); if (m === 'transfer') setCur(own); else if (mode === 'transfer') setCur(tx ? own : usual(acc)); if (m === 'in' && !tx && !cat) setCat(INCOME); if (m === 'out' && cat === INCOME) setCat(null) }} options={[['out', '- Outflow'], ['in', '+ Inflow'], ['transfer', 'Transfer']]} /></div>
       <div className={`amount-row ${mode}`}><AmountInput id="amount" label="Amount" big value={amount} currency={cur} onChange={v => { setAmount(v); setBooked(null); setReceived(null) }} />
-        {mode !== 'transfer' && <select id="currency" aria-label="Currency" value={cur} onChange={e => { setCur(e.target.value); setBooked(null); if (e.target.value !== own) services?.refreshRates([e.target.value, own]) }}>{Object.keys(CURRENCIES).filter(c => c === own || c === cur || c === 'EUR' || s.rates.lastDate(c) || !s.preview).map(c => <option key={c}>{c}</option>)}</select>}</div>
+        {mode !== 'transfer' && <select id="currency" aria-label="Currency" value={other === null ? cur : 'other'} onChange={e => { if (e.target.value === 'other') setOther(''); else { setOther(null); setCurrency(e.target.value) } }}>{[...new Set([...MAIN, own, ...(other === null ? [cur] : [])])].map(c => <option key={c}>{c}</option>)}<option value="other">Other</option></select>}</div>
+      {other !== null && mode !== 'transfer' && <Field label="Other currency" hint={other.length === 3 && !(other in CURRENCIES) ? 'No daily rate exists for this currency. The booked amount is needed.' : 'Three-letter code, for example GBP, JPY or ISK'}><input id="other-currency" list="currencies" maxLength={3} autoCapitalize="characters" autoComplete="off" autoFocus value={other} onChange={e => { const c = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); setOther(c); if (c.length === 3) setCurrency(c) }} /><datalist id="currencies">{Object.keys(CURRENCIES).filter(c => !MAIN.includes(c)).map(c => <option key={c} value={c}>{CURRENCIES[c]}</option>)}</datalist></Field>}
       {cur !== own && mode !== 'transfer' && <Field label={`Booked in ${own}`} hint={rate ? `Rate for ${dateLabel(date)}: 1 ${cur} = ${rate.toFixed(4)} ${own}. The bank may use a different rate.` : 'No rate available for this date.'}><AmountInput id="booked" value={native || null} currency={own} onChange={setBooked} /></Field>}
       <div className="rows">
       {mode !== 'transfer' && <Field icon="user" label="Payee"><input id="payee" list="payees" autoComplete="off" value={payee} onChange={e => setPayee(e.target.value)} onBlur={() => { if (!cat && !splits) setCat(lastCategory(d, payee) ?? (mode === 'in' ? INCOME : null)) }} /><datalist id="payees">{payees.map(p => <option key={p} value={p} />)}</datalist></Field>}
@@ -117,7 +133,6 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       <Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
       {(plan || (!tx && mode !== 'transfer' && !splits && cur === own)) && <Field icon="repeat" label="Repeat"><select id="repeat" value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
       <Field icon="note" label="Memo"><input id="memo" value={memo} onChange={e => setMemo(e.target.value)} /></Field>
-      {!planned && <label className="switch"><input id="cleared" type="checkbox" checked={cleared} onChange={e => setCleared(e.target.checked)} /><span>Cleared by the bank</span></label>}
       </div>
       {problem && amount !== null && <p className="note bad">{problem}</p>}
       {plan && <button className="danger" onClick={() => { ui.toast('Planned transaction deleted', s.write([{ kind: 'schedule', id: plan.id, patch: { deleted: true } }])); onClose() }}>Delete planned transaction</button>}
