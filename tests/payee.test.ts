@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bankChanges, BankData } from '../src/core/bank'
 import { importChanges, importedMemo, matchRows } from '../src/core/import'
 import { cleanPayee, findDuplicates, foreignAmount, mergePair, payeeCore, renameChanges, ruleId, similarPayee } from '../src/core/payee'
-import { addTag, allTags, byTag, replaceTag } from '../src/core/tags'
+import { addTag, allTags, byTag, memoTags, readMemos, replaceTag } from '../src/core/tags'
 import { Store, deleteAccount } from '../src/data/store'
 import { Account, Data, INCOME, emptyData, live } from '../src/core/types'
 import { readGoal, readPlan } from '../src/core/ynabapi'
@@ -94,6 +94,11 @@ describe('bank import and existing entries', () => {
 })
 
 describe('tags', () => {
+  it('are single words and are read from memos', () => {
+    expect(addTag([], 'summer trip', [])).toEqual(['summertrip']); expect(memoTags('#lake26 | FX[-10.00USD>-70.00DKK#250101]')).toEqual({ memo: 'FX[-10.00USD>-70.00DKK#250101]', tags: ['lake26'] })
+    expect(memoTags('Lunch #work, with Kim #Work #lake2026')).toEqual({ memo: 'Lunch , with Kim'.replace(' ,', ','), tags: ['work', 'lake2026'] }); expect(memoTags('Invoice #4711 a#b')).toEqual({ memo: 'Invoice #4711 a#b', tags: [] }); expect(memoTags('#trip')).toEqual({ memo: '', tags: ['trip'] })
+    const s = new Store(); s.write([acc('a'), tx('1', '2026-12-05', -5, 'P', { memo: 'Bus #trip', tags: ['work'] }), tx('2', '2026-12-05', -5, 'P', { memo: 'Bus' })] as any); s.write(readMemos(s.data)); expect(s.data.tx.get('1')).toMatchObject({ memo: 'Bus', tags: ['work', 'trip'] }); expect(readMemos(s.data)).toEqual([])
+  })
   it('adds, renames, counts and sums tags', () => {
     expect(addTag(['Trip'], ' #trip', [])).toEqual(['Trip']); expect(addTag([], 'WORK', ['Work'])).toEqual(['Work'])
     const s = new Store(), c = (id: string, amount: number, tags: string[]) => tx(id, '2026-12-05', amount, 'P', { tags }); s.write([acc('a'), c('1', -100, ['Trip', 'Food']), c('2', -50, ['trip']), c('3', -7, [])] as any)
@@ -137,6 +142,8 @@ describe('YNAB interface', () => {
     expect([...d.assign.values()].map(x => x.amount)).toEqual([75025, 1000]); expect(d.settings.get(`note:${today().slice(0, 7)}`)!.note).toBe('First month')
     const main = live(d.tx).filter(t => t.accountId === at('Everyday').id), into = live(d.tx).find(t => t.accountId === at('Fund').id)!, out = main.find(t => t.id === into.transferId)!
     expect(main).toHaveLength(5); expect(out).toMatchObject({ amount: -30000, transferId: into.id, categoryId: cat('Trip').id, payee: '' }); expect(main.find(t => t.memo === 'Dinner')).toMatchObject({ payee: 'Supermarket', imported: 'NETTO CITY', review: false }); expect(main.filter(t => t.review)).toHaveLength(1); expect(main.filter(t => t.starting)).toHaveLength(1)
+    // Flags are not imported, #words of the memo become tags
+    expect(allTags(d)).toEqual([{ name: 'lake26', count: 1 }]); expect(main.find(t => t.tags?.length)!.memo).toBe('FX[-10.00USD>-70.00DKK#250101]')
     expect(live(d.schedule)).toMatchObject([{ payee: 'Landlord', every: 'month', amount: -400000, categoryId: cat('Rent').id }, { every: 'once', amount: -10000, accountId: at('Everyday').id, toAccountId: at('Fund').id }]); expect(r).toMatchObject({ goals: 3, schedules: 2, openTransfers: 0 }); expect(r.notes).toHaveLength(2)
   })
   it('converts goal intervals', () => {

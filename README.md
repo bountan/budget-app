@@ -136,7 +136,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 
 ## Tags and deleted accounts
 
-- Tags are added in the transaction form (Enter or a comma) or for several selected transactions. They can be searched, filtered, exported and evaluated in the report "By tag". Settings, "Tags" renames and deletes them. Flags from the direct YNAB import become tags.
+- Tags are added in the transaction form (space, Enter or a comma), each as one word such as #trip2026 or for several selected transactions. They can be searched, filtered, exported and evaluated in the report "By tag". Settings, "Tags" renames and deletes them. A YNAB import reads #words from the memos as tags and ignores flags. For entries that already exist, Settings, "Tags" offers the same.
 - A closed account can be deleted under "Edit account". Its transactions are deleted as well, also in past months. The other side of a transfer stays as an ordinary entry under "Ready to budget".
 
 ## Export and receipts

@@ -5,6 +5,7 @@ import { guessDateOrder, guessDelimiter, matchRows, parseCsv, parseDate, Write }
 import { MONTHS, addDays, dayNumber } from './dates'
 import { parseAmount } from './money'
 import { bankName, similarPayee } from './payee'
+import { memoTags } from './tags'
 import { Account, AccountKind, Data, INCOME, Tx, emptyData, live } from './types'
 
 export const isRegister = (text: string) => { const h = parseCsv(text.slice(0, 2000), guessDelimiter(text.slice(0, 2000)))[0] ?? []; return ['Account', 'Payee', 'Outflow', 'Inflow'].every(k => h.includes(k)) }
@@ -42,12 +43,12 @@ export function readYnab(register: string, plan: string | null, currency: string
     const date = parseDate(r.Date ?? '', order), unit = chosen[r.Account]?.currency ?? currency, inflow = parseAmount(r.Inflow ?? '', unit), outflow = parseAmount(r.Outflow ?? '', unit)
     if (!date || (inflow === null && outflow === null)) { failed++; continue }
     if (!accounts.has(r.Account)) accounts.set(r.Account, { id: newId(), sum: 0, categorized: false })
-    const a = accounts.get(r.Account)!, amount = (inflow ?? 0) - (outflow ?? 0), categoryId = category(r['Category Group'] ?? '', r.Category ?? ''), id = newTxId(date), to = r.Payee?.match(/^Transfer : (.+)$/)?.[1]
+    const a = accounts.get(r.Account)!, amount = (inflow ?? 0) - (outflow ?? 0), categoryId = category(r['Category Group'] ?? '', r.Category ?? ''), id = newTxId(date), note = memoTags(r.Memo ?? ''), to = r.Payee?.match(/^Transfer : (.+)$/)?.[1]
     a.sum += amount
     if (!first || date < first) first = date
     if (date > last) last = date
     if (categoryId) a.categorized = true
-    const patch: Record<string, unknown> = { accountId: a.id, date, amount, payee: r.Payee ?? '', memo: r.Memo ?? '', categoryId, ...(r.Payee === 'Starting Balance' ? { starting: true } : {}) }
+    const patch: Record<string, unknown> = { accountId: a.id, date, amount, payee: r.Payee ?? '', memo: note.memo, ...(note.tags.length ? { tags: note.tags } : {}), categoryId, ...(r.Payee === 'Starting Balance' ? { starting: true } : {}) }
     if (to) {
       // The counterpart has the opposite amount in the other account, at most five days apart
       const other = open.get(`${to}\u0000${r.Account}\u0000${-amount}`)?.filter(x => Math.abs(x.day - dayNumber(date)) <= 5).sort((x, y) => Math.abs(x.day - dayNumber(date)) - Math.abs(y.day - dayNumber(date)))[0]

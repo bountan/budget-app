@@ -4,7 +4,16 @@ import { SpendingRow } from './reports'
 import { Data, INCOME, Tx, live } from './types'
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-export const cleanTag = (t: string) => t.replace(/[,;#]/g, ' ').replace(/\s+/g, ' ').trim()
+// A tag is one word
+export const cleanTag = (t: string) => t.replace(/[,;#\s]/g, '')
+// Words such as #trip in a memo. The sign has to start a word, and at least one letter is needed, so numbers and references are not tags.
+const HASH = /(^|\s)#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)(?=$|[\s,;.|])/gu
+export function memoTags(memo: string): { memo: string; tags: string[] } {
+  const tags = [...memo.matchAll(HASH)].reduce((l, m) => addTag(l, m[2], []), [] as string[])
+  return tags.length ? { memo: memo.replace(HASH, '$1').replace(/\s+/g, ' ').replace(/ (?=[,;.])/g, '').replace(/(\| ?)+\|/g, '|').replace(/^[\s|,;]+|[\s|,;]+$/g, ''), tags } : { memo, tags }
+}
+// Moves the #words of all memos into the tags of the entry
+export const readMemos = (data: Data): { kind: 'tx' | 'schedule'; id: string; patch: { memo: string; tags: string[] } }[] => (['tx', 'schedule'] as const).flatMap(kind => live(data[kind] as Map<string, { id: string; memo?: string; tags?: string[] | null; deleted?: boolean }>).flatMap(x => { const r = memoTags(x.memo ?? ''); return r.tags.length ? [{ kind, id: x.id, patch: { memo: r.memo, tags: r.tags.reduce((l, t) => addTag(l, t, []), x.tags ?? []) } }] : [] }))
 export const hasTag = (t: { tags?: string[] | null }, tag: string) => !!t.tags?.some(x => same(x, tag))
 // All tags in use with the number of transactions, in alphabetical order
 export function allTags(data: Data): { name: string; count: number }[] {

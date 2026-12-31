@@ -1,5 +1,5 @@
 // Complete budget from the YNAB interface (https://api.ynab.com). Amounts there are thousandths of a unit.
-import { cleanTag } from './tags'
+import { memoTags } from './tags'
 import { today } from './dates'
 import { digits } from './money'
 import { cleanPayee } from './payee'
@@ -10,7 +10,9 @@ import { Write } from './import'
 interface Entity { id: string; deleted?: boolean }
 interface Goal { goal_type?: string | null; goal_needs_whole_amount?: boolean | null; goal_day?: number | null; goal_cadence?: number | null; goal_cadence_frequency?: number | null; goal_target?: number | null; goal_target_month?: string | null; goal_target_date?: string | null }
 interface PlanCategory extends Entity, Goal { category_group_id: string; original_category_group_id?: string | null; name: string; hidden?: boolean; internal?: boolean; note?: string | null; budgeted: number }
-interface Part extends Entity { flag_name?: string | null; flag_color?: string | null; amount: number; memo?: string | null; payee_id?: string | null; category_id?: string | null; transfer_account_id?: string | null }
+// Memo without #words, which become tags
+const tagged = (text?: string | null) => { const r = memoTags(text ?? ''); return { memo: r.memo, ...(r.tags.length ? { tags: r.tags } : {}) } }
+interface Part extends Entity { amount: number; memo?: string | null; payee_id?: string | null; category_id?: string | null; transfer_account_id?: string | null }
 interface PlanTx extends Part { date: string; approved: boolean; account_id: string; transfer_transaction_id?: string | null; import_payee_name?: string | null; import_payee_name_original?: string | null }
 export interface PlanSummary { id: string; name: string; last_modified_on?: string }
 export interface PlanDetail extends PlanSummary {
@@ -83,7 +85,7 @@ export function readPlan(plan: PlanDetail, newId: () => string, newTxId: (d: str
     if (t.date > last) last = t.date
     if (t.transfer_account_id && !mate) openTransfers++
     const splits: Split[] | null = t.splits && a.kind !== 'tracking' ? t.splits.map(x => ({ categoryId: category(x.category_id), amount: minor(x.amount, a.currency), ...(x.memo ? { memo: x.memo } : {}) })) : null
-    changes.push({ kind: 'tx', id: ids.get(t.id)!, patch: { accountId: a.id, date: t.date, amount, payee: mate ? '' : name, memo: t.memo ?? '', categoryId: splits || a.kind === 'tracking' ? null : category(t.category_id), splits, transferId: mate, review: !t.approved, ...(t.flag_name || t.flag_color ? { tags: [cleanTag(t.flag_name || t.flag_color!)] } : {}), ...(raw ? { imported: cleanPayee(raw) } : {}), ...(name === 'Starting Balance' ? { starting: true } : {}) } })
+    changes.push({ kind: 'tx', id: ids.get(t.id)!, patch: { accountId: a.id, date: t.date, amount, payee: mate ? '' : name, ...tagged(t.memo), categoryId: splits || a.kind === 'tracking' ? null : category(t.category_id), splits, transferId: mate, review: !t.approved, ...(raw ? { imported: cleanPayee(raw) } : {}), ...(name === 'Starting Balance' ? { starting: true } : {}) } })
   }
   let schedules = 0, once = 0
   for (const x of alive(plan.scheduled_transactions)) {
@@ -93,7 +95,7 @@ export function readPlan(plan: PlanDetail, newId: () => string, newTxId: (d: str
     const from = other && x.amount > 0 ? other : a, to = other && (from === a ? other : a), amount = minor(x.amount, from.currency), splits = own.length && !other && a.kind !== 'tracking' && !own.some(p => p.transfer_account_id) ? own.map(p => ({ categoryId: category(p.category_id), amount: minor(p.amount, a.currency) })) : null
     if (!REPEATS[x.frequency]) once++
     schedules++
-    changes.push({ kind: 'schedule', id: newId(), patch: { accountId: from.id, amount: to ? -Math.abs(amount) : amount, payee: to ? '' : payee(x), memo: x.memo ?? '', categoryId: splits || from.kind === 'tracking' ? null : category(x.category_id), start: x.date_next < today() ? today() : x.date_next, every: REPEATS[x.frequency] ?? 'once', toAccountId: to?.id ?? null, currency: null, received: null, splits, ...(x.flag_name || x.flag_color ? { tags: [cleanTag(x.flag_name || x.flag_color!)] } : {}) } })
+    changes.push({ kind: 'schedule', id: newId(), patch: { accountId: from.id, amount: to ? -Math.abs(amount) : amount, payee: to ? '' : payee(x), ...tagged(x.memo), categoryId: splits || from.kind === 'tracking' ? null : category(x.category_id), start: x.date_next < today() ? today() : x.date_next, every: REPEATS[x.frequency] ?? 'once', toAccountId: to?.id ?? null, currency: null, received: null, splits } })
   }
   if (lost) notes.push(`${lost} ${lost === 1 ? 'goal has' : 'goals have'} no equivalent in this app, for example a balance without a date.`)
   if (once) notes.push(`${once} scheduled ${once === 1 ? 'transaction repeats' : 'transactions repeat'} in an interval that this app does not offer. Only the next date is entered.`)
