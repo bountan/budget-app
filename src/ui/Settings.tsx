@@ -4,6 +4,7 @@ import { dateLabel, today } from '../core/dates'
 import { decode } from '../core/import'
 import { MAIN, currencyLabel, group, money } from '../core/money'
 import { AccountKind, INCOME, Rule, live } from '../core/types'
+import { reloadApp } from '../data/update'
 import { CurrencyChange, covered } from '../core/currency'
 import { cleanPayee, orderedRules, ruleFits } from '../core/payee'
 import { Kept, YnabAccount, YnabResult, bankAccounts, convertResult, guessLinks, isPlan, isRegister, keepBank, readYnab } from '../core/ynab'
@@ -21,6 +22,7 @@ import { Backend } from '../data/backend'
 import { Backup, OwnData } from '../data/sync'
 import { CategorySelect, Field, Icon, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
+declare const __BUILT__: string
 export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank' | 'budgets' | 'tags'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -53,6 +55,7 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
         {link('ynab', 'Import from YNAB', 'Complete budget with accounts, categories and transactions')}
         {sv && link('backup', 'Backup', sv.sync.copied && `Automatic, last on ${dateLabel(sv.sync.copied)}`)}
       </ul>
+      {sv && <div className="version"><small>Version of {new Date(__BUILT__).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</small><button className="plain" onClick={reloadApp}>Reload app</button></div>}
     </Sheet>
   )
 }

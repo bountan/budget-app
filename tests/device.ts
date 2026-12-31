@@ -8,10 +8,12 @@ import { github } from './github.ts'
 import { plan } from './plan.ts'
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
+// A changed service worker stands for a new version on the server
+export const release = { note: '' }
 export const server = http.createServer((q, r) => {
   const f = path.join('docs', q.url!.split('?')[0].replace(/^\/budget-app\//, '').replace(/^$/, 'index.html'))
   if (!q.url!.startsWith('/budget-app/') || !fs.existsSync(f)) { r.writeHead(404); return r.end() }
-  r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'text/plain' }); r.end(fs.readFileSync(f))
+  r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'text/plain' }); r.end(f.endsWith('sw.js') ? fs.readFileSync(f, 'utf8') + release.note : fs.readFileSync(f))
 }).listen(0)
 export const url = `http://localhost:${(server.address() as any).port}/budget-app/`, hub = github(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 export const browser = await chromium.launch({ executablePath: process.argv[2] ?? '/usr/bin/google-chrome' }), errors: string[] = []

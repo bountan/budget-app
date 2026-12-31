@@ -40,4 +40,4 @@ const appIcons = (): Plugin => ({
 })
 
 // GitHub Pages publishes the folder docs. Relative addresses work under any repository name.
-export default defineConfig({ base: './', plugins: [react(), serviceWorker(), appIcons()], build: { outDir: 'docs', assetsInlineLimit: 0, emptyOutDir: true, target: 'safari16.4' } })
+export default defineConfig({ base: './', define: { __BUILT__: JSON.stringify(new Date().toISOString()) }, plugins: [react(), serviceWorker(), appIcons()], build: { outDir: 'docs', assetsInlineLimit: 0, emptyOutDir: true, target: 'safari16.4' } })

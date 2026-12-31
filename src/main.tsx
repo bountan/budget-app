@@ -8,6 +8,7 @@ import { updateRates } from './data/rates'
 import { today } from './core/dates'
 import { Change, newId, store } from './data/store'
 import { Sync } from './data/sync'
+import { keepCurrent } from './data/update'
 import { App } from './ui/App'
 import { LockGate } from './ui/Lock'
 import { Services, ServicesContext } from './ui/kit'
@@ -85,7 +86,7 @@ async function start() {
   // A window that stays open receives the rates of the day and planned transactions as well. The rates are requested at most once per hour.
   setInterval(() => document.visibilityState === 'visible' && navigator.onLine && refreshRates(), 900000)
   setInterval(() => document.visibilityState === 'visible' && sync.state.error && !sync.state.offline && sync.run(), 60000)
+  if (import.meta.env.PROD) keepCurrent(() => backend.settled())
   await sync.start()
 }
 start()
-if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js')

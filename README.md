@@ -110,6 +110,10 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - A YNAB import compares existing bank entries with the YNAB data. Equal ones are joined, the others are added, and the bank connection continues with the assigned YNAB account.
 - Several transactions: check boxes on a computer (Shift selects a range, Ctrl or Cmd a single entry), "Select" on a phone.
 
+## New versions
+
+An open app checks for a new version when it is resumed and every ten minutes. It reloads by itself once nothing is being entered. Settings shows the date of the running version and "Reload app".
+
 ## Overview and reports
 
 - The overview shows three key figures and widgets. Widgets can be added, moved, resized and removed.
