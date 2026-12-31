@@ -11,7 +11,7 @@ await a.p.click('text=Start with an empty budget')
 await a.tab('Accounts'); await a.p.click('text=Add account'); await a.p.fill('#account-name', 'Swiss'); await a.p.selectOption('#account-currency', 'CHF'); await a.p.fill('#account-start', '1 000.00'); await a.p.click('text=Save account')
 await a.p.waitForSelector('main >> text=kr.\u00a08000.00')
 await a.tab('Budget'); await a.p.click('.toolbar >> text=Edit'); await a.p.fill('[aria-label="Add group"]', 'Daily'); await a.p.press('[aria-label="Add group"]', 'Enter'); await a.p.fill('[aria-label="Add to Daily"]', 'Food'); await a.p.press('[aria-label="Add to Daily"]', 'Enter'); await a.close()
-await a.p.click('[aria-label="Budgeted for Food"]'); for (const k of ['4', '0', '0', '0', '0', 'Plus', '1', '0', '0', '0', '0']) await a.p.click(`.keypad [aria-label="${k}"]`); await a.p.click('.keypad .primary')
+await a.p.click('.row .name >> text=Food'); await a.p.click('.sheet .link'); for (const k of ['4', '0', '0', '0', '0', 'Plus', '1', '0', '0', '0', '0']) await a.p.click(`.keypad [aria-label="${k}"]`); await a.p.click('.keypad .primary')
 assert.match(await a.p.innerText('.ready'), /7500\.00/)
 // Bank file with a manual entry that has to be recognized
 await a.p.click('.fab'); await a.p.fill('#amount', '12.50'); await a.p.fill('#payee', 'Coop'); await a.p.selectOption('#category', { index: 2 }); await a.p.click('.sheet footer .primary')

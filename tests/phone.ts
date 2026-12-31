@@ -28,8 +28,13 @@ await p.selectOption('#currency', 'CHF')
 await p.click('.rate-line'); await p.fill('#booked', '290.00'); await p.fill('#payee', 'Shop'); await p.click('.sheet footer .primary'); await a.tab('Transactions'); await p.click('.tx >> text=Shop'); assert.equal(await p.innerText('.rate-line'), 'kr.\u00a0290.00, 1 CHF = 8.1006 DKK'); await a.close()
 // Keypad of the budget: cents, factors as typed
 await a.tab('Budget'); assert.equal(await p.evaluate(() => document.querySelector('.view')!.scrollTop), 0)
-await p.click('[aria-label="Budgeted for Category 0"]'); for (const k of ['3', '0', '0', 'Multiply', '1', '.', '5']) await p.click(`.keypad [aria-label="${k}"]`); assert.match(await p.innerText('.entry b'), /4\.50/); await p.screenshot({ path: '/tmp/s/phone-keypad.png' })
+await p.click('.row .name >> text=Category 0'); await p.click('.sheet .link'); for (const k of ['3', '0', '0', 'Multiply', '1', '.', '5']) await p.click(`.keypad [aria-label="${k}"]`); assert.match(await p.innerText('.entry b'), /4\.50/); await p.screenshot({ path: '/tmp/s/phone-keypad.png' })
 await a.close()
+// A tap on the budgeted amount edits it in the row. A tap elsewhere saves, and an entry without digits changes nothing.
+const cell = p.locator('[aria-label="Budgeted for Category 0"]'), plainText = async () => (await cell.inputValue()).replaceAll('\u00a0', ' ')
+await cell.tap(); assert.equal(await p.locator('.sheet').count(), 0); await p.keyboard.type('12345'); assert.equal(await cell.inputValue(), '123.45'); await p.screenshot({ path: '/tmp/s/phone-cell.png' }); await p.locator('[aria-label="Previous month"]').tap(); await p.waitForTimeout(100); assert.equal(await plainText(), 'kr. 0.00'); await p.locator('[aria-label="Next month"]').tap()
+assert.equal(await plainText(), 'kr. 123.45'); await cell.tap(); assert.equal(await cell.inputValue(), ''); await cell.blur(); assert.equal(await plainText(), 'kr. 123.45')
+await cell.tap(); await p.keyboard.type('0'); await cell.blur(); assert.equal(await plainText(), 'kr. 0.00'); assert.ok(await cell.evaluate((e: any) => parseFloat(getComputedStyle(e).fontSize) >= 16 && e.scrollWidth <= e.clientWidth + 1))
 // Tags of a memo that arrives with an import
 await a.tab('Accounts'); await p.click('main >> .card >> text=Main'); await p.click('text=Import bank file')
 await p.setInputFiles('#bank-file', { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date;Payee;Memo;Amount\n${iso(1)};Cinema;Film #lake | Row 4;-90.00\n`) }); await p.click('text=/^Import 1/')
@@ -58,6 +63,10 @@ assert.deepEqual([await words('Maple', '.others small:not(.below)'), await words
 // Category, account and memo follow each other from the left, and every amount ends at the same edge
 const place = (n: string, s: string) => row(n).locator(s).evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)] })
 assert.ok((await place('Village', '.chip'))[1] <= (await place('Village', '.acc'))[0]); assert.equal((await place('Village', '.booked'))[1], (await place('Village', '.below'))[1]); assert.equal((await place('Maple', '.booked'))[1], (await place('Shop', '.others'))[1])
+// The note of a tile closes with a tap outside, and the bar view consists of the detailed list only
+await a.tab('Reports'); await p.waitForTimeout(200); if (!await p.locator('.views').count()) { await p.click('.pick >> nth=0'); await p.click('[role=option] >> text=By category') }
+await p.click('.views [aria-label=Tiles]'); await p.locator('.tiles [data-part]').first().tap(); await p.waitForSelector('.tip'); await p.screenshot({ path: '/tmp/s/phone-tiles.png' }); await p.locator('.report-title h2').tap(); assert.equal(await p.locator('.tip').count(), 0)
+await p.click('.views [aria-label=Bars]'); assert.equal(await p.locator('.hbars').count(), 0); assert.ok(await p.locator('.report .shares li').count() > 1); await p.screenshot({ path: '/tmp/s/phone-bars.png' }); await a.tab('Transactions')
 // A widget can cover all months since the first entry
 await p.click('.fab'); await p.selectOption('#account', { label: 'Main (DKK)' }); await p.selectOption('#currency', 'DKK'); await p.fill('#amount', '20.00'); await p.fill('#payee', 'Early'); await p.selectOption('#category', { label: 'Category 1' }); await p.fill('#date', iso(1000)); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
 await a.tab('Overview'); await p.click('.overview-head >> text=Edit'); const bars = p.locator('.widget', { hasText: 'Spending trends' }); await bars.locator('header .icon-button').first().click(); const period = p.locator('.sheet .segments[aria-label="Period"]'), columns = () => bars.locator('svg g > line.tick[y1]').evaluateAll(l => l.filter(e => e.getAttribute('x1') === e.getAttribute('x2')).length)

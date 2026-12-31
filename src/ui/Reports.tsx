@@ -1,5 +1,5 @@
 // Reports with one figure, one chart and the values behind it, and a dashboard that combines parts of them.
-import { useGlide } from './glide'
+import { useAway, useGlide } from './glide'
 import { toTop } from './viewport'
 import { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MONTHS, addDays, addMonths, monthLabel, monthOf, monthRange, today } from '../core/dates'
@@ -61,6 +61,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
     const i = Math.floor((clientX - ref.current!.getBoundingClientRect().left - left) / band)
     if (i >= 0 && i < months.length) setAt(i)
   })
+  useAway(ref, at !== null || part !== null, () => { setAt(null); setPart(null) })
   const pointer = sections ? {
     onPointerMove: (e: ReactPointerEvent<SVGSVGElement>) => { if (e.pointerType !== 'touch') { const p = find(e); if (p?.i !== part?.i || p?.k !== part?.k) setPart(p) } },
     onPointerDown: (e: ReactPointerEvent<SVGSVGElement>) => { const p = find(e); touch.current = e.pointerType === 'touch'; armed.current = !touch.current || (!!p && p.i === part?.i && p.k === part?.k); setPart(p) },
@@ -130,6 +131,7 @@ function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; vi
   const h = fill ? Math.max(70, tall) : w > 620 ? 440 : 300, named = w > 480 && h > 230, x = w / 2, y = h / 2, R = Math.max(30, Math.min(h / 2 - (named ? 34 : 6), w / 2 - (named ? 165 : 6))), inner = view === 'ring' ? R * 0.58 : R * 0.22, most = Math.max(1, ...list.map(k => k.amount)), hover = (i: number) => ({ 'data-part': i, onPointerEnter: () => setAt(i), onPointerDown: () => setAt(i) })
   let sum = 0
   const slices = list.map((k, i) => { const a = view === 'ring' ? sum / total : i / list.length, z = view === 'ring' ? (sum += k.amount) / total : (i + 1) / list.length; return { k, i, a, z, r: view === 'ring' ? R : inner + Math.max(3, (R - inner) * k.amount / most) } })
+  useAway(ref, at !== null, () => setAt(null))
   // In a circle the direction from the center decides, so short parts are reached as well
   useGlide(ref, (cx, cy) => {
     const svg = ref.current!.querySelector('svg')
@@ -183,7 +185,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'category': {
       const r = spending(s.data, part, from, months.at(-1)!, by), good = r.filter(x => x.amount > 0), sum = good.reduce((n, x) => n + x.amount, 0), shown = VIEWS.some(v => v[0] === view) ? view : 'radial'
-      return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, side: true, empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? (fill, names) => <Shares rows={good} view={shown} cur={cur} fill={fill} names={names} /> : undefined,
+      return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, side: shown !== 'bars', flat: shown === 'bars', empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? (fill, names) => <Shares rows={good} view={shown} cur={cur} fill={fill} names={names} /> : undefined,
         stats: good.length ? [[by === 'group' ? 'Top category group' : 'Top category', good[0].name], ['Share', `${Math.round(good[0].amount / sum * 100)}%`]] : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? shade : color) }
     }
     case 'payee': case 'income': {

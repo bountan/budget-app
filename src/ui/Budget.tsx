@@ -1,9 +1,9 @@
 // Monthly budget: envelopes, budgeting money, goals.
 import { flushSync } from 'react-dom'
-import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
+import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core/budget'
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
-import { calculate, editable, money, pressCents, symbol, plain } from '../core/money'
+import { calculate, editable, money, pressCents, symbol, plain, typeCents } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, orderedCategories, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
@@ -74,7 +74,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
                 return (
                   <div className={`row ${c.id === selected && wide ? 'selected' : ''}`} key={c.id}>
                     <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{x.goal && <GoalMark s={x} />}{c.note && <span className="has-note" title={c.note}><Icon name="note" /></span>}<small className={`wide ${x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}`}>{x.text}</small></span></button>
-                    {wide ? <BudgetCell id={c.id} name={c.name} value={m.assigned} currency={cur} month={month} /> : <button className={`num ${m.assigned ? '' : 'zero'}`} aria-label={`Budgeted for ${c.name}`} onClick={() => setDialog({ type: 'budgeted', id: c.id })}>{money(m.assigned, cur)}</button>}
+                    <BudgetCell id={c.id} name={c.name} value={m.assigned} currency={cur} month={month} wide={wide} />
                     <span className={`num wide ${m.activity ? '' : 'zero'}`}>{money(m.activity, cur)}</span>
                     <button className="available" aria-label={`Move money, ${c.name}`} onClick={() => setDialog({ type: 'move', id: c.id })}><span className={`pill num ${x.tone}`}>{money(m.available, cur)}</span></button>
                     <button className="progress" tabIndex={-1} aria-hidden="true" onClick={() => pick(c.id)}><span className={`track ${x.tone}`}>{x.used > 0 && <i className="used" style={{ width: `${x.used}%` }} />}{x.solid > 0 && <i className="left" style={{ width: `${x.solid}%` }} />}{x.red > 0 && <i className="over" style={{ width: `${x.red}%` }} />}</span>{x.text && <small className={x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}>{x.text}</small>}</button>
@@ -100,8 +100,17 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
 }
 
 // Amount that is edited directly in the table. Enter and the arrow keys move between rows.
-function BudgetCell({ id, name, value, currency, month }: { id: string; name: string; value: number; currency: string; month: string }) {
-  const [text, setText] = useState<string | null>(null)
+// On phones typed digits are cents. The field starts empty with the present amount in light print, which stays when nothing is typed.
+function BudgetCell({ id, name, value, currency, month, wide }: { id: string; name: string; value: number; currency: string; month: string; wide: boolean }) {
+  const [text, setText] = useState<string | null>(null), input = useRef<HTMLInputElement>(null), shown = money(value, currency), room = (v: string) => [...v].reduce((n, x) => n + (/\d/.test(x) ? 1 : /[a-z]/i.test(x) ? 0.9 : 0.5), 0.4)
+  useLayoutEffect(() => { const el = input.current; if (!wide && text && el && el === document.activeElement) el.setSelectionRange(text.length, text.length) }, [text])
+  // A tap elsewhere ends the entry, also where iOS leaves the field active
+  useEffect(() => {
+    if (wide || text === null) return
+    const up = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.('.cell')) input.current?.blur() }
+    document.addEventListener('pointerup', up)
+    return () => document.removeEventListener('pointerup', up)
+  }, [wide, text === null])
   const save = () => { const v = text === null ? null : calculate(text, currency, value); if (v !== null && v !== value) store.write([setAssigned(month, id, v, currency)]); setText(null) }
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { setText(null); const el = e.currentTarget; setTimeout(() => el.blur()); return }
@@ -111,6 +120,7 @@ function BudgetCell({ id, name, value, currency, month }: { id: string; name: st
     const cells = [...document.querySelectorAll<HTMLInputElement>('.cell')], next = cells[cells.indexOf(e.currentTarget) + by]
     if (next) next.focus(); else e.currentTarget.blur()
   }
+  if (!wide) return <input ref={input} className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} inputMode="numeric" enterKeyHint="next" autoComplete="off" style={{ width: `${Math.max(room(shown), room(text ?? ''))}ch` }} placeholder={shown} value={text ?? shown} onFocus={() => setText('')} onChange={e => setText(typeCents(e.target.value, currency, ((e.nativeEvent as InputEvent).inputType ?? '').startsWith('delete')))} onBlur={save} onKeyDown={key} />
   return <input className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} title="Sums such as 3100+200 are possible" value={text ?? money(value, currency)} onFocus={e => { const el = e.target, start = editable(value, currency); flushSync(() => setText(start)); el.select(); setTimeout(() => { if (el.value === start) el.select() }) }} onChange={e => setText(e.target.value)} onBlur={save} onKeyDown={key} />
 }
 
