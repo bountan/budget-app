@@ -41,19 +41,22 @@ function ReviewCategory({ t }: { t: Tx }) {
   return <span className={`cat-pick ${t.categoryId ? '' : 'yellow'}`} onClick={e => e.stopPropagation()}><CategorySelect id={`cat-${t.id}`} label={`Category of ${t.payee || 'transaction'}`} data={d} value={t.categoryId} onChange={set} /></span>
 }
 // Amounts of a row. first is in the currency of the account, below is the value in the budget currency where that differs, and orig is the amount at the point of sale.
-const amountsOf = (s: Store, t: Tx) => {
+// Phones show below in every row, so orig is left out there when both are the same.
+const amountsOf = (s: Store, t: Tx, wide: boolean) => {
   const own = s.data.account.get(t.accountId)!.currency, base = s.budget().currency, value = own === base ? null : budgetValue(t, own, base, s.rates) || null, worth = value === null ? '' : money(value, base)
-  return { first: money(t.amount, own), below: worth, orig: t.origCurrency && t.origAmount != null && !(worth && t.origCurrency === base) ? money(t.origAmount, t.origCurrency) : '' }
+  return { first: money(t.amount, own), below: worth, orig: t.origCurrency && t.origAmount != null && (wide || !worth || t.origCurrency !== base) ? money(t.origAmount, t.origCurrency) : '' }
 }
 export function TxRow({ t, onOpen, accountName = true, picked, onPick, reviewing, open = false }: { reviewing?: boolean; open?: boolean; t: Tx; onOpen: (t: Tx, e?: MouseEvent) => void; accountName?: boolean; picked?: boolean; onPick?: (t: Tx, e: MouseEvent) => void }) {
-  const s = useStore(), d = s.data, a = d.account.get(t.accountId)!, l = describeTx(d, t), needs = !l.sub && a.kind !== 'tracking' && !isTransfer(d, t), wide = useWide(), sums = amountsOf(s, t)
+  const s = useStore(), d = s.data, a = d.account.get(t.accountId)!, l = describeTx(d, t), needs = !l.sub && a.kind !== 'tracking' && !isTransfer(d, t), wide = useWide(), sums = amountsOf(s, t, wide)
   const Main = reviewing ? 'div' : 'button', choose = reviewing && !t.splits?.length && a.kind !== 'tracking' && !isTransfer(d, t), bank = reviewing && t.review ? t.matched?.entry : undefined
+  const what = <span className="what">{choose ? <ReviewCategory t={t} /> : l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{!!t.photos?.length && <Icon name="camera" />}</span>
+  const memo = (t.memo || !!t.tags?.length) && <span className="memo">{t.tags?.map(x => <Fragment key={x}><span className="tag">#{x}</span> </Fragment>)}{t.memo}</span>, account = accountName && <span className="acc">{a.name}</span>
   return (
     <div className={`tx ${accountName ? '' : 'single'} ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
       {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <Main className="tx-main" aria-pressed={reviewing ? undefined : picked} onClick={(e: MouseEvent) => onOpen(t, e)}>
-        <span className="payee">{l.title}</span><span title={wide && sums.below ? sums.below : undefined} className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{sums.orig && <small>{sums.orig}</small>}<span className="booked">{sums.first}</span></span>
-        <span className="meta"><span className="what">{choose ? <ReviewCategory t={t} /> : l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{!!t.photos?.length && <Icon name="camera" />}</span>{(t.memo || !!t.tags?.length) && <span className="memo">{t.tags?.map(x => <Fragment key={x}><span className="tag">#{x}</span> </Fragment>)}{t.memo}</span>}</span>{accountName && <span className="acc">{a.name}</span>}{!wide && sums.below && <span className="below num">{sums.below}</span>}
+        <span className="payee">{l.title}</span><span title={wide && sums.below ? sums.below : undefined} className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{wide && sums.orig && <small>{sums.orig}</small>}<span className="booked">{sums.first}</span></span>
+        {wide ? <><span className="meta">{what}{memo}</span>{account}</> : <span className="second"><span className="meta">{what}{account}{memo}</span>{(sums.orig || sums.below) && <span className="others num">{sums.orig && <small>{sums.orig}</small>}{sums.below && <small className="below">{sums.below}</small>}</span>}</span>}
       </Main>
       {bank && <p className="bank-line">Matches the bank entry {[dateLabel(bank.date!), bank.imported || bank.payee, money(bank.amount!, a.currency)].filter(Boolean).join(', ')}</p>}
       {reviewing && <ReviewActions t={t} open={open} onOpen={() => onOpen(t)} />}
@@ -73,7 +76,7 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
   for (const t of list.slice(0, limit)) days.set(t.date, [...(days.get(t.date) ?? []), t])
   const sum = (l: Tx[]) => l.reduce((n, t) => n + (!accountId && isTransfer(d, t) ? 0 : accountId ? t.amount : budgetValue(t, d.account.get(t.accountId)!.currency, cur, s.rates)), 0)
   // Longest amounts of the visible rows in characters. They set the width of the two amount columns.
-  const shown = list.slice(0, limit), sums = shown.map(t => amountsOf(s, t)), foreign = sums.filter(x => x.orig), longest = (l: string[]) => Math.max(0, ...l.map(x => x.length))
+  const shown = list.slice(0, limit), wide = useWide(), sums = shown.map(t => amountsOf(s, t, wide)), foreign = sums.filter(x => x.orig), longest = (l: string[]) => Math.max(0, ...l.map(x => x.length))
   const widths = { '--booked': Math.max(10, longest(sums.map(x => x.first))), '--orig': longest(foreign.map(x => x.orig)), '--booked-foreign': longest(foreign.map(x => x.first)) } as CSSProperties
   const chosen = picked ? list.filter(t => picked.has(t.id)) : [], doubles = useMemo(() => findDuplicates(d), [s.version]).filter(p => !accountId || p.own.accountId === accountId)
   // Shift selects everything between the last and the current entry

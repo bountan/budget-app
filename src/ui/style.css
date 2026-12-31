@@ -204,7 +204,7 @@ a.primary,a.tool{text-decoration:none}a.tool{color:inherit}.note a{color:inherit
 .memo .tag{background:var(--tint);color:var(--tint-ink);border-radius:5px;padding:1px 6px;margin-right:2px}
 .memo-line{position:relative;display:flex;align-items:center}.memo-back,.memo-field input:not([type=checkbox]):not([type=search]):not(.cell){font:inherit;font-size:16px;line-height:32px;height:32px;min-height:32px;padding:0 40px 0 0;border:0;letter-spacing:normal}.memo-back{position:absolute;inset:0;overflow:hidden;white-space:pre;color:transparent;pointer-events:none}.memo-back mark{background:var(--tint);color:transparent;border-radius:5px;padding:3px 0;box-shadow:0 0 0 2px var(--tint)}.memo-field input:not([type=checkbox]):not([type=search]):not(.cell){position:relative;background:transparent;width:100%;border-radius:4px}.memo-tag{position:absolute;right:-6px;top:0;width:36px;height:32px;display:grid;place-items:center;border-radius:7px;color:var(--accent);font-size:18px;font-weight:600}.memo-tag:hover{background:var(--soft)}.memo-field .tag-list{margin:4px 0 6px;scroll-margin-bottom:10px}.memo-field .tag-list .tag{color:var(--accent)}
 @media(min-width:1000px){.memo-back,.memo-field input:not([type=checkbox]):not([type=search]):not(.cell){font-size:14px}}
-@media(max-width:999px){.tx-main{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}.tx-main .payee{flex:1 1 30%;min-width:0}.tx-main .amount-cell{flex:none}.tx-main .meta{flex:1 1 55%;min-width:0}.tx-main .acc{flex:0 1 auto;min-width:0}}
+@media(max-width:999px){.tx-main{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}.tx-main .payee{flex:1 1 30%;min-width:0}.tx-main .amount-cell{flex:none}}
 .amount-cell small+.booked{display:inline-block;min-width:calc(var(--booked-foreign,0)*.52em)}.booked{text-align:end}
 .txs .amount-cell,.timeline .amount-cell{display:flex;justify-content:flex-end;align-items:baseline}
 @media(min-width:1000px){.txs{--amounts:max(110px,calc(var(--booked)*7.6px + var(--orig)*6.9px + 10px))}.txs .tx-main,.tx-heads{grid-template-columns:minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,.6fr) minmax(0,1fr) var(--amounts)}.txs .single .tx-main,.tx-heads.single{grid-template-columns:minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,1.4fr) var(--amounts)}.txs .amount-cell small+.booked{min-width:calc(var(--booked)*7.6px)}
@@ -226,6 +226,7 @@ div.tx-main{cursor:pointer}
 
 /* A long press on a touch screen never selects text, except in fields and in texts that are meant to be copied */
 @media(hover:none) and (pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}.code,.page-link{-webkit-user-select:all;user-select:all}.chart{touch-action:pan-y}}
-@media(max-width:999px){.tx-main .below{flex:none;color:var(--dim);font-size:15px}.tx-main:has(.below) .acc{flex:0 2 auto;margin-left:auto}}
+/* Second line on phones: category, account and memo on the left, all further amounts on the right */
+@media(max-width:999px){.second{display:flex;align-items:center;gap:12px;flex:1 1 100%;min-width:0}.second .meta{flex:1 1 0;min-width:0}.second .what{flex:0 1 auto}.second .what:empty{display:none}.second .acc{flex:0 1 auto;min-width:0;text-align:start}.second .memo{flex:0 9999 auto}.others{flex:none;display:flex;gap:10px;color:var(--dim)}.others small{font-size:14px}}
 .rate-line+.rate-line{margin-top:-12px}
 input::-webkit-date-and-time-value{text-align:left}
