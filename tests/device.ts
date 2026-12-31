@@ -33,7 +33,7 @@ export async function device(wide = false, prepare?: (c: any) => Promise<unknown
     return r.fulfill({ status: ok ? 200 : 401, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(!ok ? { error: { detail: 'Unauthorized' } } : { data: path === '/v1/plans' ? { plans: [{ id: 'p1', name: 'Home' }, { id: 'p2', name: 'Other' }] } : { plan: plan(iso) } }) })
   })
   await c.route('https://api.frankfurter.dev/**', r => {
-    const q = new URL(r.request().url()).searchParams, value: Record<string, number> = { DKK: 7.5, CHF: 0.9375, USD: 1.2 }, rows = []
+    const q = new URL(r.request().url()).searchParams, value: Record<string, number> = { DKK: 7.5, CHF: 0.9375, USD: 1.2, CAD: 1.5 }, rows = []
     for (let d = q.get('from')!; d <= q.get('to')!; d = new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10)) for (const x of q.get('quotes')!.split(',')) rows.push({ date: d, base: 'EUR', quote: x, rate: value[x] })
     return r.fulfill({ headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(rows) })
   })

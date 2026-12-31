@@ -226,4 +226,6 @@ div.tx-main{cursor:pointer}
 
 /* A long press on a touch screen never selects text, except in fields and in texts that are meant to be copied */
 @media(hover:none) and (pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}.code,.page-link{-webkit-user-select:all;user-select:all}.chart{touch-action:pan-y}}
+@media(max-width:999px){.tx-main .below{flex:none;color:var(--dim);font-size:15px}.tx-main:has(.below) .acc{flex:0 2 auto;margin-left:auto}}
+.rate-line+.rate-line{margin-top:-12px}
 input::-webkit-date-and-time-value{text-align:left}

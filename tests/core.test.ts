@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeBudget, monthResult } from '../src/core/budget'
+import { budgetValue, computeBudget, monthResult } from '../src/core/budget'
 import { addMonths, monthEnd, weekdayCount } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
@@ -245,5 +245,14 @@ describe('loan', () => {
     // Reference: annuity formula n = -ln(1 - P r / A) / ln(1 + r) for 100 000.00 at 6 percent and 1000.00 per month
     const r = repay(10000000, { rate: 6, payment: 100000, extra: 0 }); expect(r.months).toBe(Math.ceil(-Math.log(1 - 100000 * 0.005 / 1000) / Math.log(1.005))); expect(r.balances.at(-1)).toBe(0)
     expect(repay(10000000, { rate: 6, payment: 50000, extra: 0 }).months).toBeNull(); expect(repay(10000000, { rate: 6, payment: 100000, extra: 50000 }).interest).toBeLessThan(r.interest)
+  })
+})
+
+describe('value in the budget currency', () => {
+  const at = { rate: () => 5 } as any, tx = (x: object) => ({ id: 't', accountId: 'a', date: '2026-12-01', amount: -2000, ...x }) as any
+  it('uses exact amounts before the rate of the date', () => {
+    expect(budgetValue(tx({}), 'CAD', 'DKK', at)).toBe(-10000)
+    expect(budgetValue(tx({ origCurrency: 'DKK', origAmount: -9900 }), 'CAD', 'DKK', at)).toBe(-9900)
+    expect(budgetValue(tx({ origCurrency: 'CHF', origAmount: -1200, value: { amount: -9700, currency: 'DKK', of: -2000 } }), 'CAD', 'DKK', at)).toBe(-9700)
   })
 })
