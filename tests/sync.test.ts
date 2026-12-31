@@ -6,7 +6,8 @@ import { HOME } from '../src/data/budgets'
 import { Clock, mergeRec } from '../src/data/records'
 import { GitHubRemote } from '../src/data/remote'
 import { Store } from '../src/data/store'
-import { Sync } from '../src/data/sync'
+import { Sync, expired } from '../src/data/sync'
+import { addDays, monthRange } from '../src/core/dates'
 import { github } from './github'
 
 let n = 0
@@ -151,8 +152,16 @@ describe('several budgets', () => {
 })
 
 describe('weekly backup', () => {
+  it('keeps twelve weeks and then the last copy of each month without limit', () => {
+    let kept: string[] = [], day = '2027-01-04'
+    for (let i = 0; i < 520; i++) { kept.push(day); const gone = expired(kept, day); kept = kept.filter(d => !gone.includes(d)); day = addDays(day, 7) }
+    const now = kept.at(-1)!, old = kept.filter(d => d <= addDays(now, -84)), months = old.map(d => d.slice(0, 7))
+    expect(kept.filter(d => d > addDays(now, -84))).toHaveLength(12); expect(new Set(months).size).toBe(months.length); expect(months[0]).toBe('2027-01'); expect(months).toEqual(monthRange('2027-01', months.at(-1)!)); expect(old.every(d => addDays(d, 7).slice(0, 7) !== d.slice(0, 7))).toBe(true)
+    // A single copy of a month stays, also after a long break
+    expect(expired(['2027-01-04', '2027-03-01', '2027-03-08'], '2028-06-01')).toEqual(['2027-03-01'])
+  })
   afterEach(() => { vi.useRealTimers() })
-  it('copies all budgets once a week, keeps twelve and restores them', async () => {
+  it('copies all budgets once a week, thins them out to one per month and restores them', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); const at = (d: string) => vi.setSystemTime(new Date(`${d}T12:00:00`)), g = github(), copies = () => [...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].filter(p => p.startsWith('backups/')).sort()
     at('2027-01-06'); const a = await device(g), b = await device(g); put(a, '2027-01-a', { amount: 1 }); await join(a); await join(b); expect(copies()).toEqual(['backups/2027-01-06/data/2027-01.bin', 'backups/2027-01-06/data/core.bin'].filter(p => copies().includes(p))); expect(a.sync.copied).toBe('2027-01-06')
     // Sunday belongs to the same week, both devices together make one copy on Monday
@@ -163,7 +172,7 @@ describe('weekly backup', () => {
     await b.sync.run(); await b.b.restore(await b.sync.readBackup('2027-01-11', HOME)); await b.sync.run(); await a.sync.run(); expect(a.store.data.tx.get('2027-01-a')!.amount).toBe(1); expect(a.store.data.tx.get('2027-01-n')!.deleted).toBe(true); expect(state(a)).toBe(state(b))
     // The copy of a deleted budget stays readable
     await a.b.list.remove('two'); await a.sync.run(); expect(Backend.changes(await b.sync.readBackup('2027-01-20', 'two'))).toEqual([{ kind: 'tx', id: '2027-01-z', patch: { deleted: false, amount: 7 } }])
-    for (let i = 0; i < 14; i++) { vi.setSystemTime(Date.now() + 7 * 86400000); await a.sync.run() } const left = await a.sync.backups(); expect(left).toHaveLength(12); expect(left[0].date).toBe('2027-04-28'); expect(a.sync.state.error).toBe(''); await expect(a.sync.readBackup('2027-01-06', HOME)).rejects.toThrow(/not available/)
+    for (let i = 0; i < 14; i++) { vi.setSystemTime(Date.now() + 7 * 86400000); await a.sync.run() } const left = await a.sync.backups(); expect(left.map(x => x.date).reverse()).toEqual(['2027-01-27', '2027-02-10', '2027-02-17', '2027-02-24', '2027-03-03', '2027-03-10', '2027-03-17', '2027-03-24', '2027-03-31', '2027-04-07', '2027-04-14', '2027-04-21', '2027-04-28']); expect(Backend.changes(await a.sync.readBackup('2027-01-27', HOME)).length).toBeGreaterThan(0); expect(a.sync.state.error).toBe(''); await expect(a.sync.readBackup('2027-01-06', HOME)).rejects.toThrow(/not available/)
   })
 })
 

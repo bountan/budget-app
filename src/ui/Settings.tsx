@@ -241,8 +241,8 @@ function WeeklyBackups({ sv }: { sv: Services }) {
   const act = async (f: (text: string) => Promise<unknown>) => { setBusy(true); setError(''); try { await f(await sv.sync.readBackup(date, id)) } catch (e) { setError(message(e)) } setBusy(false) }
   const pick = (b: Backup) => { setDate(b.date === date ? '' : b.date); setId(b.budgets.some(x => x.id === own) ? own : b.budgets[0].id); setSure(false) }
   return <>
-    <h3>Weekly backup</h3>
-    <p>{on ? 'All budgets are saved once a week, encrypted, in the data repository. The last 12 weeks are kept.' : 'Weekly backups are saved in the data repository and require sync.'}</p>
+    <h3>Automatic backup</h3>
+    <p>{on ? 'All budgets are saved once a week, encrypted, in the data repository. Weekly backups are kept for 12 weeks, then the last one of each month stays permanently.' : 'Weekly backups are saved in the data repository and require sync.'}</p>
     {error && <p className="note bad">{error}</p>}
     {on && !all && !error && <p className="hint">Loading</p>}
     {all && <ul className="card">{all.map(b => <li key={b.date}><button aria-expanded={b.date === date} onClick={() => pick(b)}><span className="name">{dateLabel(b.date)}<small>{b.budgets.map(x => x.name).join(', ')}</small></span><Icon name={b.date === date ? 'down' : 'right'} /></button></li>)}</ul>}

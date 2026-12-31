@@ -165,9 +165,9 @@ Changes are sent about 8 seconds after an edit, and at once when the app moves t
 - Bank transactions pass through Enable Banking and the GitHub job. The job encrypts them with a public key (RSA-OAEP, AES-256-GCM) before they are stored. The private key is part of the synced encrypted data. The job does not know the passphrase, and its log contains only numbers of accounts and transactions. Unencrypted in `budget-data`: technical identifiers of accounts and session, the end of the approval, the time of the last fetch and error messages.
 - The data repository keeps every earlier version. A backup file can be saved under Settings, Backup.
 
-## Weekly backup
+## Automatic backup
 
-- The first exchange of every week (from Monday) copies the encrypted files of all budgets to `backups/DATE` in `budget-data`. The last 12 copies are kept. A week in which no device opens the app has no copy, and no changes either.
+- The first exchange of every week (from Monday) copies the encrypted files of all budgets to `backups/DATE` in `budget-data`. Each copy is kept for 12 weeks. After that, the last copy of each month stays without limit. A week in which no device opens the app has no copy, and no changes either.
 - Settings, Backup lists the copies. A budget, also a deleted one, can be opened as a new budget, restored in place or saved as a file.
 - Receipt photos are not copied. They stay in their own folder until the budget is deleted.
 - The copies need the same repository and passphrase as the data. A backup file outside GitHub additionally protects against the loss of either.

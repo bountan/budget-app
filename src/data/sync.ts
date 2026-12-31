@@ -16,7 +16,9 @@ export type SyncState = { on: boolean; busy: boolean; error: string; offline: bo
 export class OwnData extends Error {}
 const VAULT = 'vault.json', isData = (path: string) => /^(budgets\/[^/]+\/)?data\/(core|\d{4}-\d{2})\.bin$/.test(path)
 // Weekly copies of all budgets. A week starts on Monday.
-const COPIES = 12, copyOf = (path: string) => path.match(/^backups\/(\d{4}-\d{2}-\d{2})\/(.+)$/), monday = (date: string) => addDays(date, -((dayNumber(date) + 3) % 7))
+const WEEKS = 12, copyOf = (path: string) => path.match(/^backups\/(\d{4}-\d{2}-\d{2})\/(.+)$/), monday = (date: string) => addDays(date, -((dayNumber(date) + 3) % 7))
+// Copies to remove: older than twelve weeks and followed by a later copy in the same month. The last copy of each month stays without limit.
+export const expired = (dates: string[], now: string) => dates.filter(d => d <= addDays(now, -7 * WEEKS) && dates.some(x => x > d && x.slice(0, 7) === d.slice(0, 7)))
 export interface Backup { date: string; budgets: BudgetInfo[] }
 // Files of one budget
 const fileOf = (b: Backend, shard: string) => `${prefixOf(b.id)}data/${shard}.bin`, photoOf = (b: Backend, id: string) => `${prefixOf(b.id)}photos/${id}.bin`, shardIn = (b: Backend, path: string) => (isData(path) && ownerOf(path) === b.id ? path.match(/([^/]+)\.bin$/)![1] : null)
@@ -159,7 +161,7 @@ export class Sync {
     const dates = [...new Set([...snap.files.keys()].flatMap(p => copyOf(p)?.[1] ?? []))].sort(), now = today(), files = [...snap.files].filter(([p]) => isData(p) || p === LIST)
     this.copied = dates.at(-1) ?? ''
     if (this.copied >= monday(now) || !files.some(([p]) => isData(p))) return
-    const old = new Set(dates.slice(0, Math.max(0, dates.length + 1 - COPIES)))
+    const old = new Set(expired([...dates, now], now))
     await remote.write(snap.head, new Map<string, Content>([...files.map(([p, id]): [string, Content] => [`backups/${now}/${p}`, { id }]), ...[...snap.files.keys()].filter(p => old.has(copyOf(p)?.[1] ?? '')).map((p): [string, Content] => [p, null])]))
     this.copied = now
   }
