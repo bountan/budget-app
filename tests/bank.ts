@@ -11,7 +11,7 @@ const keys = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding
 export const secrets: Record<string, string> = { APP_ID: 'app-1', APP_KEY: keys.privateKey }
 export const booked = (ref: string | null, date: string, amount: string, name: string, text: string[] = [], more = {}) => ({ entry_reference: ref, transaction_id: Math.random().toString(), transaction_amount: { currency: 'DKK', amount: amount.replace('-', '') }, credit_debit_indicator: amount[0] === '-' ? 'DBIT' : 'CRDT', status: 'BOOK', booking_date: date, creditor: amount[0] === '-' ? { name } : null, debtor: amount[0] === '-' ? null : { name }, remittance_information: text, ...more })
 export function bank() {
-  const s = { calls: [] as string[], fail: null as null | { status: number; error: string }, valid: 90, accounts: { one: [], two: [] } as Record<string, ReturnType<typeof booked>[]>, balance: { one: '900.50', two: '200.00' } as Record<string, string>, session: '', state: '', redirect: '', close: () => server.close() }
+  const s = { calls: [] as string[], more: [] as string[], fail: null as null | { status: number; error: string }, valid: 90, accounts: { one: [], two: [] } as Record<string, ReturnType<typeof booked>[]>, balance: { one: '900.50', two: '200.00' } as Record<string, string>, session: '', state: '', redirect: '', close: () => server.close() }
   const server = http.createServer(async (q, r) => {
     let body = ''
     for await (const c of q) body += c
@@ -20,7 +20,7 @@ export function bank() {
     const claims = p ? JSON.parse(Buffer.from(p, 'base64url').toString()) : {}, head = h ? JSON.parse(Buffer.from(h, 'base64url').toString()) : {}
     if (!sign || !createVerify('RSA-SHA256').update(`${h}.${p}`).verify(keys.publicKey, sign, 'base64url') || head.kid !== 'app-1' || claims.aud !== 'api.enablebanking.com' || claims.exp < Date.now() / 1000) return send(401, { error: 'UNAUTHORIZED', message: 'Invalid token' })
     if (s.fail) return send(s.fail.status, { error: s.fail.error, message: s.fail.error })
-    if (u.pathname === '/aspsps') return send(200, { aspsps: [{ name: 'Danske Bank', country: 'DK', maximum_consent_validity: 15552000 }, { name: 'L\u00e5n & Spar Bank', country: 'DK', maximum_consent_validity: s.valid * 86400 }] })
+    if (u.pathname === '/aspsps') return send(200, { aspsps: [{ name: 'Danske Bank', country: 'DK', maximum_consent_validity: 15552000 }, { name: 'L\u00e5n & Spar Bank', country: 'DK', maximum_consent_validity: s.valid * 86400 }, ...s.more.map(name => ({ name, country: 'DK' }))] })
     if (u.pathname === '/auth') { if (Date.parse(j.access.valid_until) > Date.now() + s.valid * 86400000 || j.aspsp.name !== 'L\u00e5n & Spar Bank') return send(422, { error: 'WRONG_REQUEST' }); s.state = j.state; s.redirect = j.redirect_url; return send(200, { url: 'https://bank.example/login', authorization_id: 'x' }) }
     if (q.method === 'POST' && u.pathname === '/sessions') { if (j.code !== 'code-1') return send(422, { error: 'WRONG_AUTHORIZATION_CODE', message: 'Wrong code' }); s.session = `s${Math.random()}`; return send(200, { session_id: s.session, access: { valid_until: new Date(Date.now() + s.valid * 86400000).toISOString() }, accounts: ['one', 'two'].map(k => ({ uid: `${k}@${s.session}`, identification_hash: `hash-${k}`, name: k === 'one' ? 'L\u00f8nkonto' : 'Opsparing', currency: 'DKK', account_id: { iban: k === 'one' ? 'DK0000000000001111' : 'DK0000000000002222' } })) }) }
     if (q.method === 'DELETE') { s.session = ''; return send(200, { message: 'OK' }) }

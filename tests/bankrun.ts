@@ -12,7 +12,8 @@ await settings(p); await p.waitForSelector('text=Sync has to be connected first'
 await p.click('.rail-settings'); await p.click('.sheet >> text="Sync"'); await p.fill('#repo', 'o/data'); await p.fill('#token', 'good'); await p.fill('#passphrase', 'a long test phrase'); await p.click('.sheet .primary'); await p.waitForSelector('text=Last exchange', { timeout: 20000 }); await a.close()
 // Setup page and request
 await settings(p); await p.waitForSelector('text=Copy job file'); await p.waitForSelector('a[href*="o/data"]'); assert.equal(await p.getAttribute('.sheet >> text=New file', 'href'), 'https://github.com/o/data/new/main?filename=.github/workflows/bank.yml'); await shot(p, 'setup')
-await p.click('.sheet form .primary'); await p.waitForSelector('text=GitHub is requesting'); await shot(p, 'waiting')
+await p.fill('#bank-name', 'Unknown'); await p.click('.sheet form .primary'); await p.waitForSelector('text=GitHub is requesting'); api.more = Array.from({ length: 90 }, (_, i) => `Sparekassen ${i}`); await runJob(hub, api); await p.waitForSelector('.note >> text=Unknown was not found', { timeout: 15000 }); await shot(p, 'unknown')
+await p.fill('#bank-name', 'L\u00e5n&Spar'); await p.click('.sheet form .primary'); await p.waitForSelector('text=GitHub is requesting'); await shot(p, 'waiting')
 api.accounts.one = [booked('r1', iso(3), '-99.50', 'Netto'), booked('r2', iso(1), '-20.00', 'Bus'), booked('r3', iso(0), '500.00', 'Refund')]; api.accounts.two = []
 await runJob(hub, api); await p.waitForSelector('#bank-open', { timeout: 15000 }); assert.equal(await p.getAttribute('#bank-open', 'href'), 'https://bank.example/login'); await shot(p, 'login')
 // A browser without the budget shows the code

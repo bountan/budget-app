@@ -84,7 +84,7 @@ jobs:
             if (fresh) { state.request = request.id; state.publicKey = request.publicKey ?? state.publicKey }
             if (!process.env.APP_ID || !process.env.APP_KEY) throw new Error('The secrets ENABLE_BANKING_APP_ID and ENABLE_BANKING_KEY are missing in the repository.')
             if (fresh && request.type === 'connect') {
-              const plain = t => t.toLowerCase().replace(/\s+/g, ' ').trim(), { aspsps } = await call('GET', `/aspsps?country=${request.country}`), near = aspsps.filter(x => plain(x.name).includes(plain(request.bank)) || plain(request.bank).includes(plain(x.name))), bank = aspsps.find(x => plain(x.name) === plain(request.bank)) ?? (near.length === 1 ? near[0] : null)
+              const plain = t => t.normalize('NFC').toLowerCase().replace(/[^\p{L}\d]/gu, ''), { aspsps } = await call('GET', `/aspsps?country=${request.country}`), near = aspsps.filter(x => plain(x.name).includes(plain(request.bank)) || plain(request.bank).includes(plain(x.name))), bank = aspsps.find(x => plain(x.name) === plain(request.bank)) ?? (near.length === 1 ? near[0] : null)
               if (!bank) throw new Error(`The bank ${request.bank} was not found. Offered in ${request.country}: ${aspsps.map(x => x.name).join(', ')}`)
               const valid = Math.min((bank.maximum_consent_validity || 90 * 86400) * 1000, 180 * DAY) - 3600000
               const { url } = await call('POST', '/auth', { access: { valid_until: new Date(Date.now() + valid).toISOString() }, aspsp: { name: bank.name, country: bank.country }, state: request.state, redirect_url: request.redirect, psu_type: 'personal' })

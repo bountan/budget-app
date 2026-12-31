@@ -10,6 +10,8 @@ import { Field, Icon, Services, Sheet, useServices, useStore, useUi } from './ki
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const time = (t: string) => new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+// Name in the list of Enable Banking. Spelling variants of the preset bank are accepted.
+const PRESET = 'Lån & Spar Bank', bankName = (t: string) => (/^l(å|aa|a)n(og|and)?spar(bank)?$/.test(t.normalize('NFC').toLowerCase().replace(/[^\p{L}]/gu, '')) ? PRESET : t.trim())
 // Summary for the settings list
 export function bankLabel(sv: Services) {
   const k = sv.sync.bank
@@ -17,7 +19,7 @@ export function bankLabel(sv: Services) {
 }
 
 export function BankPage({ sv, onSync }: { sv: Services; onSync: () => void }) {
-  const s = useStore(), ui = useUi(), k = sv.sync.bank, { link, status, data } = k, [repo, setRepo] = useState(''), [name, setName] = useState('Lån & Spar Bank'), [since, setSince] = useState(addDays(today(), -90)), [busy, setBusy] = useState(false), [error, setError] = useState(''), [form, setForm] = useState(false), [code, setCode] = useState(''), [leave, setLeave] = useState(false), [now, setNow] = useState(Date.now())
+  const s = useStore(), ui = useUi(), k = sv.sync.bank, { link, status, data } = k, [repo, setRepo] = useState(''), [name, setName] = useState(PRESET), [since, setSince] = useState(addDays(today(), -90)), [busy, setBusy] = useState(false), [error, setError] = useState(''), [form, setForm] = useState(false), [code, setCode] = useState(''), [leave, setLeave] = useState(false), [now, setNow] = useState(Date.now())
   useEffect(() => { sv.sync.config().then(c => setRepo(c?.repo ?? '')) }, [sv.sync.state.on])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(t) }, [])
   if (!sv.sync.state.on) return <><p>The bank connection uses the private data repository. Sync has to be connected first.</p><button className="primary" onClick={onSync}>Open sync</button></>
@@ -25,7 +27,7 @@ export function BankPage({ sv, onSync }: { sv: Services; onSync: () => void }) {
   const git = `https://github.com/${repo}`, late = k.waiting && now - Date.parse(link!.sent) > 300000, open = !k.waiting && status?.step === 'login', ready = !!data && !open, accounts = live(s.data.account).filter(a => !a.closed).sort(bySort)
   const fault = error || k.error || (!k.waiting && !open && k.expired ? 'The approval of the bank has ended. Request a new one.' : !k.waiting && status?.step === 'error' ? status.limit ? 'The bank allows no further fetch at the moment. The next scheduled fetch follows later.' : status.error! : '')
   const assign = (bankId: string, id: string) => s.write([...live(s.data.account).filter(a => a.bankId === bankId && a.id !== id).map(a => ({ kind: 'account' as const, id: a.id, patch: { bankId: null, bankSince: null } })), ...(id ? [{ kind: 'account' as const, id, patch: { bankId, bankSince: suggestSince(s.data, id) } }] : [])])
-  const start = <form className={ready ? 'panel' : undefined} onSubmit={e => { e.preventDefault(); if (!busy && name.trim() && since) act(() => k.connect(name.trim(), 'DK', since, new URL('./', location.href).href)) }}>
+  const start = <form className={ready ? 'panel' : undefined} onSubmit={e => { e.preventDefault(); if (!busy && name.trim() && since) act(() => k.connect(bankName(name), 'DK', since, new URL('./', location.href).href)) }}>
     <Field label="Bank in Denmark"><input id="bank-name" autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></Field>
     <Field label="Load history from" hint="Most banks deliver a longer history only directly after the approval."><input id="bank-from" type="date" max={today()} value={since} onChange={e => setSince(e.target.value)} /></Field>
     <button className="primary" disabled={busy || !name.trim() || !since}>{busy ? 'Sending' : ready || status ? 'Request a new approval' : 'Connect'}</button>

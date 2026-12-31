@@ -17,7 +17,7 @@ const device = async (g: ReturnType<typeof github>) => { const store = new Store
 const txs = (d: any, account = 'a') => live<any>(d.store.data.tx).filter((t: any) => t.accountId === account).sort((x: any, y: any) => (x.date + x.payee + x.id < y.date + y.payee + y.id ? -1 : 1))
 const account = (d: any, id: string, more = {}) => d.store.write([{ kind: 'account', id, patch: { name: id, currency: 'DKK', kind: 'cash', sort: 0, ...more } }])
 const approve = async (g: ReturnType<typeof github>, api: ReturnType<typeof bank>, d: any) => {
-  await d.sync.bank.connect('l\u00e5n & spar', 'DK', day(300), 'https://o.github.io/budget-app/'); await runJob(g, api); await d.sync.run()
+  await d.sync.bank.connect('l\u00e5n&Spar', 'DK', day(300), 'https://o.github.io/budget-app/'); await runJob(g, api); await d.sync.run()
   expect(d.sync.bank.status).toMatchObject({ step: 'login', url: 'https://bank.example/login' }); expect(api.state).toBe(d.sync.bank.link.state)
   await d.sync.bank.code(`${api.state}.code-1`); expect(d.sync.bank.waiting).toBe(true); const log = await runJob(g, api); await d.sync.run(); expect(d.sync.bank.error).toBe(''); expect(d.sync.bank.waiting).toBe(false)
   return log
