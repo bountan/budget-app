@@ -34,6 +34,14 @@ const bar = async (n: number) => { await p.waitForTimeout(250); const r = (await
 await bar(0); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/); let at = await bar(0); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2)
 at = await bar(1); assert.match(await note(), /Food\s+kr\.\s9000\.00\s+75\.0% of total/); await shot('section'); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Food'); assert.equal(await p.locator('.chart rect.part').count(), 1); await shot('focus')
 await p.click('.crumbs button >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2); await p.click('.crumbs button >> text=Spending trends'); assert.equal(await p.locator('.crumbs').count(), 0)
+// Every chart with bars names one part or the total, without a shade over the month and without a line between the totals
+const lines = () => p.locator('.chart svg path').count(), circle = async () => { const r = (await p.locator('.chart svg circle').last().boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2) }
+for (const [name, total] of [['Cash flow', 'Net'], ['Net worth', 'Net worth'], ['Income vs expense', 'Net']]) {
+  await p.click('.pick'); await p.click(`[role=option] >> text=${name}`); await p.waitForTimeout(250); assert.equal(await lines(), 0, name)
+  await circle(); assert.ok((await note()).startsWith(total), name); assert.equal(await p.locator('.tip').count(), 1); assert.equal(await p.locator('.chart .hot').count(), 0)
+  const r = (await p.locator('.chart g > rect').last().boundingBox())!; await p.mouse.move(r.x + r.width * 0.2, r.y + r.height * 0.5); assert.match(await note(), /^(Inflow|Outflow|Assets|Debts|Surplus|Shortfall)\s/, name); assert.equal(await p.locator('.chart .lit').count(), 1); assert.doesNotMatch(await note(), /% of total/)
+}
+await p.click('.pick'); await p.click('[role=option] >> text=Spending trends'); assert.equal(await lines(), 0)
 const inside = await p.locator('.report-title .segments button').evaluateAll((l: any[]) => l.every(e => e.scrollWidth <= e.clientWidth)); assert.ok(inside)
 // All parts have their own colored tile, the runway ends with the present month
 await p.click('.pick'); await p.click('.picker >> text=By category'); await p.click('.views [aria-label=Tiles]'); await p.waitForSelector('.tiles span'); assert.notEqual(await p.locator('.tiles span').first().evaluate((e: any) => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)'); await p.hover('.tiles span'); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/)

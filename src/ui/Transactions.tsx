@@ -1,7 +1,7 @@
 // Transaction list and entry form.
 import { allTags, commonTags, hasTag, isWord, joinMemo, splitMemo } from '../core/tags'
 import { MemoField, TagField } from './Tags'
-import { Fragment, MouseEvent, useMemo, useRef, useState } from 'react'
+import { CSSProperties, Fragment, MouseEvent, useMemo, useRef, useState } from 'react'
 import { convert, monthResult } from '../core/budget'
 import { dateLabel, monthOf, today } from '../core/dates'
 import { CURRENCIES, MAIN, digits, money } from '../core/money'
@@ -25,7 +25,7 @@ export function TxRow({ t, onOpen, accountName = true, picked, onPick }: { t: Tx
     <div className={`tx ${accountName ? '' : 'single'} ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
       {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <button className="tx-main" aria-pressed={picked} onClick={e => onOpen(t, e)}>
-        <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}{money(t.amount, a.currency)}</span>
+        <span className="payee">{l.title}</span><span className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{t.origCurrency && t.origAmount != null && <small>{money(t.origAmount, t.origCurrency)}</small>}<span className="booked">{money(t.amount, a.currency)}</span></span>
         <span className="meta"><span className="what">{l.sub ? <span className="chip">{l.sub}</span> : needs ? <span className="chip yellow">Needs a category</span> : null}{!!t.photos?.length && <Icon name="camera" />}</span>{(t.memo || !!t.tags?.length) && <span className="memo">{t.tags?.map(x => <Fragment key={x}><span className="tag">#{x}</span> </Fragment>)}{t.memo}</span>}</span>{accountName && <span className="acc">{a.name}</span>}
       </button>
     </div>
@@ -43,6 +43,9 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
   const cur = accountId ? d.account.get(accountId)!.currency : b.currency, days = new Map<string, Tx[]>()
   for (const t of list.slice(0, limit)) days.set(t.date, [...(days.get(t.date) ?? []), t])
   const sum = (l: Tx[]) => l.reduce((n, t) => n + (!accountId && isTransfer(d, t) ? 0 : convert(t.amount, d.account.get(t.accountId)!.currency, cur, t.date, s.rates)), 0)
+  // Longest amounts of the visible rows in characters. They set the width of the two amount columns.
+  const shown = list.slice(0, limit), foreign = shown.filter(t => t.origCurrency && t.origAmount != null), longest = (l: string[]) => Math.max(0, ...l.map(x => x.length))
+  const widths = { '--booked': Math.max(10, longest(shown.map(t => money(t.amount, d.account.get(t.accountId)!.currency)))), '--orig': longest(foreign.map(t => money(t.origAmount!, t.origCurrency!))), '--booked-foreign': longest(foreign.map(t => money(t.amount, d.account.get(t.accountId)!.currency))) } as CSSProperties
   const chosen = picked ? list.filter(t => picked.has(t.id)) : [], doubles = useMemo(() => findDuplicates(d), [s.version]).filter(p => !accountId || p.own.accountId === accountId)
   // Shift selects everything between the last and the current entry
   const toggle = (t: Tx, e?: MouseEvent) => {
@@ -61,7 +64,7 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
         {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
-      <div className={`txs ${picked ? 'picking' : ''}`}>{list.length > 0 && <div className={`tx-heads ${accountId ? 'single' : ''}`} aria-hidden="true"><span>Payee</span><span>Category</span>{!accountId && <span>Account</span>}<span>Memo</span><span>Amount</span></div>}{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
+      <div className={`txs ${picked ? 'picking' : ''}`} style={widths}>{list.length > 0 && <div className={`tx-heads ${accountId ? 'single' : ''}`} aria-hidden="true"><span>Payee</span><span>Category</span>{!accountId && <span>Account</span>}<span>Memo</span><span>Amount</span></div>}{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
       {picked && <BulkBar list={chosen} total={chosen.length ? money(sum(chosen), cur) : ''} all={list.length} onAll={() => setPicked(new Set(chosen.length === list.length ? [] : list.map(t => t.id)))} onDone={() => setPicked(null)} />}
       {compare && <DuplicateSheet pairs={doubles} onClose={() => setCompare(false)} />}

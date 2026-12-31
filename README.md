@@ -178,4 +178,4 @@ An update is a commit to the branch `main` of `budget-app`. After the run in the
 
 ## Development
 
-`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`, `node tests/link.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`, `node tests/link.ts`, `node tests/amounts.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
