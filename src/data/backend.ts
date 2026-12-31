@@ -2,7 +2,9 @@
 import { DBSchema, IDBPDatabase, openDB } from 'idb'
 import { RateSeries } from '../core/fx'
 import { emptyData } from '../core/types'
-import { Clock, Rec, isRec, mergeRec, plainRec, recKey, shardOf } from './records'
+import { Clock, Rec, autoStamp, isKnown, isRec, mergeRec, plainRec, recKey, shardOf } from './records'
+import { Photos } from './photos'
+import { dueChanges } from '../core/schedule'
 import { Change, Store } from './store'
 
 interface Schema extends DBSchema { recs: { key: string; value: Rec }; meta: { key: string; value: any }; rates: { key: string; value: { currency: string; from: string; checked: string; days: Record<string, number> } } }
@@ -15,7 +17,8 @@ export class Backend {
   onDirty: () => void = () => {}
   private channel: BroadcastChannel | null
   private writes: Promise<unknown> = Promise.resolve()
-  private constructor(readonly db: IDBPDatabase<Schema>, readonly store: Store) { this.channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`budget:${db.name}`) }
+  readonly photos: Photos
+  private constructor(readonly db: IDBPDatabase<Schema>, readonly store: Store) { this.photos = new Photos(`${db.name}-photos`); this.channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`budget:${db.name}`) }
 
   static async open(store: Store, name = 'budget') {
     const db = await openDB<Schema>(name, 1, { upgrade(d) { d.createObjectStore('recs'); d.createObjectStore('meta'); d.createObjectStore('rates') } })
@@ -28,13 +31,13 @@ export class Backend {
     b.rebuild()
     store.onWrite = c => b.local(c)
     // A second open tab applies the same records
-    if (b.channel) b.channel.onmessage = e => { if (e.data?.recs) { for (const r of e.data.recs as Rec[]) b.take(mergeRec(b.recs.get(recKey(r)), r).rec); for (const x of e.data.dirty as string[]) if (!b.dirty.has(x)) b.mark(x); b.rebuild() } }
+    if (b.channel) b.channel.onmessage = e => { if (e.data?.clear) b.forget(e.data.clear); if (e.data?.recs) { for (const r of e.data.recs as Rec[]) b.take(mergeRec(b.recs.get(recKey(r)), r).rec); for (const x of e.data.dirty as string[]) if (!b.dirty.has(x)) b.mark(x); b.rebuild() } }
     return b
   }
   private take(r: Rec) { this.recs.set(recKey(r), r); for (const v of Object.values(r.f)) this.clock.see(v[1]) }
   private rebuild() {
     const data = emptyData() as any
-    for (const r of this.recs.values()) data[r.k].set(r.id, plainRec(r))
+    for (const r of this.recs.values()) if (isKnown(r)) data[r.k].set(r.id, plainRec(r))
     this.store.data = data
     this.store.notify()
   }
@@ -54,9 +57,9 @@ export class Backend {
 
   private local(changes: Change[]) {
     const out = new Map<string, Rec>(), at = this.clock.next()
-    for (const { kind, id, patch } of changes) {
+    for (const { kind, id, patch, at: fixed } of changes) {
       const key = recKey({ k: kind, id }), old = this.recs.get(key), f = { ...old?.f }
-      for (const [k, v] of Object.entries(patch)) if (k !== 'id' && v !== undefined) f[k] = [v, at]
+      for (const [k, v] of Object.entries(patch)) if (k !== 'id' && v !== undefined) f[k] = [v, fixed ?? at]
       const r: Rec = { k: kind, id, f }
       this.recs.set(key, r); out.set(key, r); this.mark(shardOf(kind, id))
     }
@@ -64,6 +67,20 @@ export class Backend {
     this.onDirty()
   }
   onError: (text: string) => void = () => {}
+  // Enters planned transactions whose date has been reached
+  enterDue(today: string) { const c = dueChanges(this.store.data, today, this.store.rates); if (c.length) this.store.enter(c.map(x => ({ ...x, at: autoStamp(x.patch.date!) }))) }
+
+  // Tells whether this device holds a budget of its own
+  hasData() { const d = this.store.data; return [...d.account.values(), ...d.category.values(), ...d.tx.values()].some(x => !x.deleted) }
+  private forget(what: 'all' | 'settings') { for (const [k, r] of this.recs) if (what === 'all' || r.id === 'main') this.recs.delete(k); if (what === 'all') this.dirty.clear(); this.store.past = []; this.store.future = []; this.rebuild() }
+  // Removes records from this device only
+  async clear(what: 'all' | 'settings') {
+    await this.writes
+    const gone = [...this.recs].filter(([, r]) => what === 'all' || r.id === 'main').map(([k]) => k), t = this.db.transaction('recs', 'readwrite')
+    for (const k of gone) t.store.delete(k)
+    await t.done
+    this.forget(what); this.channel?.postMessage({ clear: what }); await this.save([], false)
+  }
 
   // Merges one downloaded file. Files in which this device is ahead are uploaded again.
   async merge(shard: string, incoming: Rec[]) {
@@ -85,13 +102,14 @@ export class Backend {
   async uploaded(versions: Map<string, number>) { for (const [s, v] of versions) if (this.dirty.get(s) === v) this.dirty.delete(s); await this.save([], false) }
   settled() { return this.writes }
 
-  backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()] }) }
+  async backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()], photos: await this.photos.all() }) }
   // Replaces the content with a backup. The new timestamps make the restored state win on all devices.
-  restore(text: string) {
+  async restore(text: string) {
     const j = JSON.parse(text)
     if (j.app !== 'budget' || !Array.isArray(j.records) || !j.records.every(isRec)) throw new Error('This file is not a backup of this app.')
     const incoming = new Set((j.records as Rec[]).map(recKey)), changes: Change[] = (j.records as Rec[]).map(r => ({ kind: r.k, id: r.id, patch: { deleted: false, ...Object.fromEntries(Object.entries(r.f).map(([k, v]) => [k, v[0]])) } }))
-    for (const [key, r] of this.recs) if (!incoming.has(key) && r.k !== 'settings') changes.push({ kind: r.k, id: r.id, patch: { deleted: true } })
+    for (const [key, r] of this.recs) if (!incoming.has(key) && isKnown(r) && (r.k !== 'settings' || r.id !== 'main')) changes.push({ kind: r.k, id: r.id, patch: { deleted: true } })
+    for (const [id, data] of Object.entries(j.photos ?? {})) if (typeof data === 'string' && data.startsWith('data:image/')) await this.photos.put(id, data)
     this.store.write(changes)
   }
 }

@@ -32,13 +32,13 @@ The address is publicly reachable even though the repository is private. Visitor
 5. Permissions, repository permissions: Contents with access "Read and write". GitHub adds Metadata with read access by itself.
 6. Choose "Generate token" and copy it. GitHub shows it only once. It belongs only in the app or a password manager, never in a repository.
 
-After the token expires, the app reports a rejected token. Disconnect the device under Settings, Sync, and connect it again with a new token. No data is lost.
+After the token expires, the app reports a rejected token. Create a new token and enter it under Settings, Sync, "Enter a new token" on every device. No data is lost.
 
 ### 3. Connect the devices
 
 1. Computer: open the address. iPhone: open the address in Safari, choose Share, "Add to Home Screen", then open the app **from the Home Screen**. Safari and the installed app store data separately.
 2. On the first device, choose the budget currency and "Start with an empty budget". Then open Settings, Sync, and enter `NAME/budget-data`, the token and a passphrase of at least 12 characters.
-3. On every further device, choose "Connect to an existing budget or import from YNAB", then Sync, and enter the same three values before entering any data.
+3. On every further device, choose "Connect to an existing budget or import from YNAB", then Sync, and enter the same three values. If the device already contains a budget of its own, the app asks whether the budget of the repository replaces it or both are combined.
 
 Settings are at the bottom of the menu: left column on a computer, menu button at the bottom right on a phone.
 
@@ -66,7 +66,9 @@ Accounts, category groups, categories, all transactions including transfers, and
 - If a purchase in a foreign currency was booked at a different rate, the booked amount can be entered.
 - After a change of the budget currency, earlier budgeted amounts are converted at the rate of the first day of their month.
 - Money age: first-in first-out, average of the last ten outflows.
-- Recurring and planned transactions appear in the calendar. They are entered on their date, marked for review, when the app is opened.
+- Recurring and planned transactions, including transfers, splits and foreign currencies, appear in the calendar. They are entered on their date, marked for review, when the app is opened. Foreign amounts use the rate of that date. Without a rate from the last six days, the entry waits until rates have been updated.
+- A balance check compares the entries up to today with the balance shown by the bank. A difference is entered as "Balance adjustment" in the selected category.
+- Loan plan: monthly interest on the remaining debt, constant rate and payment. The interest itself is entered with a button, not automatically.
 
 ## Import
 
@@ -74,13 +76,22 @@ Accounts, category groups, categories, all transactions including transfers, and
 - An existing entry with the same amount within seven days is completed instead of duplicated. Rows that were imported before are skipped, deleted ones too unless selected otherwise.
 - If the history is older than the opening balance, the opening balance can be adjusted so that today's balance stays the same.
 
+## Export and receipts
+
+- Transactions can be saved as a CSV file from every transaction list. Search and filter apply to the export.
+- Receipt photos are reduced to at most 1600 pixels. They are stored on the device and, encrypted, in the folder `photos` of the data repository. Other devices load a photo when it is opened. Removed photos stay in the data repository.
+
+## App lock
+
+Settings, "App lock" asks for a code when the app is opened, optionally with Face ID or fingerprint. The lock applies to one device. It hides the content and does not encrypt the stored data. A forgotten code cannot be recovered: the website data of the app has to be deleted in the browser settings, which also removes the budget from that device. It returns after connecting sync again or from a backup file.
+
 ## Appearance
 
 Settings contain light and dark appearance, color scheme and app icon, separately for each device. An app that is already on the iPhone Home Screen keeps its icon. Settings, "App icon" describes how to install it again with another icon without losing data.
 
 ## Sync timing
 
-Changes are sent about 8 seconds after an edit, and at once when the app moves to the background. An open app looks for changes of other devices every 10 seconds. The menu shows whether all changes have been sent. If the app is closed earlier or the device is offline, the changes stay on the device and are sent at the next start.
+Changes are sent about 8 seconds after an edit, and at once when the app moves to the background. An open app looks for changes of other devices every 10 seconds. The menu shows whether all changes have been sent. If the app is closed earlier or the device is offline, the changes stay on the device and are sent at the next start. A connection that does not answer is given up after about 30 seconds and tried again.
 
 ## Security and privacy
 
@@ -99,4 +110,4 @@ The data is not part of these files and is not affected. Old files in `docs/asse
 
 ## Development
 
-`docs` is the finished build. The source code is in `source.zip`. After unpacking it, with Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.

@@ -9,9 +9,11 @@ import { isZip, unzip } from '../core/zip'
 import { Change, newId, newTxId } from '../data/store'
 import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
 import { ICONS, icon, iconPage, iconUrl, setIcon } from './icons'
-import { CategorySelect, Field, Icon, Segments, Services, Sheet, useServices, useStore, useUi } from './kit'
+import { LockPage, lockLabel } from './Lock'
+import { OwnData } from '../data/sync'
+import { CategorySelect, Field, Icon, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
-export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon'
+export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Settings({ onClose, start = 'main' }: { onClose: () => void; start?: Page }) {
@@ -19,8 +21,8 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
   if (page !== 'main') return (
-    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup', icon: 'App icon' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
-      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'backup' && sv && <BackupPage sv={sv} />}
+    <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee rules', backup: 'Backup', icon: 'App icon', lock: 'App lock' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
+      {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'backup' && sv && <BackupPage sv={sv} />}
     </Sheet>)
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -33,8 +35,9 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
         <label className={`swatch-own ${SCHEMES.some(x => x[1] === look.color) ? '' : 'on'}`} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value })} /></label></div></div>
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
-        {sync && link('sync', 'Sync', !sync.on ? 'Off. Data exists on this device only.' : sync.busy ? 'Running' : sync.error || (sync.at ? `Last ${new Date(sync.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'On'))}
+        {sync && link('sync', 'Sync', !sync.on ? 'Off. Data exists on this device only.' : sync.busy ? 'Running' : sync.offline ? 'Offline. Changes are stored on this device.' : sync.error || (sync.at ? `Last ${new Date(sync.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'On'))}
         {sv && link('icon', 'App icon', ICONS.find(i => i.id === icon())!.name)}
+        {sv && link('lock', 'App lock', lockLabel())}
         {link('rules', 'Payee rules', 'Rename payees and set categories during import')}
         {link('ynab', 'Import from YNAB', 'Complete budget with accounts, categories and transactions')}
         {sv && link('backup', 'Backup')}
@@ -44,17 +47,19 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
 }
 
 function SyncPage({ sv }: { sv: Services }) {
-  const s = useStore(), st = sv.sync.state, [repo, setRepo] = useState(''), [token, setToken] = useState(''), [pass, setPass] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [leave, setLeave] = useState(false)
+  const s = useStore(), st = sv.sync.state, [repo, setRepo] = useState(''), [token, setToken] = useState(''), [pass, setPass] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [leave, setLeave] = useState(false), [renew, setRenew] = useState(false), [own, setOwn] = useState(false), waiting = sv.backend.dirty.size > 0
+  const change = async () => { setBusy(true); setError(''); try { await sv.sync.renew(token.trim()); setToken(''); setRenew(false) } catch (e) { setError(message(e)) } setBusy(false) }
   if (st.on) return <>
     <p>{st.busy ? 'Exchange is running.' : st.at ? `Last exchange: ${new Date(st.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'No exchange yet.'}</p>
-    {st.error && <p className="note bad">{st.error}</p>}
+    {st.offline ? <p className="note">{st.error}</p> : st.error ? <p className="note bad">{st.error}</p> : <p className="hint">{waiting ? 'Changes are waiting for the upload.' : 'All changes of this device are uploaded.'}</p>}
     <button className="primary" disabled={st.busy} onClick={() => sv.sync.run()}>Sync now</button>
-    {leave ? <div className="panel"><p>The token and key are removed from this device. All data stays on the device and in the repository. This is also the way to enter a new token.</p><button className="danger" onClick={() => sv.sync.disconnect()}>Disconnect</button></div> : <button className="plain" onClick={() => setLeave(true)}>Disconnect this device</button>}
+    {renew ? <form className="panel" onSubmit={e => { e.preventDefault(); if (token.trim() && !busy) change() }}><Field label="New access token"><input id="new-token" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} /></Field>{error && <p className="note bad">{error}</p>}<button className="primary" disabled={!token.trim() || busy}>{busy ? 'Checking' : 'Use this token'}</button></form> : <button className="plain" onClick={() => setRenew(true)}>Enter a new token</button>}
+    {leave ? <div className="panel"><p>The token and key are removed from this device. All data stays on the device and in the repository.</p><button className="danger" onClick={() => sv.sync.disconnect()}>Disconnect</button></div> : <button className="plain" onClick={() => setLeave(true)}>Disconnect this device</button>}
   </>
   const name = repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), ok = /^[\w.-]+\/[\w.-]+$/.test(name) && token.trim() && pass.length >= 12
-  const go = async () => {
+  const go = async (mode?: 'merge' | 'replace') => {
     setBusy(true); setError('')
-    try { await sv.sync.connect(name, token.trim(), pass); if (!s.data.settings.size) s.write([{ kind: 'settings', id: 'main', patch: { currency: 'DKK' } }]); setToken(''); setPass('') } catch (e) { setError(message(e)) }
+    try { await sv.sync.connect(name, token.trim(), pass, mode); if (!s.data.settings.has('main')) s.write([{ kind: 'settings', id: 'main', patch: { currency: 'DKK' } }]); setToken(''); setPass(''); setOwn(false) } catch (e) { if (e instanceof OwnData) setOwn(true); else setError(message(e)) }
     setBusy(false)
   }
   return <form onSubmit={e => { e.preventDefault(); if (ok && !busy) go() }}>
@@ -63,7 +68,10 @@ function SyncPage({ sv }: { sv: Services }) {
     <Field label="Access token" hint="Fine-grained token for this repository only, with Contents: Read and write."><input id="token" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} /></Field>
     <Field label="Passphrase" hint="At least 12 characters, the same on every device. It cannot be recovered."><input id="passphrase" type="password" autoComplete="off" value={pass} onChange={e => setPass(e.target.value)} /></Field>
     {error && <p className="note bad">{error}</p>}
-    <button className="primary" disabled={!ok || busy}>{busy ? 'Connecting' : 'Connect'}</button>
+    {own ? <div className="panel"><p>This device already contains a budget, and so does the repository.</p>
+      <button type="button" className="primary" disabled={!ok || busy} onClick={() => go('replace')}>Use the budget of the repository</button><small>Data that exists only on this device is removed.</small>
+      <button type="button" className="plain center" disabled={!ok || busy} onClick={() => go('merge')}>Combine both</button><small>Suitable after disconnecting this device. Separately created accounts and categories appear twice.</small></div>
+      : <button className="primary" disabled={!ok || busy}>{busy ? 'Connecting' : 'Connect'}</button>}
   </form>
 }
 
@@ -82,10 +90,7 @@ function IconPage() {
 
 // Offers the backup file for saving
 async function saveBackup(sv: Services) {
-  const f = new File([sv.backend.backup()], `budget-${today()}.json`, { type: 'application/json' })
-  // Installed iPhone apps save files through the share menu
-  if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] }) && !matchMedia('(pointer: fine)').matches) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') throw e } return }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  await saveFile(`budget-${today()}.json`, await sv.backend.backup(), 'application/json')
 }
 
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
@@ -106,7 +111,7 @@ function YnabPage() {
   }
   const run = () => {
     if (!found?.transactions) return setError('No transactions could be read.')
-    const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'rule', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))) : []
+    const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'rule', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))).concat([...s.data.settings.values()].filter(x => x.id !== 'main' && x.note).map(x => ({ kind: 'settings' as const, id: x.id, patch: { note: '' } } as never))) : []
     s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes]); setDone(found)
   }
   const set = (name: string, p: Partial<YnabAccount>) => setChosen({ ...chosen, [name]: { ...chosen[name], ...p } })
@@ -146,10 +151,10 @@ function BackupPage({ sv }: { sv: Services }) {
   const [text, setText] = useState(''), [note, setNote] = useState('')
   const save = () => saveBackup(sv).catch(e => setNote(message(e)))
   return <>
-    <p>The backup file contains all data in readable form. It does not contain the token or the passphrase.</p>
+    <p>The backup file contains all data in readable form, including the receipt photos stored on this device. It does not contain the token or the passphrase.</p>
     <button className="primary" onClick={save}>Save backup file</button>
     <Field label="Restore from file"><input id="backup-file" type="file" onChange={async e => { setNote(''); setText((await e.target.files?.[0]?.text()) ?? '') }} /></Field>
-    {text && <button className="danger" onClick={() => { try { sv.backend.restore(text); setText(''); setNote('Backup restored.') } catch (e) { setNote(message(e)) } }}>Replace all current data with this backup</button>}
+    {text && <button className="danger" onClick={async () => { try { await sv.backend.restore(text); setText(''); setNote('Backup restored.') } catch (e) { setNote(message(e)) } }}>Replace all current data with this backup</button>}
     {note && <p className="note">{note}</p>}
   </>
 }

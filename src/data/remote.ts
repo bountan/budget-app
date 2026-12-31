@@ -1,6 +1,7 @@
 // Storage of sync files. Any service that offers these two operations can replace GitHub.
 
 export class Conflict extends Error {}
+export class Offline extends Error {}
 export interface Snapshot { head: string; files: Map<string, string> }
 export interface Remote {
   // Current version and a content id per file
@@ -22,11 +23,13 @@ export class GitHubRemote implements Remote {
   constructor(readonly repo: string, private token: string, private get: typeof fetch = (...a) => fetch(...a), private api = 'https://api.github.com') {}
 
   private async call(method: string, path: string, body?: unknown, allow: number[] = []) {
+    const content = body ? JSON.stringify(body) : ''
     let res: Response
     try {
+      // A connection that hangs, for example after the phone was asleep, is given up. Large uploads get more time.
       // Without no-store, Safari could answer from its cache for up to a minute
-      res = await this.get(`${this.api}/repos/${this.repo}${path}`, { method, cache: 'no-store', headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
-    } catch { throw new Error('GitHub cannot be reached. Changes stay on this device and are sent later.') }
+      res = await this.get(`${this.api}/repos/${this.repo}${path}`, { method, cache: 'no-store', signal: AbortSignal.timeout(30000 + Math.round(content.length / 50)), headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: content || undefined })
+    } catch { throw new Offline('GitHub cannot be reached. Changes stay on this device and are sent later.') }
     if (res.ok || allow.includes(res.status)) return { status: res.status, json: await res.json().catch(() => null) as any }
     const text: string = (await res.json().catch(() => null))?.message ?? ''
     if (res.status === 401) throw new Error('GitHub rejected the token. It may have expired.')

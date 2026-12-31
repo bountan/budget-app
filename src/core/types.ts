@@ -9,7 +9,12 @@ export interface CsvMapping {
 }
 export interface Account {
   id: string; name: string; currency: string; kind: AccountKind; closed?: boolean; sort: number; csv?: CsvMapping | null; deleted?: boolean
+  // Last comparison with the balance shown by the bank
+  checked?: { date: string; amount: number } | null
+  loan?: LoanPlan | null
 }
+// Annual interest rate in percent, amounts per month in the account currency
+export interface LoanPlan { rate: number; payment: number; extra: number }
 export interface Group { id: string; name: string; sort: number; hidden?: boolean; deleted?: boolean }
 export interface Target {
   type: TargetType; amount: number; currency: string
@@ -20,7 +25,7 @@ export interface Target {
   // Repeat interval in months for by-date targets, 0 for one-time
   every?: number
 }
-export interface Category { id: string; name: string; groupId: string; sort: number; hidden?: boolean; target?: Target | null; deleted?: boolean }
+export interface Category { id: string; name: string; groupId: string; sort: number; hidden?: boolean; target?: Target | null; note?: string; deleted?: boolean }
 export interface Split { categoryId: string | null; amount: number; memo?: string }
 export interface Tx {
   id: string; accountId: string; date: string; amount: number; payee: string; memo?: string
@@ -36,6 +41,8 @@ export interface Tx {
   importKey?: string | null
   // Imported or entered automatically and not yet confirmed
   review?: boolean
+  // Ids of receipt photos, which are stored separately from the records
+  photos?: string[] | null
   deleted?: boolean
 }
 // Id has the form YYYY-MM:categoryId, so two devices always address the same record
@@ -43,10 +50,18 @@ export interface Assignment { id: string; amount: number; currency: string; dele
 export interface Rule { id: string; contains: string; payee?: string; categoryId?: string | null; sort: number; deleted?: boolean }
 export type Repeat = 'once' | 'week' | '2weeks' | 'month' | 'quarter' | 'year'
 // Planned transaction. Due dates are derived from the start date and the interval.
-export interface Schedule { id: string; accountId: string; amount: number; payee: string; memo?: string; categoryId: string | null; start: string; every: Repeat; deleted?: boolean }
+export interface Schedule { id: string; accountId: string; amount: number; payee: string; memo?: string; categoryId: string | null; start: string; every: Repeat; deleted?: boolean
+  // Currency of the amount when it differs from the account. The booked amount follows from the rate on each date.
+  currency?: string | null
+  // Set for transfers. A fixed received amount replaces the conversion.
+  toAccountId?: string | null; received?: number | null
+  // Parts are proportions of the booked amount
+  splits?: Split[] | null
+}
 // Part of the report dashboard. Width counts columns of a grid with four columns, height counts rows.
 export interface Widget { id: string; report: string; part: 'figure' | 'chart' | 'list'; w: number; h: number; span: number; view?: string; by?: 'group' | 'category' }
-export interface Settings { id: string; currency: string; dashboard?: Widget[] | null }
+// The record main holds the settings. Records with the id note:YYYY-MM hold the note of a month.
+export interface Settings { id: string; currency: string; dashboard?: Widget[] | null; note?: string }
 
 export interface Data {
   account: Map<string, Account>; group: Map<string, Group>; category: Map<string, Category>

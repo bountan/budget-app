@@ -14,6 +14,7 @@ const PATHS: Record<string, string> = {
   chart: 'M5 20v-7M12 20V5M19 20v-11', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7', up: 'M5 15l7-7 7 7',
   undo: 'M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6', redo: 'M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6', filter: 'M4 5h16l-6 8v6l-4-2v-4z', pie: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 4v8l5.5 5.5', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', wallet: 'M4 7h16v12H4zM4 7l11-4v4M15 13h2', receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', user: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8M4 21c0-5 4-7 8-7s8 2 8 7', folder: 'M3 6h6l2 2h10v11H3z', note: 'M6 3h9l4 4v14H6zM9 12h6M9 16h6', edit: 'M4 20h4L20 8l-4-4L4 16z', split: 'M12 21v-8L5 5M12 13l7-8M5 10V5h5M14 5h5v5', back: 'M20 6H9l-6 6 6 6h11zM12 10l4 4M16 10l-4 4',
   menu: 'M4 6h16M4 12h16M4 18h16', info: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 11v5M12 8v.1', alert: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 8v5M12 16v.1', target: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6', repeat: 'M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1', trend: 'M3 17l6-6 4 4 8-8M15 7h6v6', tag: 'M4 4h8l8 8-8 8-8-8zM8 8v.1', scale: 'M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z', pig: 'M4 12a6 5 0 0 1 6-5h5l3-2v4l2 2v3h-2l-2 2v3h-3v-2h-3v2H7v-3a5 5 0 0 1-3-4', glass: 'M7 4h10M7 20h10M8 4c0 5 8 6 8 8s-8 3-8 8M16 4c0 5-8 6-8 8s8 3 8 8', clock: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16M12 8v4l3 2', bars: 'M5 20V9h3v11zM11 20V4h3v16zM17 20v-8h3v8z', delta: 'M4 12h16M7 12V6M12 12v6M17 12V4', layers: 'M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4', updown: 'M8 9l4-4 4 4M8 15l4 4 4-4',
+  drag: 'M9 6h.1M15 6h.1M9 12h.1M15 12h.1M9 18h.1M15 18h.1', camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7', tick: 'M5 4h14v16H5zM8.5 12l2.5 2.5 4.5-5',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', swap: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7', search: 'M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12M20 20l-4.5-4.5', check: 'M5 12l5 5 9-10',
 }
 export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
@@ -27,7 +28,7 @@ export function Sheet({ title, onClose, children, action, foot, sub, small }: { 
     el.focus()
     const key = (e: KeyboardEvent) => {
       const open = document.querySelectorAll('.sheet')
-      if (open[open.length - 1] !== el) return
+      if (open[open.length - 1] !== el || document.querySelector('.lock')) return
       if (e.key === 'Escape') close.current()
       if (e.key !== 'Tab') return
       const f = [...el.querySelectorAll<HTMLElement>('button,input,select,textarea,summary,a[href]')].filter(x => !x.hasAttribute('disabled')), a = document.activeElement
@@ -92,3 +93,21 @@ export const useServices = () => useContext(ServicesContext)
 export interface Ui { toast: (text: string, undo?: Change[]) => void }
 export const UiContext = createContext<Ui>({ toast: () => {} })
 export const useUi = () => useContext(UiContext)
+
+// Note that is stored when the field is left
+export function NoteBox({ id, value, label, onSave }: { id: string; value: string; label: string; onSave: (v: string) => void }) {
+  const [text, setText] = useState(value), last = useRef(text), save = useRef(onSave), stored = useRef(value)
+  last.current = text; save.current = onSave
+  useEffect(() => { if (value !== stored.current) { stored.current = value; setText(value) } }, [value])
+  const store = () => { const v = last.current.trim(); if (v !== stored.current) { stored.current = v; save.current(v) } }
+  // Closing a dialog removes the field without leaving it first
+  useEffect(() => () => store(), [])
+  return <textarea id={id} aria-label={label} placeholder="Add a note" rows={Math.min(8, Math.max(2, text.split('\n').length))} value={text} onChange={e => setText(e.target.value)} onBlur={store} />
+}
+
+export async function saveFile(name: string, text: string, type: string) {
+  const f = new File([text], name, { type })
+  // Installed iPhone apps save files through the share menu
+  if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] }) && !matchMedia('(pointer: fine)').matches) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') throw e } return }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}

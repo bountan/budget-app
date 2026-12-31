@@ -65,11 +65,43 @@ describe('sync', () => {
     const g = github(), a = await device(g); await join(a)
     await expect(join(await device(g), 'wrong')).rejects.toThrow(/passphrase/); await expect(join(await device(g), 'x', 'bad')).rejects.toThrow(/token/); await expect(join(await device(github(false)))).rejects.toThrow(/public/)
   })
+  it('keeps a manual edit when another device enters the same planned transaction later', async () => {
+    const g = github(), a = await device(g), b = await device(g)
+    a.store.write([{ kind: 'account', id: 'k', patch: { name: 'K', currency: 'DKK', kind: 'cash' } }, { kind: 'schedule', id: 's', patch: { accountId: 'k', payee: 'Rent', memo: '', amount: -100, start: '2026-01-01', categoryId: null, every: 'once' } }]); await join(a); await join(b)
+    a.b.enterDue('2026-01-01'); const id = [...a.store.data.tx.keys()][0]; put(a, id, { amount: -120, review: false }); await a.sync.run()
+    b.b.enterDue('2026-01-02'); await b.sync.run(); await a.sync.run()
+    expect(b.store.data.tx.get(id)).toMatchObject({ amount: -120, review: false }); expect(state(a)).toBe(state(b))
+  })
+  it('reaches the same state when automatic entries differ', () => {
+    const r = (v: number): any => ({ k: 'tx', id: '1', f: { amount: [v, '1'] } }); expect(mergeRec(r(1), r(2)).rec.f).toEqual(mergeRec(r(2), r(1)).rec.f); expect(mergeRec(r(2), r(1))).toMatchObject({ changed: false, ahead: true })
+  })
+  it('asks before two separate budgets are combined', async () => {
+    const g = github(), a = await device(g), b = await device(g), own = (d: any, id: string) => d.store.write([{ kind: 'settings', id: 'main', patch: { currency: id } }, { kind: 'account', id, patch: { name: id, currency: 'DKK', kind: 'cash' } }])
+    own(a, 'CHF'); await join(a); own(b, 'DKK'); await expect(join(b)).rejects.toThrow(/both/); expect(b.sync.state.on).toBe(false)
+    await b.sync.connect('o/data', 'good', 'correct horse battery', 'replace'); expect([...b.store.data.account.keys()]).toEqual(['CHF']); expect(b.store.data.settings.get('main')!.currency).toBe('CHF')
+    const c = await device(g); own(c, 'SEK'); await c.sync.connect('o/data', 'good', 'correct horse battery', 'merge'); await a.sync.run(); expect([...a.store.data.account.keys()].sort()).toEqual(['CHF', 'SEK']); expect(a.store.data.settings.get('main')!.currency).toBe('CHF'); expect(state(a)).toBe(state(c))
+    const again = await device(g, b.name); expect(again.store.data.account.size).toBe(2)
+  })
+  it('takes over the budget when the new device only has settings', async () => {
+    const g = github(), a = await device(g), b = await device(g); a.store.write([{ kind: 'settings', id: 'main', patch: { currency: 'CHF' } }]); await join(a); b.store.write([{ kind: 'settings', id: 'main', patch: { currency: 'DKK' } }]); await join(b); await a.sync.run()
+    expect([a, b].map(d => d.store.data.settings.get('main')!.currency)).toEqual(['CHF', 'CHF'])
+  })
+  it('exchanges encrypted receipt photos', async () => {
+    const g = github(), a = await device(g), b = await device(g), photo = 'data:image/jpeg;base64,U2VjcmV0'; await join(a); await join(b)
+    await a.b.photos.put('p1', photo); await a.b.photos.put('unused', photo); put(a, '2026-12-a', { amount: 1, photos: ['p1'] }); await a.sync.run(); await b.sync.run()
+    expect(await b.sync.photo('p1')).toBe(photo); expect(await b.b.photos.get('p1')).toBe(photo); expect(await b.sync.photo('unused')).toBeNull()
+    expect([...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].filter(k => k.startsWith('photos/'))).toEqual(['photos/p1.bin']); expect([...g.blobs.values()].join()).not.toContain('U2VjcmV0')
+    const w = g.writes; await a.sync.run(); await b.sync.run(); expect(g.writes).toBe(w)
+  })
+  it('separates missing connections from failures and accepts a new token', async () => {
+    const g = github(), a = await device(g); await join(a); g.online = false; await a.sync.run(); expect(a.sync.state.offline).toBe(true); g.online = true; await a.sync.check(); expect(a.sync.state).toMatchObject({ error: '', offline: false })
+    await expect(a.sync.renew('bad')).rejects.toThrow(/token/); expect((await a.sync.config())!.token).toBe('good'); await a.sync.renew('good'); expect(a.sync.state.error).toBe('')
+  })
   it('restores a backup on all devices', async () => {
     const g = github(), a = await device(g), b = await device(g); put(a, '2026-12-a', { amount: 1 }); await join(a); await join(b)
-    const file = a.b.backup(); put(b, '2026-12-a', { deleted: true }); put(b, '2026-12-b', { amount: 9 }); await b.sync.run(); await a.sync.run()
-    a.b.restore(file); await a.sync.run(); await b.sync.run()
-    expect(b.store.data.tx.get('2026-12-a')).toMatchObject({ amount: 1, deleted: false }); expect(b.store.data.tx.get('2026-12-b')!.deleted).toBe(true); expect(() => a.b.restore('{}')).toThrow()
+    const file = await a.b.backup(); put(b, '2026-12-a', { deleted: true }); put(b, '2026-12-b', { amount: 9 }); await b.sync.run(); await a.sync.run()
+    await a.b.restore(file); await a.sync.run(); await b.sync.run()
+    expect(b.store.data.tx.get('2026-12-a')).toMatchObject({ amount: 1, deleted: false }); expect(b.store.data.tx.get('2026-12-b')!.deleted).toBe(true); await expect(a.b.restore('{}')).rejects.toThrow()
   })
 })
 

@@ -23,9 +23,11 @@ export class Clock {
 export function mergeRec(a: Rec | undefined, b: Rec): { rec: Rec; changed: boolean; ahead: boolean } {
   if (!a) return { rec: { k: b.k, id: b.id, f: { ...b.f } }, changed: true, ahead: false }
   const f = { ...a.f }
+  // Equal timestamps occur only for automatic entries. The larger value wins on every device.
+  const newer = (v: [unknown, Stamp], w: [unknown, Stamp]) => v[1] > w[1] || (v[1] === w[1] && v[0] !== w[0] && String(JSON.stringify(v[0])) > String(JSON.stringify(w[0])))
   let changed = false, ahead = Object.keys(a.f).some(k => !b.f[k])
   for (const [k, v] of Object.entries(b.f)) {
-    if (!f[k] || v[1] > f[k][1]) { f[k] = v; changed = true } else if (v[1] < f[k][1]) ahead = true
+    if (!f[k] || newer(v, f[k])) { f[k] = v; changed = true } else if (newer(f[k], v)) ahead = true
   }
   return { rec: { k: a.k, id: a.id, f }, changed, ahead }
 }
@@ -33,4 +35,8 @@ export const plainRec = (r: Rec) => ({ ...Object.fromEntries(Object.entries(r.f)
 
 // Transactions and assignments are stored per month, everything else in one core file
 export const shardOf = (k: string, id: string) => (k === 'tx' || k === 'assign' ? id.slice(0, 7) : 'core')
-export const isRec = (r: any): r is Rec => !!r && KINDS.includes(r.k) && typeof r.id === 'string' && !!r.f && typeof r.f === 'object' && Object.values(r.f).every((v: any) => Array.isArray(v) && typeof v[1] === 'string')
+// Kinds from later versions of the app are kept and passed on
+export const isKnown = (r: Rec) => KINDS.includes(r.k)
+export const isRec = (r: any): r is Rec => !!r && typeof r.k === 'string' && typeof r.id === 'string' && !!r.f && typeof r.f === 'object' && Object.values(r.f).every((v: any) => Array.isArray(v) && typeof v[1] === 'string')
+// Timestamp of automatic entries. It lies before every manual edit, so an edit on another device is never overwritten.
+export const autoStamp = (date: string): Stamp => `${String(Date.parse(date)).padStart(15, '0')}-0000-auto`

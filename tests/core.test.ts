@@ -12,7 +12,9 @@ import { readYnab } from '../src/core/ynab'
 import { unzip } from '../src/core/zip'
 import { zip } from './zip'
 import { demoChanges, demoRates } from '../src/data/demo'
-import { Store } from '../src/data/store'
+import { toCsv } from '../src/core/export'
+import { repay } from '../src/core/loan'
+import { Store, bulkAccount, bulkCategory, bulkDelete } from '../src/data/store'
 
 const build = (rows: [any, string, any][]) => { const d = emptyData() as any; for (const [k, id, v] of rows) d[k].set(id, { id, sort: 0, ...v }); return d }
 const base: [any, string, any][] = [['settings', 'main', { currency: 'DKK' }], ['account', 'a', { name: 'A', currency: 'DKK', kind: 'cash' }], ['account', 'b', { name: 'B', currency: 'CHF', kind: 'cash' }], ['account', 'p', { name: 'P', currency: 'DKK', kind: 'tracking' }], ['group', 'g', { name: 'G' }], ['category', 'c', { name: 'C', groupId: 'g' }], ['category', 'e', { name: 'E', groupId: 'g', sort: 1 }]]
@@ -162,12 +164,60 @@ describe('planning and editing', () => {
   it('records due occurrences once', () => {
     const s = new Store()
     s.write([{ kind: 'account', id: 'a', patch: { name: 'A', currency: 'DKK', kind: 'cash' } }, { kind: 'schedule', id: 's', patch: { accountId: 'a', payee: 'Rent', amount: -100, start: '2026-01-01', categoryId: null, every: 'month' } }])
-    const first = dueChanges(s.data, '2026-02-15'); expect(first).toHaveLength(2)
-    s.write(first); expect(dueChanges(s.data, '2026-02-15')).toHaveLength(0)
+    const first = dueChanges(s.data, '2026-02-15', s.rates); expect(first).toHaveLength(2)
+    s.write(first); expect(dueChanges(s.data, '2026-02-15', s.rates)).toHaveLength(0)
   })
   it('undoes and redoes a change', () => {
     const s = new Store(), name = () => s.data.account.get('a')?.name
     s.write([{ kind: 'account', id: 'a', patch: { name: 'A', currency: 'DKK', kind: 'cash' } }]); s.write([{ kind: 'account', id: 'a', patch: { name: 'B' } }])
     s.undo(); expect(name()).toBe('A'); s.redo(); expect(name()).toBe('B')
+  })
+})
+
+describe('recurring transfers, foreign currencies and splits', () => {
+  const setup = (plan: object, series: any = { DKK: { '2026-03-02': 7.5 }, CHF: { '2026-03-02': 0.9375 } }) => {
+    const s = new Store(); s.setRates(series)
+    s.write([{ kind: 'account', id: 'a', patch: { name: 'A', currency: 'DKK', kind: 'cash' } }, { kind: 'account', id: 'c', patch: { name: 'C', currency: 'CHF', kind: 'cash' } }, { kind: 'schedule', id: 's', patch: { accountId: 'a', payee: 'P', memo: '', start: '2026-03-03', categoryId: null, every: 'month', ...plan } }])
+    s.enter(dueChanges(s.data, '2026-03-03', s.rates)); return s
+  }
+  it('enters both sides of a transfer and converts the received amount', () => {
+    const s = setup({ amount: -80000, toAccountId: 'c' }), t = [...s.data.tx.values()]
+    expect(t.map(x => [x.accountId, x.amount])).toEqual([['a', -80000], ['c', 10000]]); expect(t[0].transferId).toBe(t[1].id); expect(t[1].transferId).toBe(t[0].id); expect(s.past).toHaveLength(1)
+    expect([...setup({ amount: -80000, toAccountId: 'c', received: 9900 }).data.tx.values()][1].amount).toBe(9900)
+  })
+  it('converts a foreign amount at the rate of the date and scales split parts', () => {
+    const t = [...setup({ amount: -1000, currency: 'CHF', splits: [{ categoryId: 'x', amount: -3000 }, { categoryId: 'y', amount: -6001 }] }).data.tx.values()][0]
+    expect(t).toMatchObject({ amount: -8000, origAmount: -1000, origCurrency: 'CHF' }); expect(t.splits!.map(p => p.amount)).toEqual([-2666, -5334])
+  })
+  it('waits for a current exchange rate', () => { expect(setup({ amount: -1000, currency: 'CHF' }, { DKK: { '2026-02-02': 7.5 }, CHF: { '2026-02-02': 1 } }).data.tx.size).toBe(0) })
+})
+
+describe('several transactions at once', () => {
+  const s = new Store(), tx = (id: string, accountId: string, p: object = {}) => ({ kind: 'tx' as const, id, patch: { accountId, date: '2026-03-01', amount: -100, payee: id, categoryId: 'x', ...p } })
+  s.write([...[['a', 'DKK', 'cash'], ['b', 'DKK', 'cash'], ['c', 'CHF', 'cash'], ['t', 'DKK', 'tracking']].map(([id, currency, kind]) => ({ kind: 'account' as const, id, patch: { name: id, currency, kind } })), tx('1', 'a', { review: true }), tx('2', 'c'), tx('3', 'a', { transferId: '4' }), tx('4', 'b', { transferId: '3', amount: 100 }), tx('5', 't', { categoryId: null }), tx('6', 'a', { splits: [{ categoryId: 'x', amount: -100 }] })])
+  const all = [...s.data.tx.values()]
+  it('leaves out entries to which a change does not apply', () => {
+    expect(bulkCategory(s.data, all, 'y')).toMatchObject({ skipped: 3 }); expect(bulkCategory(s.data, all, 'y').changes.map(c => c.id)).toEqual(['1', '2', '6'])
+    expect(bulkAccount(s.data, all, 'b').changes.map(c => c.id)).toEqual(['1', '5', '6']); expect(bulkAccount(s.data, all, 't').changes[0].patch).toMatchObject({ accountId: 't', categoryId: null })
+  })
+  it('deletes both sides of a transfer once', () => { expect(bulkDelete(s.data, all.filter(t => t.transferId)).changes).toHaveLength(2) })
+})
+
+describe('export', () => {
+  it('writes both number formats, splits, original amounts and harmless text', () => {
+    const s = new Store(); s.setRates({ DKK: { '2026-01-01': 7.5 }, CHF: { '2026-01-01': 0.9375 } })
+    s.write([{ kind: 'account', id: 'c', patch: { name: 'Swiss; "main"', currency: 'CHF', kind: 'cash' } }, { kind: 'group', id: 'g', patch: { name: 'Daily' } }, { kind: 'category', id: 'x', patch: { name: 'Food', groupId: 'g' } }, { kind: 'tx', id: '1', patch: { accountId: 'c', date: '2026-01-02', amount: -1000, payee: '=SUM(A1)', memo: 'm', origAmount: -8001, origCurrency: 'DKK', splits: [{ categoryId: 'x', amount: -250 }, { categoryId: null, amount: -750 }] } }])
+    const l = toCsv(s.data, s.rates, [...s.data.tx.values()], 'local').split('\r\n')
+    expect(l[1]).toBe(`2026-01-02;"Swiss; ""main""";'=SUM(A1);Daily;Food;m;-2,50;CHF;-20,00;DKK;-20,00;DKK;`); expect(l[2]).toContain('-7,50;CHF;-60,01;DKK'); expect(l).toHaveLength(4)
+    expect(toCsv(s.data, s.rates, [...s.data.tx.values()], 'plain')).toContain(',-2.50,CHF,-20.00,DKK,')
+  })
+})
+
+describe('loan', () => {
+  it('calculates term and interest', () => {
+    expect(repay(120000, { rate: 0, payment: 10000, extra: 0 })).toMatchObject({ months: 12, interest: 0 })
+    // Reference: annuity formula n = -ln(1 - P r / A) / ln(1 + r) for 100 000.00 at 6 percent and 1000.00 per month
+    const r = repay(10000000, { rate: 6, payment: 100000, extra: 0 }); expect(r.months).toBe(Math.ceil(-Math.log(1 - 100000 * 0.005 / 1000) / Math.log(1.005))); expect(r.balances.at(-1)).toBe(0)
+    expect(repay(10000000, { rate: 6, payment: 50000, extra: 0 }).months).toBeNull(); expect(repay(10000000, { rate: 6, payment: 100000, extra: 50000 }).interest).toBeLessThan(r.interest)
   })
 })

@@ -14,6 +14,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appl
 store.preview = true
 store.write(demoChanges())
 store.setRates(demoRates())
-store.write(dueChanges(store.data, today()))
+store.write(dueChanges(store.data, today(), store.rates))
 store.past = []
 createRoot(document.getElementById('root')!).render(<App />)

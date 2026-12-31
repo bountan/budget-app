@@ -24,6 +24,7 @@ export function App() {
   const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); scrollTo(0, 0) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (document.querySelector('.lock')) return
       const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName), open = document.querySelector('.sheet,.palette'), mod = e.metaKey || e.ctrlKey
       if (e.key === 'Escape') setMenu(false)
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!open) setSearch(true); return }
@@ -52,8 +53,8 @@ export function App() {
         </nav>
         <div className="view">
           {waiting > 0 && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
-          {services?.sync.state.error && <button className="note bad" onClick={() => setSettings('main')}>{services.sync.state.error}<Icon name="right" /></button>}
-          {services && !s.data.settings.size && <Welcome onOpen={setSettings} />}
+          {services?.sync.state.error && !services.sync.state.offline && <button className="note bad" onClick={() => setSettings('sync')}>{services.sync.state.error}<Icon name="right" /></button>}
+          {services && !s.data.settings.has('main') && <Welcome onOpen={setSettings} />}
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
           {tab === 'calendar' && <Calendar onTx={setTx} onPlan={setPlan} />}
           {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} /></main>}
@@ -77,7 +78,7 @@ export function App() {
 // Tells whether every change has reached the data repository
 function SyncLine({ onClick }: { onClick: () => void }) {
   useStore()
-  const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text] = !st.on ? ['off', 'Sync is off'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed'] : st.busy ? ['wait', 'Syncing'] : open ? ['wait', 'Upload in a few seconds'] : ['ok', 'All changes synced']
+  const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text] = !st.on ? ['off', 'Sync is off'] : st.offline ? ['off', open ? 'Offline, changes are stored here' : 'Offline'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed'] : st.busy ? ['wait', 'Syncing'] : open ? ['wait', 'Upload in a few seconds'] : ['ok', 'All changes synced']
   return <button className={`sync-line ${tone}`} title={st.error || undefined} onClick={onClick}><i />{text}</button>
 }
 

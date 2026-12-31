@@ -1,27 +1,31 @@
 // Account overview, details and editing.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { convert } from '../core/budget'
-import { today } from '../core/dates'
-import { MAIN, currencyLabel, money } from '../core/money'
+import { addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
+import { monthlyInterest, repay } from '../core/loan'
+import { MAIN, currencyLabel, digits, money, plain } from '../core/money'
 import { Account, AccountKind, INCOME, Tx, bySort, live } from '../core/types'
 import { Change, newId, newTxId } from '../data/store'
-import { AmountInput, Field, Icon, Money, Sheet, useStore, useUi } from './kit'
+import { Chart } from './Reports'
+import { AmountInput, CategorySelect, Field, Icon, Money, Sheet, useStore, useUi } from './kit'
 import { TxList } from './Transactions'
 
 const KIND: Record<AccountKind, string> = { cash: 'Cash', credit: 'Credit', tracking: 'Tracking' }
 
 export function Accounts({ open, setOpen, onTx, onImport }: { open: string | null; setOpen: (id: string | null) => void; onTx: (t: Tx) => void; onImport?: (accountId: string) => void }) {
-  const s = useStore(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
+  const s = useStore(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), [dialog, setDialog] = useState<'check' | 'loan' | null>(null), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
   const value = (x: Account) => convert(b.balances.get(x.id) ?? 0, x.currency, b.currency, today(), s.rates)
   if (a && !a.deleted) {
     const total = b.balances.get(a.id) ?? 0
     return (
       <main>
         <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1></div>
-        <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}</small></div></div>
-        <div className="toolbar">{onImport && <button className="tool text" onClick={() => onImport(a.id)}><Icon name="note" />Import bank file</button>}<button className="tool text" onClick={() => setEdit(a)}><Icon name="edit" />Edit account</button></div>
+        <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, checked on ${dateLabel(a.checked.date)}` : ''}</small></div></div>
+        <div className="toolbar wrap"><button className="tool text" onClick={() => setDialog('check')}><Icon name="tick" />Check balance</button>{(a.loan || (a.kind === 'tracking' && total < 0)) && <button className="tool text" onClick={() => setDialog('loan')}><Icon name="trend" />Loan plan</button>}{onImport && <button className="tool text" onClick={() => onImport(a.id)}><Icon name="note" />Import bank file</button>}<button className="tool text" onClick={() => setEdit(a)}><Icon name="edit" />Edit account</button></div>
         <TxList accountId={a.id} onOpen={onTx} />
         {edit && <AccountSheet account={a} onClose={() => setEdit(null)} />}
+        {dialog === 'check' && <CheckSheet account={a} onTx={t => { setDialog(null); onTx(t) }} onClose={() => setDialog(null)} />}
+        {dialog === 'loan' && <LoanSheet account={a} debt={Math.max(0, -total)} onClose={() => setDialog(null)} />}
       </main>
     )
   }
@@ -58,6 +62,63 @@ export function AccountSheet({ account, onClose }: { account?: Account; onClose:
       <button className="primary" disabled={!name.trim()} onClick={save}>Save account</button>
       {account && <button className="plain" onClick={() => { s.write([{ kind: 'account', id: account.id, patch: { closed: !account.closed } }]); onClose() }}>{account.closed ? 'Reopen account' : 'Close account'}</button>}
       {account && !used && <button className="danger" onClick={() => { ui.toast(`${account.name} deleted`, s.write([{ kind: 'account', id: account.id, patch: { deleted: true } }])); onClose() }}>Delete account</button>}
+    </Sheet>
+  )
+}
+
+// Compares the calculated balance with the one shown by the bank and enters the difference on request
+function CheckSheet({ account: a, onTx, onClose }: { account: Account; onTx: (t: Tx) => void; onClose: () => void }) {
+  const s = useStore(), ui = useUi(), now = today(), [bank, setBank] = useState<number | null>(null), [cat, setCat] = useState<string | null>(INCOME), txs = live(s.data.tx).filter(t => t.accountId === a.id)
+  // Entries with a later date are not part of the bank balance yet
+  const own = txs.filter(t => t.date <= now).reduce((n, t) => n + t.amount, 0), later = txs.filter(t => t.date > now).length, diff = bank === null ? 0 : bank - own
+  // A missing or doubled entry has the size of the difference, a wrong sign half of it
+  const hints = diff ? txs.filter(t => t.date <= now && (Math.abs(t.amount) === Math.abs(diff) || t.amount * -2 === diff)).sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 5) : []
+  const checked: Change = { kind: 'account', id: a.id, patch: { checked: { date: now, amount: bank } } }
+  const save = (book: boolean) => {
+    const w: Change[] = [checked]
+    if (book) w.push({ kind: 'tx', id: newTxId(now), patch: { accountId: a.id, date: now, amount: diff, payee: 'Balance adjustment', memo: '', categoryId: a.kind === 'tracking' ? null : cat, review: false } })
+    ui.toast(book ? 'Balance adjusted' : 'Balance confirmed', s.write(w)); onClose()
+  }
+  return (
+    <Sheet title="Check balance" sub={a.name} onClose={onClose}>
+      <dl><div><dt>Balance in the app today</dt><dd><Money v={own} c={a.currency} /></dd></div></dl>
+      {later > 0 && <p className="hint">{later} {later === 1 ? 'entry' : 'entries'} with a later date {later === 1 ? 'is' : 'are'} not included.</p>}
+      <Field label="Balance at the bank" hint={own < 0 || a.kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="bank-balance" big value={bank} currency={a.currency} onChange={setBank} /></Field>
+      {bank !== null && !diff && <><p className="callout green"><span>Both balances match.</span><Icon name="check" /></p><button className="primary" onClick={() => save(false)}>Confirm for today</button></>}
+      {bank !== null && diff !== 0 && <>
+        <dl><div className="sum"><dt>Difference</dt><dd><Money v={diff} c={a.currency} /></dd></div></dl>
+        {hints.length > 0 && <><h3>Entries that could explain it</h3><ul className="mini">{hints.map(t => <li key={t.id}><button onClick={() => onTx(t)}><span>{t.payee || 'Without payee'}<small>{dateLabel(t.date)}</small></span><span className="num">{money(t.amount, a.currency)}</span></button></li>)}</ul></>}
+        {a.kind !== 'tracking' && <Field label="Category of the adjustment"><CategorySelect id="check-category" data={s.data} value={cat} onChange={setCat} /></Field>}
+        <button className="primary" disabled={a.kind !== 'tracking' && !cat} onClick={() => save(true)}>Enter adjustment of {money(diff, a.currency)}</button></>}
+    </Sheet>
+  )
+}
+
+const percent = (t: string) => { const n = Number(t.trim().replace(',', '.')); return t.trim() && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null }
+// Repayment calculation for an account with a debt
+function LoanSheet({ account: a, debt, onClose }: { account: Account; debt: number; onClose: () => void }) {
+  const s = useStore(), ui = useUi(), c = a.currency, [text, setText] = useState(a.loan ? String(a.loan.rate) : ''), [payment, setPayment] = useState<number | null>(a.loan?.payment ?? null), [extra, setExtra] = useState<number | null>(a.loan?.extra ?? null)
+  const rate = percent(text), ready = rate !== null && !!payment && debt > 0, plan = { rate: rate ?? 0, payment: payment ?? 0, extra: extra ?? 0 }
+  const r = useMemo(() => (ready ? repay(debt, plan) : null), [debt, rate, payment, extra]), base = useMemo(() => (ready && extra ? repay(debt, { ...plan, extra: 0 }) : null), [debt, rate, payment, extra]), now = monthOf(today())
+  const span = (n: number) => { const y = Math.floor(n / 12), m = n % 12; return [y && `${y} ${y === 1 ? 'year' : 'years'}`, m && `${m} ${m === 1 ? 'month' : 'months'}`].filter(Boolean).join(', ') }
+  // At most 24 points, evenly spread over the term, with the last month always included
+  const step = r ? Math.max(1, Math.ceil((r.balances.length - 1) / 23)) : 1, points = r?.months ? r.balances.map((v, i) => ({ v, i })).filter(p => p.i % step === 0 || p.i === r.months) : [], interest = rate === null ? 0 : monthlyInterest(debt, rate)
+  const keep = () => { s.write([{ kind: 'account', id: a.id, patch: { loan: plan } }]); ui.toast('Loan plan saved'); onClose() }
+  const book = () => ui.toast('Interest entered', s.write([{ kind: 'account', id: a.id, patch: { loan: plan } }, { kind: 'tx', id: newTxId(today()), patch: { accountId: a.id, date: today(), amount: -interest, payee: 'Interest', memo: monthLabel(now), categoryId: null } }]))
+  return (
+    <Sheet title="Loan plan" sub={a.name} onClose={onClose}>
+      <dl><div><dt>Current debt</dt><dd className="num">{money(debt, c)}</dd></div></dl>
+      <Field label="Interest rate per year, in percent"><input id="loan-rate" inputMode="decimal" autoComplete="off" placeholder="0.00" value={text} onChange={e => setText(e.target.value)} /></Field>
+      <div className="pair"><Field label="Payment per month"><AmountInput id="loan-payment" value={payment} currency={c} onChange={setPayment} /></Field><Field label="Extra per month"><AmountInput id="loan-extra" value={extra} currency={c} onChange={setExtra} /></Field></div>
+      {r && r.months === null && <p className="note bad">The payment does not repay the loan. The interest of this month is {money(interest, c)}.</p>}
+      {r?.months && <>
+        <dl><div className="sum"><dt>Paid off</dt><dd>{monthLabel(addMonths(now, r.months))}</dd></div><div><dt>Remaining term</dt><dd>{span(r.months)}</dd></div><div><dt>Interest until then</dt><dd className="num">{money(r.interest, c)}</dd></div>
+          {base && base.months !== null && <div><dt>Saved by the extra payment</dt><dd className="num">{money(base.interest - r.interest, c)}<small>{span(base.months - r.months) || 'same term'}</small></dd></div>}</dl>
+        <h3>Remaining debt</h3>
+        <Chart months={points.map(p => addMonths(now, p.i))} lines={[{ name: 'Debt', color: 'var(--chart)', values: points.map(p => p.v) }]} area axis={v => plain(Math.round(v), c).slice(0, digits(c) ? -3 : undefined)} tip={v => money(v, c)} />
+        <p className="hint">Calculated with monthly interest on the remaining debt and a constant rate. Fees and changes of the rate are not included.</p></>}
+      <button className="primary" disabled={rate === null || !payment} onClick={keep}>Save plan</button>
+      {ready && interest > 0 && <><button className="plain center" onClick={book}>Enter interest of {money(interest, c)} for {monthLabel(now)}</button><p className="hint">Interest increases the debt in the app. Payments are entered as transfers to this account and can be repeated monthly.</p></>}
     </Sheet>
   )
 }

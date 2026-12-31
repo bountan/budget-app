@@ -4,10 +4,10 @@ import { createRoot } from 'react-dom/client'
 import { Backend } from './data/backend'
 import { updateRates } from './data/rates'
 import { today } from './core/dates'
-import { dueChanges } from './core/schedule'
 import { store } from './data/store'
 import { Sync } from './data/sync'
 import { App } from './ui/App'
+import { LockGate } from './ui/Lock'
 import { ServicesContext } from './ui/kit'
 import { startIcon } from './ui/icons'
 import { apply } from './ui/theme'
@@ -27,17 +27,17 @@ async function start() {
   }
   // Asks the browser not to clear the data when storage runs low
   navigator.storage?.persist?.().catch(() => {})
-  const sync = new Sync(backend)
+  const sync = new Sync(backend), enterDue = () => backend.enterDue(today())
   let rateError = '', signature = ''
   const refreshRates = async (extra: string[] = [], force = false) => {
     try { await updateRates(backend, extra, force); rateError = '' } catch (e) { rateError = `Exchange rates could not be updated. ${navigator.onLine ? (e instanceof Error ? e.message : String(e)) : 'The device is offline.'}` }
     store.notify()
+    enterDue()
   }
   sync.onState = () => store.refresh()
   backend.onError = text => alert(text)
-  root.render(<StrictMode><ServicesContext.Provider value={{ backend, sync, refreshRates, rateError: () => rateError }}><App /></ServicesContext.Provider></StrictMode>)
+  root.render(<StrictMode><ServicesContext.Provider value={{ backend, sync, refreshRates, rateError: () => rateError }}><LockGate><App /></LockGate></ServicesContext.Provider></StrictMode>)
   // Planned transactions are entered once their date is reached
-  const enterDue = () => { const c = dueChanges(store.data, today()); if (c.length) store.write(c) }
   enterDue()
   // New currencies or older transactions can require additional rates
   const check = () => {
@@ -50,8 +50,8 @@ async function start() {
   addEventListener('online', wake)
   addEventListener('pagehide', () => { if (backend.dirty.size) sync.run() })
   // One small request per check: up to 360 per hour and device, the GitHub limit is 5000 per hour
-  setInterval(() => document.visibilityState === 'visible' && navigator.onLine && !sync.state.error && sync.check(), 10000)
-  setInterval(() => document.visibilityState === 'visible' && sync.state.error && sync.run(), 60000)
+  setInterval(() => document.visibilityState === 'visible' && navigator.onLine && (!sync.state.error || sync.state.offline) && sync.check(), 10000)
+  setInterval(() => document.visibilityState === 'visible' && sync.state.error && !sync.state.offline && sync.run(), 60000)
   await sync.start()
 }
 start()

@@ -1,12 +1,12 @@
 // Monthly budget: envelopes, budgeting money, goals.
-import { KeyboardEvent, ReactNode, useEffect, useState } from 'react'
+import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core/budget'
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { calculate, editable, money, symbol } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, orderedCategories, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
-import { newId, setAssigned, store } from '../data/store'
-import { AmountInput, CategorySelect, Field, Icon, Money, Sheet, useStore, useUi, useWide } from './kit'
+import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
+import { AmountInput, CategorySelect, Field, Icon, Money, NoteBox, Sheet, useStore, useUi, useWide } from './kit'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type Filter = 'all' | 'needs' | 'overspent' | 'available' | 'goals'
@@ -48,6 +48,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
             {needing > over && <button className="ready-line" onClick={() => setFilter('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}
           </div>
         </div>
+        {monthNote(s.data, month) && <button className="month-note" onClick={() => (wide ? setSelected(null) : setDialog({ type: 'overview' }))}><Icon name="note" /><span>{monthNote(s.data, month)}</span></button>}
         <div className="toolbar">
           {wide ? <><label className="search"><Icon name="search" /><input id="budget-search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>{chips}</> : <>
             <button className="tool" aria-label="Month overview" onClick={() => setDialog({ type: 'overview' })}><Icon name="pie" /></button>
@@ -71,7 +72,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
                 const m = r.cats.get(c.id) ?? EMPTY, x = info.get(c.id)!
                 return (
                   <div className={`row ${c.id === selected && wide ? 'selected' : ''}`} key={c.id}>
-                    <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{x.goal && <GoalMark s={x} />}<small className={`wide ${x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}`}>{x.text}</small></span></button>
+                    <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{x.goal && <GoalMark s={x} />}{c.note && <span className="has-note" title={c.note}><Icon name="note" /></span>}<small className={`wide ${x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}`}>{x.text}</small></span></button>
                     {wide ? <BudgetCell id={c.id} name={c.name} value={m.assigned} currency={cur} month={month} /> : <button className={`num ${m.assigned ? '' : 'zero'}`} aria-label={`Budgeted for ${c.name}`} onClick={() => setDialog({ type: 'budgeted', id: c.id })}>{money(m.assigned, cur)}</button>}
                     <span className={`num wide ${m.activity ? '' : 'zero'}`}>{money(m.activity, cur)}</span>
                     <button className="available" aria-label={`Move money, ${c.name}`} onClick={() => setDialog({ type: 'move', id: c.id })}><span className={`pill num ${x.tone}`}>{money(m.available, cur)}</span></button>
@@ -168,6 +169,7 @@ function MonthOverview({ month, r, onPick }: { month: string; r: MonthResult; on
   const s = useStore(), b = s.budget(addMonths(month, 1)), cur = b.currency, sum = (k: 'carry' | 'assigned' | 'activity' | 'available') => [...r.cats.values()].reduce((n, m) => n + m[k], 0), cats = orderedCategories(s.data).flatMap(g => g.cats), next = monthResult(b, addMonths(month, 1)), ahead = [...next.cats.values()].reduce((n, m) => n + m.assigned, 0)
   const needs = cats.map(c => ({ c, x: status(c, r.cats.get(c.id) ?? EMPTY, month) })).filter(n => n.x.need > 0)
   return <>
+    <Section title="Note" key={month}><NoteBox id="month-note" label={`Note for ${monthLabel(month)}`} value={monthNote(s.data, month)} onSave={v => s.write([setMonthNote(month, v)])} /></Section>
     <Section title="Month breakdown"><dl><div><dt>Carried over</dt><dd><Money v={sum('carry')} c={cur} /></dd></div><div><dt>Budgeted</dt><dd><Money v={sum('assigned')} c={cur} /></dd></div><div><dt>Activity</dt><dd className="num">{money(sum('activity'), cur)}</dd></div><div className="sum"><dt>Available</dt><dd><Money v={sum('available')} c={cur} /></dd></div></dl></Section>
     <Section title="Auto-budget"><AutoBudget month={month} /></Section>
     <Section title="Goals" value={<span className="num hint">{needs.length ? `${money(needs.reduce((n, x) => n + x.x.need, 0), cur)} needed` : 'Covered'}</span>}>{needs.length ? <ul className="needs">{needs.map(({ c, x }) => <li key={c.id}><button onClick={() => onPick(c.id)}><span>{c.name}</span><span className="num yellow">{money(x.need, cur)}</span></button></li>)}</ul> : <p className="empty">All goals of this month are covered.</p>}</Section>
@@ -215,6 +217,7 @@ function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month:
     <dl><div><dt>Carried over</dt><dd><Money v={m.carry} c={cur} /></dd></div><div><dt>Budgeted</dt><dd>{onBudgeted ? <button className="link num" onClick={onBudgeted}>{money(m.assigned, cur)}<Icon name="edit" /></button> : <Money v={m.assigned} c={cur} />}</dd></div><div><dt>Activity</dt><dd className="num">{money(m.activity, cur)}</dd></div></dl>
     <button className="plain" onClick={onMove}><Icon name="swap" />Move money</button>
     <Section title="Goal">{target ? <TargetForm c={c} month={month} onDone={() => setTarget(false)} /> : <button className="plain" onClick={() => setTarget(true)}>{c.target ? describe(c.target, month) : 'Add a goal'}<Icon name={c.target ? 'edit' : 'plus'} /></button>}</Section>
+    <Section title="Note"><NoteBox id="category-note" label={`Note for ${c.name}`} value={c.note ?? ''} onSave={note => s.write([{ kind: 'category', id: c.id, patch: { note } }])} /></Section>
     <Section title="Auto-budget" open={false}><AutoBudget month={month} only={c.id} /></Section>
     <Section title="Spending, six months"><div className="spark" role="img" aria-label={past.map((p, i) => `${monthLabel(p)}: ${money(spent[i], cur)}`).join(', ')}>{past.map((p, i) => <span key={p} title={`${monthLabel(p)}: ${money(spent[i], cur)}`}><i style={{ height: `${spent[i] / top * 78}%` }} className={p === month ? 'now' : ''} /><small>{MONTHS[Number(p.slice(5)) - 1]}</small></span>)}</div></Section>
     <Section title={`Transactions in ${monthLabel(month)}`} value={<span className="hint">{flows.length}</span>}>{flows.length ? <ul className="mini">{flows.map((f, i) => <li key={i}><span>{f.tx.payee || 'Without payee'}<small>{dateLabel(f.date)}</small></span><span className="num">{money(f.amount, cur)}</span></li>)}</ul> : <p className="empty">None.</p>}</Section>
@@ -247,38 +250,71 @@ export function MonthField({ label, value, onChange }: { label: string; value: s
     <select aria-label={`${label}: year`} value={y} onChange={e => onChange(`${e.target.value}-${value.slice(5)}`)}>{Array.from({ length: now + 15 - first }, (_, i) => first + i).map(n => <option key={n}>{n}</option>)}</select></span></div>
 }
 
+// Order of all groups with their categories
+type Order = { id: string; cats: string[] }[]
+const placeCategory = (o: Order, id: string, group: string, at: number): Order => o.map(g => { const cats = g.cats.filter(c => c !== id); if (g.id === group) cats.splice(at, 0, id); return { id: g.id, cats } })
+
 // Adding, renaming, ordering, hiding and deleting groups and categories
 function CategoriesSheet({ onClose }: { onClose: () => void }) {
-  const s = useStore(), ui = useUi(), all = orderedCategories(s.data, true)
+  const s = useStore(), ui = useUi(), all = orderedCategories(s.data, true), box = useRef<HTMLDivElement>(null), [draft, setDraft] = useState<Order | null>(null), [held, setHeld] = useState('')
+  const stored: Order = all.map(g => ({ id: g.group.id, cats: g.cats.map(c => c.id) })), order = draft ?? stored, latest = useRef(order)
+  latest.current = order
   const put = (kind: 'group' | 'category', id: string, patch: Record<string, unknown>) => s.write([{ kind, id, patch }])
-  // Writes consecutive positions so that equal sort values cannot block a move
-  const shift = (kind: 'group' | 'category', list: { id: string }[], i: number, by: number) => {
-    const l = [...list], j = i + by
-    if (j < 0 || j >= l.length) return
-    ;[l[i], l[j]] = [l[j], l[i]]
-    s.write(l.map((x, sort) => ({ kind, id: x.id, patch: { sort } })))
+  // Writes only positions that differ
+  const save = (o: Order) => {
+    const changes: Change[] = []
+    o.forEach((g, i) => { if (s.data.group.get(g.id)?.sort !== i) changes.push({ kind: 'group', id: g.id, patch: { sort: i } }); g.cats.forEach((id, j) => { const c = s.data.category.get(id); if (c?.sort !== j || c.groupId !== g.id) changes.push({ kind: 'category', id, patch: { sort: j, groupId: g.id } }) }) })
+    if (changes.length) s.write(changes)
+  }
+  const middle = (e: Element) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }, rows = (q: string) => [...box.current!.querySelectorAll<HTMLElement>(q)]
+  // New order for a pointer height: the held entry follows the last one whose middle lies above the pointer
+  const place = (o: Order, id: string, group: boolean, y: number): Order => {
+    if (group) { const rest = o.filter(g => g.id !== id), above = rows('.edit-group').filter(e => e.dataset.id !== id && middle(e) < y).length; return [...rest.slice(0, above), o.find(g => g.id === id)!, ...rest.slice(above)] }
+    const last = rows('.edit-row').filter(e => e.dataset.id !== id && middle(e) < y).at(-1), to = last?.dataset.group ?? o[0].id, cats = o.find(g => g.id === to)!.cats.filter(c => c !== id)
+    return placeCategory(o, id, to, last && last.dataset.id !== to ? cats.indexOf(last.dataset.id!) + 1 : 0)
+  }
+  const drag = (e: ReactPointerEvent, id: string, group: boolean) => {
+    if (e.button) return
+    const scroller = box.current!.closest('.body')!, before = JSON.stringify(latest.current)
+    let y = e.clientY, moved = false
+    e.preventDefault(); (e.currentTarget as HTMLElement).focus(); setHeld(id)
+    const step = () => { const next = place(latest.current, id, group, y); if (JSON.stringify(next) !== JSON.stringify(latest.current)) { moved = true; latest.current = next; setDraft(next) } }
+    // Scrolls while the pointer is near the upper or lower edge
+    const timer = setInterval(() => { const r = scroller.getBoundingClientRect(), by = y < r.top + 50 ? -9 : y > r.bottom - 50 ? 9 : 0; if (by) { scroller.scrollTop += by; step() } }, 16)
+    const move = (m: PointerEvent) => { y = m.clientY; step() }
+    const end = (m: PointerEvent) => { clearInterval(timer); removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (m.type === 'pointerup' && moved && JSON.stringify(latest.current) !== before) save(latest.current); setDraft(null); setHeld('') }
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end)
+  }
+  // Arrow keys move the entry of the focused handle, categories also into the neighboring group
+  const key = (e: KeyboardEvent<HTMLButtonElement>, id: string, group: boolean) => {
+    const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+    if (!by) return
+    e.preventDefault()
+    const button = e.currentTarget, gi = order.findIndex(g => (group ? g.id === id : g.cats.includes(id))), g = order[gi], at = g.cats.indexOf(id) + by, next = order[gi + by]
+    if (group) { if (!next) return; const o = [...order]; o[gi] = next; o[gi + by] = g; save(o) } else if (at >= 0 && at < g.cats.length) save(placeCategory(order, id, g.id, at)); else if (next) save(placeCategory(order, id, next.id, by < 0 ? next.cats.length : 0))
+    setTimeout(() => (button.isConnected ? button : box.current?.querySelector<HTMLElement>(`.edit-row[data-id="${id}"] .handle`))?.focus())
   }
   const remove = (id: string, name: string) => {
     const used = [...s.data.tx.values()].filter(t => !t.deleted && (t.categoryId === id || t.splits?.some(p => p.categoryId === id))).length
     ui.toast(`${name} deleted${used ? `. ${used} transactions now need a category` : ''}`, put('category', id, { deleted: true }))
   }
+  const handle = (id: string, name: string, group: boolean) => <button className="handle" aria-label={`Move ${name}`} title="Drag, or use the arrow keys" onPointerDown={e => drag(e, id, group)} onKeyDown={e => key(e, id, group)}><Icon name="drag" /></button>
   return (
-    <Sheet title="Edit categories" onClose={onClose}>
-      {all.map(({ group, cats }, gi) => (
-        <div className="edit-group" key={group.id}>
-          <div className="edit-row strong"><input aria-label="Group name" defaultValue={group.name} onBlur={e => e.target.value.trim() && e.target.value !== group.name && put('group', group.id, { name: e.target.value.trim() })} />
-            <Tools up={() => shift('group', all.map(x => x.group), gi, -1)} down={() => shift('group', all.map(x => x.group), gi, 1)} hidden={!!group.hidden} hide={() => put('group', group.id, { hidden: !group.hidden })} remove={cats.length ? undefined : () => ui.toast(`${group.name} deleted`, put('group', group.id, { deleted: true }))} /></div>
-          {cats.map((c, i) => <div className="edit-row" key={c.id}><input aria-label="Category name" defaultValue={c.name} onBlur={e => e.target.value.trim() && e.target.value !== c.name && put('category', c.id, { name: e.target.value.trim() })} />
-            <Tools up={() => shift('category', cats, i, -1)} down={() => shift('category', cats, i, 1)} hidden={!!c.hidden} hide={() => put('category', c.id, { hidden: !c.hidden })} remove={() => remove(c.id, c.name)} /></div>)}
-          <AddName label={`Add to ${group.name}`} onAdd={name => put('category', newId(), { name, groupId: group.id, sort: cats.length, target: null })} />
-        </div>
-      ))}
+    <Sheet title="Edit categories" sub="Drag the handle to change the order or the group" onClose={onClose}>
+      <div className="edit-groups" ref={box}>{order.map(({ id: gid, cats }) => { const group = s.data.group.get(gid)!; return (
+        <div className={`edit-group ${held === gid ? 'held' : ''}`} key={gid} data-id={gid}>
+          <div className="edit-row strong" data-id={gid} data-group={gid}>{handle(gid, group.name, true)}<input aria-label="Group name" defaultValue={group.name} onBlur={e => e.target.value.trim() && e.target.value !== group.name && put('group', gid, { name: e.target.value.trim() })} />
+            <Tools hidden={!!group.hidden} hide={() => put('group', gid, { hidden: !group.hidden })} remove={cats.length ? undefined : () => ui.toast(`${group.name} deleted`, put('group', gid, { deleted: true }))} /></div>
+          {cats.map(id => { const c = s.data.category.get(id)!; return <div className={`edit-row ${held === id ? 'held' : ''}`} key={id} data-id={id} data-group={gid}>{handle(id, c.name, false)}<input aria-label="Category name" defaultValue={c.name} onBlur={e => e.target.value.trim() && e.target.value !== c.name && put('category', id, { name: e.target.value.trim() })} />
+            <Tools hidden={!!c.hidden} hide={() => put('category', id, { hidden: !c.hidden })} remove={() => remove(id, c.name)} /></div> })}
+          <AddName label={`Add to ${group.name}`} onAdd={name => put('category', newId(), { name, groupId: gid, sort: cats.length, target: null })} />
+        </div>) })}</div>
       <AddName label="Add group" onAdd={name => put('group', newId(), { name, sort: all.length })} />
     </Sheet>
   )
 }
-const Tools = ({ up, down, hidden, hide, remove }: { up: () => void; down: () => void; hidden: boolean; hide: () => void; remove?: () => void }) =>
-  <span className="tools"><button aria-label="Move up" onClick={up}><Icon name="up" /></button><button aria-label="Move down" onClick={down}><Icon name="down" /></button><button onClick={hide}>{hidden ? 'Show' : 'Hide'}</button>{remove && <button aria-label="Delete" onClick={remove}><Icon name="close" /></button>}</span>
+const Tools = ({ hidden, hide, remove }: { hidden: boolean; hide: () => void; remove?: () => void }) =>
+  <span className="tools"><button onClick={hide}>{hidden ? 'Show' : 'Hide'}</button>{remove && <button aria-label="Delete" onClick={remove}><Icon name="close" /></button>}</span>
 const AddName = ({ label, onAdd }: { label: string; onAdd: (name: string) => void }) => {
   const [v, setV] = useState('')
   return <form className="add" onSubmit={e => { e.preventDefault(); if (v.trim()) { onAdd(v.trim()); setV('') } }}><input aria-label={label} placeholder={label} value={v} onChange={e => setV(e.target.value)} /><button aria-label={label} disabled={!v.trim()}><Icon name="plus" /></button></form>

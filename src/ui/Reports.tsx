@@ -15,7 +15,7 @@ interface ChartProps { months: string[]; bars?: Series[]; lines?: Series[]; area
 const scale = (low: number, high: number) => { const span = Math.max(high - low, 1e-9), raw = span / 4, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * p).find(x => x >= raw)!; const from = Math.floor(low / step + 1e-9), to = Math.max(from + 1, Math.ceil(high / step - 1e-9)); return Array.from({ length: to - from + 1 }, (_, i) => (from + i) * step) }
 
 // Bars are stacked upward and downward from zero, lines lie on top
-function Chart({ months, bars = [], lines = [], area, reference, axis, tip, fill }: ChartProps) {
+export function Chart({ months, bars = [], lines = [], area, reference, axis, tip, fill }: ChartProps) {
   const ref = useRef<HTMLDivElement>(null), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const side = (i: number, s: 1 | -1) => bars.reduce((n, b) => n + Math.max(0, s * (b.values[i] ?? 0)), 0), dots = lines.flatMap(l => l.values).filter((v): v is number => v !== null)

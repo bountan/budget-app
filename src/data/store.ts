@@ -4,7 +4,7 @@ import { today } from '../core/dates'
 import { RateSeries, Rates } from '../core/fx'
 import { Data, Kind, Tx, emptyData, live } from '../core/types'
 
-export interface Change { kind: Kind; id: string; patch: Record<string, unknown> }
+export interface Change { kind: Kind; id: string; patch: Record<string, unknown>; at?: string }
 
 export class Store {
   data: Data = emptyData()
@@ -30,6 +30,8 @@ export class Store {
     this.notify()
     return undo
   }
+  // Automatic entries, which are not part of the undo history
+  enter(changes: Change[]) { this.apply(changes); this.notify() }
   past: Change[][] = []
   future: Change[][] = []
   undo() { const c = this.past.pop(); if (c) { this.future.push(this.apply(c)); this.notify() } }
@@ -70,3 +72,19 @@ export const lastCategory = (data: Data, payee: string): string | null => {
   if (p) for (const t of live(data.tx)) if (t.categoryId && !t.starting && t.payee.trim().toLowerCase() === p && (!best || t.date > best.date)) best = t
   return best?.categoryId ?? null
 }
+
+// Changes for several transactions at once. Entries to which the change does not apply are counted as skipped.
+export interface Bulk { changes: Change[]; skipped: number }
+const bulk = (list: Tx[], step: (t: Tx) => Record<string, unknown> | null): Bulk => { const changes = list.flatMap(t => { const patch = step(t); return patch ? [{ kind: 'tx' as const, id: t.id, patch }] : [] }); return { changes, skipped: list.length - changes.length } }
+// Tracking accounts and transfers between budget accounts have no category
+export const takesCategory = (data: Data, t: Tx) => data.account.get(t.accountId)?.kind !== 'tracking' && (!isTransfer(data, t) || data.account.get(data.tx.get(t.transferId!)!.accountId)?.kind === 'tracking')
+export const bulkCategory = (data: Data, list: Tx[], categoryId: string) => bulk(list, t => (takesCategory(data, t) ? { categoryId, splits: null, review: false } : null))
+// Amounts are not converted, so only accounts with the same currency are possible
+export const bulkAccount = (data: Data, list: Tx[], accountId: string) => {
+  const to = data.account.get(accountId)!
+  return bulk(list, t => (t.accountId === accountId || data.account.get(t.accountId)?.currency !== to.currency || isTransfer(data, t) ? null : { accountId, ...(to.kind === 'tracking' ? { categoryId: null, splits: null } : {}) }))
+}
+export const bulkApprove = (list: Tx[]) => bulk(list, t => (t.review ? { review: false } : null))
+export const bulkDelete = (data: Data, list: Tx[]): Bulk => ({ changes: [...new Map(list.flatMap(t => deleteTx(data, t)).map(c => [c.id, c])).values()], skipped: 0 })
+export const setMonthNote = (month: string, note: string): Change => ({ kind: 'settings', id: `note:${month}`, patch: { note } })
+export const monthNote = (data: Data, month: string) => data.settings.get(`note:${month}`)?.note ?? ''
