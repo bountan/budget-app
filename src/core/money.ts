@@ -47,6 +47,19 @@ export const parseAmount = (text: string, currency: string): number | null => {
   return Number.isSafeInteger(value) ? (negative ? -value : value) || 0 : null
 }
 
+// Reads typed digits as the smallest unit, so 300 becomes 3.00. Returns '' without digits, or when only zeros are left after deleting.
+export const typeCents = (text: string, currency: string, deleting = false) => {
+  const n = Number(text.replace(/\D/g, '').slice(0, 13)), sign = text.trim().startsWith('-') ? '-' : ''
+  return !/\d/.test(text) || (deleting && !n) ? sign : sign + editable(n, currency)
+}
+// Applies a keypad key to a calculation. Amounts are read as cents, numbers after * and / as typed.
+export const pressCents = (text: string, key: string, currency: string) => {
+  const last = text.match(/[\d.]*$/)![0], before = text.slice(0, text.length - last.length), factor = /[*/]$/.test(before)
+  if (key === 'back') return !last || factor ? text.slice(0, -1) : before + typeCents(last.slice(0, -1), currency, true)
+  if (factor) return key === '.' && last.includes('.') ? text : text + key
+  return key === '.' ? text : before + typeCents(last + key, currency)
+}
+
 // Evaluates short calculations such as 3100+200, 1200/12 or 3*89.50. A leading plus is added to the start value.
 export const calculate = (text: string, currency: string, start = 0): number | null => {
   const t = text.replace(/[\u2212\u2013]/g, '-').replace(/\u00d7/g, '*').replace(/\u00f7/g, '/').trim()

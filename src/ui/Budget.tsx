@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core/budget'
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
-import { calculate, editable, money, symbol, plain } from '../core/money'
+import { calculate, editable, money, pressCents, symbol, plain } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, orderedCategories, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
@@ -120,12 +120,12 @@ function BudgetedSheet({ c, month, onClose, onMove, onDetails }: { c: Category; 
   const s = useStore(), b = s.budget(month), r = monthResult(b, month), m = r.cats.get(c.id) ?? EMPTY, cur = b.currency, [text, setText] = useState(''), value = text ? calculate(text, cur, m.assigned) : m.assigned, x = status(c, m, month)
   // An unfinished calculation keeps showing the result of its complete part
   const next = value ?? calculate(text.replace(/[-+*/]+$/, ''), cur, m.assigned) ?? m.assigned, op = /[-+*/]/
-  const press = (k: string) => setText(k === 'back' ? text.slice(0, -1) : op.test(k) ? (text ? text.replace(/[-+*/]$/, '') : editable(m.assigned, cur)) + k : k === '.' && /\.\d*$/.test(text) ? text : text + k)
+  const press = (k: string) => setText(op.test(k) ? (text ? text.replace(/[-+*/]$/, '') : editable(m.assigned, cur)) + k : pressCents(text, k, cur))
   const quick = ([['Last month', 'assignedLast'], ['Spent last month', 'spentLast'], ['Average spent', 'avgSpent']] as [string, AutoOption][]).map(([label, o]) => [label, autoAssign(o, s.data, b, month, s.rates, new Set([c.id])).total] as const)
   const done = () => { if (next !== m.assigned) s.write([setAssigned(month, c.id, next, cur)]); onClose() }
   const available = m.available + next - m.assigned, ready = r.ready - next + m.assigned
   return (
-    <Sheet title={c.name} sub={`Budgeted in ${monthLabel(month)}`} onClose={onClose} foot={<div className="keypad">{['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '.', '0', 'back', '+'].map(k => <button key={k} aria-label={{ back: 'Delete digit', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus' }[k] ?? k} className={op.test(k) ? 'op' : ''} onClick={() => press(k)}>{k === 'back' ? <Icon name="back" /> : { '/': '\u00f7', '*': '\u00d7', '-': '\u2212' }[k] ?? k}</button>)}<button className="primary" onClick={done}>Done</button></div>}>
+    <Sheet title={c.name} sub={`Budgeted in ${monthLabel(month)}`} onClose={onClose} foot={<div className="keypad">{['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '.', '0', 'back', '+'].map(k => <button key={k} aria-label={{ back: 'Delete digit', '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus' }[k] ?? k} className={op.test(k) ? 'op' : ''} disabled={k === '.' && !/[*/][\d.]*$/.test(text)} onClick={() => press(k)}>{k === 'back' ? <Icon name="back" /> : { '/': '\u00f7', '*': '\u00d7', '-': '\u2212' }[k] ?? k}</button>)}<button className="primary" onClick={done}>Done</button></div>}>
       <div className="entry"><b className="num" aria-live="polite">{money(next, cur)}</b><small className="num">{op.test(text.slice(1)) ? text.replace(/\*/g, ' \u00d7 ').replace(/\//g, ' \u00f7 ').replace(/([-+])/g, ' $1 ') : '\u00a0'}</small></div>
       <div className="chips">{x.need > 0 && <button onClick={() => setText(editable(m.assigned + x.need, cur))}>Needed {money(m.assigned + x.need, cur)}</button>}{quick.map(([label, v]) => <button key={label} onClick={() => setText(editable(v, cur))}>{label} {money(v, cur)}</button>)}</div>
       <dl className="boxed"><div><dt>Available</dt><dd><span className={`pill num ${available < 0 ? 'red' : available ? 'green' : 'grey'}`}>{money(available, cur)}</span></dd></div><div><dt>Ready to budget</dt><dd><span className={`pill num ${ready < 0 ? 'red' : ready ? 'green' : 'grey'}`}>{money(ready, cur)}</span></dd></div></dl>

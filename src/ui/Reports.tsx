@@ -1,4 +1,5 @@
 // Reports with one figure, one chart and the values behind it, and a dashboard that combines parts of them.
+import { toTop } from './viewport'
 import { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MONTHS, addDays, addMonths, monthLabel, monthOf, monthRange, today } from '../core/dates'
 import { digits, money, plain, symbol } from '../core/money'
@@ -235,7 +236,7 @@ export function Reports({ overview, onReport, onBudget }: { overview: boolean; o
   const choose = (n: number) => { if (n === CUSTOM) { const start = span ? addMonths(until, 1 - span) : first; setCustom({ ...custom, [scope]: { from: start < first ? first : start, to: until < first ? first : until } }) } setSpan(n); setSingle(now) }
   const show = (r: Report) => { setReport(r); setPath([]); setOpen(false); setEdit(false); setSingle(now) }, [name, icon] = REPORTS[picked], c = report === 'dashboard' ? null : content(s, report, span, month, by, until, hidden, view, path.at(-1))
   const groups = useMemo(() => [...live(s.data.group).sort(bySort).map(g => ({ name: g.name, items: live(s.data.category).filter(x => x.groupId === g.id).sort(bySort) })), { name: '', items: [{ id: '', name: 'Without category' }] }], [s.version]), accounts = live(s.data.account).filter(a => c?.filters !== 'all' || a.kind !== 'tracking').sort(bySort)
-  const pick = (r: Report) => { onReport(); show(r); scrollTo(0, 0) }
+  const pick = (r: Report) => { onReport(); show(r); toTop() }
   return (
     <main className="reports">
       {overview && <Snapshot onBudget={onBudget} onReport={pick} tools={<><button className="tool text" onClick={() => setAdd(true)}><Icon name="plus" />Add widget</button><button className={`tool text ${edit ? 'on' : ''}`} onClick={() => setEdit(!edit)}><Icon name={edit ? 'check' : 'gear'} />{edit ? 'Done' : 'Edit'}</button></>} />}
@@ -246,7 +247,7 @@ export function Reports({ overview, onReport, onBudget }: { overview: boolean; o
           : null}
         {c && (!c.monthly || c.chart) && choice === CUSTOM && <CustomPeriod {...own} first={first} onChange={v => setCustom({ ...custom, [scope]: v })} />}
         {c?.filters === 'all' && <Filter name="categories" parts={groups} hidden={hidden.categories} onChange={categories => setHidden({ ...hidden, categories })} />}{c?.filters && <Filter name="accounts" parts={[{ name: '', items: accounts }]} hidden={hidden.accounts} onChange={v => setHidden({ ...hidden, accounts: v })} />}</div>}
-      {!c ? <Dashboard edit={edit} adding={add} closeAdd={() => setAdd(false)} onOpen={(r, w) => { onReport(); show(r); if (r !== 'category') setSpan(w.span, 'other'); if (r === 'worth') setView(w.view ?? 'columns', r); if (r === 'category') setView(w.view ?? 'radial', r); setBy(w.by ?? 'group'); setMonth(now); scrollTo(0, 0) }} /> : <>
+      {!c ? <Dashboard edit={edit} adding={add} closeAdd={() => setAdd(false)} onOpen={(r, w) => { onReport(); show(r); if (r !== 'category') setSpan(w.span, 'other'); if (r === 'worth') setView(w.view ?? 'columns', r); if (r === 'category') setView(w.view ?? 'radial', r); setBy(w.by ?? 'group'); setMonth(now); toTop() }} /> : <>
         <section className={`report ${c.side ? 'with-side' : ''} ${c.flat ? 'flat' : ''}`}><div>
           <div className="report-title">{path.length && c.focus ? <h2 className="crumbs"><button onClick={() => setPath([])}>{c.title}</button>{path.map((f, i) => <span key={i}><Icon name="right" />{i < path.length - 1 ? <button onClick={() => setPath(path.slice(0, i + 1))}>{f.name}</button> : f.name}</span>)}</h2> : <h2>{c.title}</h2>}{c.grouping && !(path.length && c.focus) && <Segments label="Group by" value={by} onChange={setBy} options={GROUPING} />}{c.views && <Views views={c.views} value={c.view} onChange={v => setView(v)} />}</div>{c.label ? <div className="headline"><div><p className="sub">{c.label}</p><p className="figure num">{c.figure}</p></div>{c.stats?.map(([k, v]) => <div key={k}><p className="sub">{k}</p><p className="figure num">{v}</p></div>)}</div> : <p className={`figure num ${c.tone ?? ''}`}>{c.figure}</p>}{(!c.chart || c.side) && report !== 'runway' && <p className="sub">{c.sub}</p>}
           {c.badge && <p className="sub"><em className={`badge-text ${c.badge[1]}`}>{c.badge[0]}</em> {c.badge[2]}</p>}

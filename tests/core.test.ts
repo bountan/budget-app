@@ -3,13 +3,14 @@ import { computeBudget, monthResult } from '../src/core/budget'
 import { addMonths, monthEnd, weekdayCount } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
-import { calculate, money, parseAmount } from '../src/core/money'
+import { calculate, money, parseAmount, pressCents, typeCents } from '../src/core/money'
 import { ageOfMoney, balanceHistory, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
 import { dates, dueChanges } from '../src/core/schedule'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
 import { readYnab } from '../src/core/ynab'
 import { unzip } from '../src/core/zip'
+import { measure } from '../src/ui/viewport'
 import { zip } from './zip'
 import { demoChanges, demoRates } from '../src/data/demo'
 import { toCsv } from '../src/core/export'
@@ -173,6 +174,16 @@ describe('bank files', () => {
 
 describe('planning and editing', () => {
   it('calculates in the amount keypad', () => { expect(calculate('3100+250', 'DKK')).toBe(335000); expect(calculate('2+3*4', 'DKK')).toBe(1400) })
+  it('reads typed digits as cents', () => {
+    expect(['3', '0.030', '0.300', '300', '-1250', '-', ''].map(x => typeCents(x, 'DKK'))).toEqual(['0.03', '0.30', '3.00', '3.00', '-12.50', '-', '']); expect(typeCents('300', 'JPY')).toBe('300')
+    expect([typeCents('3.0', 'DKK', true), typeCents('0.0', 'DKK', true)]).toEqual(['0.30', ''])
+    const keys = (l: string) => [...l].reduce((x, k) => pressCents(x, k === '<' ? 'back' : k, 'DKK'), ''), sum = (x: string, l: string) => [...l].reduce((y, k) => pressCents(y, k, 'DKK'), x)
+    expect(keys('30.0')).toBe('3.00'); expect(keys('300<')).toBe('0.30'); expect(keys('3<')).toBe('')
+    expect(calculate(sum('3.00+', '250'), 'DKK')).toBe(550); expect(calculate(sum('3.00*', '1.5'), 'DKK')).toBe(450); expect(calculate(sum('12.00/', '12'), 'DKK')).toBe(100)
+  })
+  it('separates a height that iOS did not restore from an open keyboard', () => {
+    const seen = new Map<number, number>(); expect(measure(seen, 390, 844)).toEqual({ full: 844, short: 0 }); expect(measure(seen, 390, 776)).toEqual({ full: 844, short: 68 }); expect(measure(seen, 390, 500)).toEqual({ full: 844, short: 0 }); expect(measure(seen, 844, 390)).toEqual({ full: 390, short: 0 })
+  })
   it('keeps month-end dates in shorter months', () => {
     expect(dates({ id: 's', start: '2026-01-31', every: 'month' } as never, '2026-04-30')).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30'])
   })

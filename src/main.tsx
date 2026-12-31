@@ -1,4 +1,5 @@
 // Entry point of the app: device storage, rates, sync and offline support.
+import { toTop, watchViewport } from './ui/viewport'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Backend } from './data/backend'
@@ -28,6 +29,7 @@ document.addEventListener('click', e => { const t = e.target; if (t instanceof H
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply())
 
 async function start() {
+  watchViewport()
   const root = createRoot(document.getElementById('root')!)
   let backend: Backend, sync!: Sync
   // The budget that was open last on this device
@@ -75,7 +77,7 @@ async function start() {
     sync.close(); old.detach(); await old.settled()
     backend = await open(pick)
     if (first) store.enter(first)
-    show(notice); sync.start(); scrollTo(0, 0)
+    show(notice); sync.start(); toTop()
     return old
   }
   const budgets: Services['budgets'] = {

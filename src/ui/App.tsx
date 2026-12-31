@@ -14,6 +14,7 @@ import { ImportSheet } from './Import'
 import { Reports } from './Reports'
 import { Page, Settings } from './Settings'
 import { TxList, TxSheet, useReview } from './Transactions'
+import { toTop } from './viewport'
 import { Field, Icon, UiContext, useServices, useStore } from './kit'
 
 type Tab = 'budget' | 'calendar' | 'transactions' | 'overview' | 'reports' | 'accounts'
@@ -24,7 +25,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[]) => { setToast({ text, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   useEffect(() => { if (notice) show(notice) }, [notice])
-  const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); scrollTo(0, 0) }
+  const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); toTop() }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('.lock')) return
@@ -67,7 +68,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
           {tab === 'calendar' && <Calendar onTx={setTx} onPlan={setPlan} />}
           {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} /></main>}
-          {tab === 'accounts' && <Accounts open={account} setOpen={id => { setAccount(id); scrollTo(0, 0) }} onTx={setTx} onImport={setBank} />}
+          {tab === 'accounts' && <Accounts open={account} setOpen={id => { setAccount(id); toTop() }} onTx={setTx} onImport={setBank} />}
           {(tab === 'overview' || tab === 'reports') && <Reports overview={tab === 'overview'} onReport={() => go('reports')} onBudget={() => { setMonth(monthOf(today())); go('budget') }} />}
           {s.preview && <p className="sample">Preview with invented data and sample exchange rates. Changes are lost on reload.</p>}
         </div>
