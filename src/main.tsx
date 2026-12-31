@@ -23,6 +23,8 @@ const approval = takeApproval()
 apply()
 startIcon()
 let handed = takeLink()
+// A click anywhere in a date field opens the calendar. Browsers without this function keep their own behavior.
+document.addEventListener('click', e => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'date' && !t.disabled) try { t.showPicker() } catch { t.focus() } })
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply())
 
 async function start() {

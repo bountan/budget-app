@@ -35,7 +35,7 @@ describe('bank connection', () => {
     // Nothing is imported before the assignment
     expect(txs(a)).toHaveLength(1)
     a.store.write([{ kind: 'account', id: 'a', patch: { bankId: 'hash-one', bankSince: day(30) } }]); await a.sync.run()
-    expect(txs(a).map((t: any) => [t.payee, t.amount, !!t.review])).toEqual([['Groceries', -12050, false], ['Employer', 100000, true], ['Bus', -2000, true], ['Bus', -2000, true]])
+    expect(txs(a).map((t: any) => [t.payee, t.amount, !!t.review])).toEqual([['Groceries', -12050, true], ['Employer', 100000, true], ['Bus', -2000, true], ['Bus', -2000, true]])
     await a.sync.run(); await b.sync.run(); expect(txs(b)).toEqual(txs(a))
     // Files are readable only with the key of the app
     const text = [...g.blobs.values()].join(); expect(text).not.toMatch(/Netto|Employer|DK0000|nkonto|Opsparing|1111/)

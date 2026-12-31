@@ -49,6 +49,8 @@ export interface Tx {
   apart?: string[]
   // Imported or entered automatically and not yet confirmed
   review?: boolean
+  // Bank entry that was recognized in this entry, and the values from before. It counts only while the entry waits for approval.
+  matched?: { entry: Partial<Tx>; was: Partial<Tx> } | null
   // Ids of receipt photos, which are stored separately from the records
   photos?: string[] | null
   tags?: string[] | null

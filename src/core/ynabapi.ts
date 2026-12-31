@@ -3,7 +3,7 @@ import { memoTags } from './tags'
 import { today } from './dates'
 import { digits } from './money'
 import { cleanPayee } from './payee'
-import { AccountKind, INCOME, Repeat, Split, Target } from './types'
+import { AccountKind, Data, INCOME, Repeat, Split, Target, live } from './types'
 import { YnabAccount, YnabResult } from './ynab'
 import { Write } from './import'
 
@@ -100,4 +100,21 @@ export function readPlan(plan: PlanDetail, newId: () => string, newTxId: (d: str
   if (lost) notes.push(`${lost} ${lost === 1 ? 'goal has' : 'goals have'} no equivalent in this app.`)
   if (once) notes.push(`${once} scheduled ${once === 1 ? 'transaction repeats' : 'transactions repeat'} in an interval that this app does not offer. Only the next date is entered.`)
   return { changes, balances: [...accounts.values()].map(a => ({ name: a.name, amount: a.sum, kind: a.kind, currency: a.currency })), transactions: rows.length, categories: [...cats.values()].filter(c => c && c !== INCOME).length, groups: groups.size, assignments, first, last, failed: 0, openTransfers, goals, schedules, notes, expected }
+}
+
+// Repeating and planned transactions of a YNAB budget for a budget that exists already. Accounts and categories are found by name.
+// Plans that exist already are left out, and plans of unknown accounts are counted as skipped.
+export function missingSchedules(result: PlanResult, data: Data, currency: string): { changes: Write[]; skipped: number; existing: number } {
+  const key = (v: unknown) => String(v ?? '').trim().toLowerCase(), named = <T extends { id: string; name: string }>(l: T[]) => new Map([...l].reverse().map(x => [key(x.name), x])), accounts = named(live(data.account).filter(a => !a.closed)), categories = named(live(data.category))
+  const names = new Map(result.changes.filter(c => c.kind === 'account' || c.kind === 'category').map(c => [c.id, key(c.patch.name)])), category = (id: unknown) => (!id || id === INCOME ? (id as string | null) ?? null : categories.get(names.get(id as string) ?? '')?.id ?? null)
+  const same = (x: { accountId?: unknown; toAccountId?: unknown; amount?: unknown; payee?: unknown; every?: unknown }) => [x.accountId, x.toAccountId ?? '', x.amount, key(x.payee), x.every].join('|'), known = live(data.schedule).map(same), changes: Write[] = []
+  let skipped = 0, existing = 0
+  for (const c of result.changes.filter(c => c.kind === 'schedule')) {
+    const from = accounts.get(names.get(c.patch.accountId as string) ?? ''), to = c.patch.toAccountId ? accounts.get(names.get(c.patch.toAccountId as string) ?? '') : null
+    // The amount of a planned transfer is always in the currency of the paying account
+    if (!from || to === undefined || (to && from.currency !== currency)) { skipped++; continue }
+    const splits = c.patch.splits as Split[] | null, patch = { ...c.patch, accountId: from.id, toAccountId: to?.id ?? null, categoryId: from.kind === 'tracking' ? null : category(c.patch.categoryId), splits: splits?.map(x => ({ ...x, categoryId: category(x.categoryId) })) ?? null, currency: from.currency === currency ? null : currency }, at = known.indexOf(same(patch))
+    if (at >= 0) { known.splice(at, 1); existing++ } else changes.push({ ...c, patch })
+  }
+  return { changes, skipped, existing }
 }

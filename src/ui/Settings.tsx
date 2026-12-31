@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { dateLabel, today } from '../core/dates'
 import { decode } from '../core/import'
 import { MAIN, currencyLabel, group, money } from '../core/money'
-import { AccountKind, INCOME, Rule, live } from '../core/types'
+import { REPEAT } from '../core/schedule'
+import { AccountKind, INCOME, Rule, Schedule, live } from '../core/types'
 import { reloadApp } from '../data/update'
 import { CurrencyChange, covered } from '../core/currency'
 import { cleanPayee, orderedRules, ruleFits } from '../core/payee'
 import { Kept, YnabAccount, YnabResult, bankAccounts, convertResult, guessLinks, isPlan, isRegister, keepBank, readYnab } from '../core/ynab'
-import { PlanDetail, PlanResult, PlanSummary, readPlan } from '../core/ynabapi'
+import { PlanDetail, PlanResult, PlanSummary, missingSchedules, readPlan } from '../core/ynabapi'
 import { isZip, unzip } from '../core/zip'
 import { loadPlan, loadPlans } from '../data/ynabapi'
 import { Change, newId, newTxId } from '../data/store'
@@ -117,10 +118,12 @@ async function saveBackup(sv: Services) {
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
 // Complete YNAB budget: files, overview with account settings, import
 function YnabPage() {
-  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & Partial<PlanResult> & { kept?: Kept } | null>(null), [way, setWay] = useState<'api' | 'file'>('api'), [token, setToken] = useState(''), [plans, setPlans] = useState<PlanSummary[] | null>(null), [detail, setDetail] = useState<PlanDetail | null>(null), [busy, setBusy] = useState(false), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [units, setUnits] = useState<Record<string, { currency: string; how: CurrencyChange }>>({}), [replace, setReplace] = useState(false), [target, setTarget] = useState<'replace' | 'new'>('replace'), [title, setTitle] = useState(''), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
+  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & Partial<PlanResult> & { kept?: Kept } | null>(null), [way, setWay] = useState<'api' | 'file'>('api'), [token, setToken] = useState(''), [plans, setPlans] = useState<PlanSummary[] | null>(null), [detail, setDetail] = useState<PlanDetail | null>(null), [busy, setBusy] = useState(false), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [units, setUnits] = useState<Record<string, { currency: string; how: CurrencyChange }>>({}), [replace, setReplace] = useState(false), [target, setTarget] = useState<'replace' | 'new'>('replace'), [title, setTitle] = useState(''), [part, setPart] = useState<'all' | 'plans'>('all'), ui = useUi(), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
   const plain = useMemo((): (YnabResult & Partial<PlanResult>) | null => (way === 'api' ? detail && readPlan(detail, newId, newTxId, chosen) : reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [way, detail, reg, plan, cur, chosen])
   const found = useMemo(() => plain && convertResult(plain, cur, units, s.rates), [plain, cur, units, s.rates]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
   const unrated = !!plain && Object.values(units).some(u => u.how === 'convert' && u.currency !== cur && !covered(s.rates, [cur, u.currency], plain.first))
+  // Only the repeating transactions, for a budget that was imported from a file
+  const open = useMemo(() => (way === 'api' && filled && plain?.schedules ? missingSchedules(plain as PlanResult, s.data, cur) : null), [way, plain, s.version, cur]), some = part === 'plans' && !!open
   const banks = useMemo(() => bankAccounts(s.data), [s.version]), joined = useMemo(() => (found && banks.length ? { ...guessLinks(found, s.data), ...links } : {}), [found, banks, links]), kept = useMemo(() => (found ? keepBank(found, s.data, joined) : null), [found, joined])
   const load = async (files: FileList | null) => {
     setError('')
@@ -172,7 +175,13 @@ function YnabPage() {
     <Field label="Budget currency in YNAB"><select id="ynab-currency" value={cur} onChange={e => { setCur(e.target.value); setChosen({}); setUnits({}) }}>{choices.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field></>}
     {error && <p className="note bad">{error}</p>}
     {way === 'file' && plan && !reg && <p className="note">The register file with the transactions is missing.</p>}
-    {found && <>
+    {open && <Segments label="Content" value={part} onChange={setPart} options={[['all', 'Complete budget'], ['plans', 'Only repeating transactions']]} />}
+    {some && <>{!open.changes.length && <p className="empty">No further repeating transactions in YNAB.</p>}
+      <ul className="ynab-plans">{open.changes.map(({ id, patch }) => { const x = patch as unknown as Schedule, a = s.data.account.get(x.accountId)!; return <li key={id}><span className="name">{x.toAccountId ? `Transfer to ${s.data.account.get(x.toAccountId)!.name}` : x.payee}<small>{REPEAT[x.every]}, next {dateLabel(x.start)}</small></span><b className="num">{money(x.amount, x.currency ?? a.currency)}</b></li> })}</ul>
+      {open.skipped > 0 && <p className="hint">{open.skipped} not possible: the account does not exist here under the same name, or a transfer is paid from an account in another currency.</p>}
+      {found?.notes?.filter(n => /scheduled/.test(n)).map(n => <p className="hint" key={n}>{n}</p>)}
+      {open.changes.length > 0 && <button className="primary" data-enter="off" onClick={() => ui.toast(`${open.changes.length} repeating ${open.changes.length === 1 ? 'transaction' : 'transactions'} added`, s.write(open.changes))}>Add {open.changes.length} to this budget</button>}</>}
+    {found && !some && <>
       <h3>{way === 'api' ? 'Found in YNAB' : 'Found in the file'}</h3>
       <dl><div><dt>Period</dt><dd>{found.first ? `${dateLabel(found.first)} to ${dateLabel(found.last)}` : 'No transactions'}</dd></div><div><dt>Transactions</dt><dd className="num">{group(String(found.transactions))}</dd></div><div><dt>Categories</dt><dd className="num">{found.categories} in {found.groups} groups</dd></div><div><dt>Budgeted amounts</dt><dd className="num">{plan || way === 'api' ? group(String(found.assignments)) : 'Plan file missing'}</dd></div>{found.goals !== undefined && <><div><dt>Goals</dt><dd className="num">{found.goals}</dd></div><div><dt>Scheduled transactions</dt><dd className="num">{found.schedules}</dd></div></>}{found.failed > 0 && <div><dt>Unreadable lines</dt><dd className="num">{found.failed}</dd></div>}</dl>
       <h3>Accounts</h3>
@@ -180,7 +189,7 @@ function YnabPage() {
         {b.currency !== cur && <Segments label={`Amounts of ${b.name}`} value={units[b.name]?.how ?? 'convert'} onChange={how => setUnit(b.name, { how })} options={[['convert', `Convert from ${cur}`], ['keep', `Already in ${b.currency}`]]} />}</li>)}</ul>
       {unrated && !busy && <p className="note bad">The exchange rates for the conversion are not available. {sv?.rateError()}</p>}
       {found.notes?.map(n => <p className="hint" key={n}>{n}</p>)}
-      {way === 'file' && <p className="hint">Not contained in a YNAB export: goals, scheduled transactions and closed accounts as such.</p>}
+      {way === 'file' && <p className="hint">Not contained in a YNAB export: goals, repeating transactions and closed accounts as such. Repeating transactions can be added afterwards with "Directly from YNAB".</p>}
       {filled && sv && <><h3>Import into</h3><Segments label="Import into" value={target} onChange={setTarget} options={[['replace', 'This budget'], ['new', 'New budget']]} /></>}
       {apart && <Field label="Name of the new budget"><input id="ynab-name" autoComplete="off" value={title} placeholder={label} onChange={e => setTitle(e.target.value)} /></Field>}
       {!apart && banks.length > 0 && <><h3>Entries from the bank</h3>

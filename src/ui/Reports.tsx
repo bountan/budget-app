@@ -12,7 +12,7 @@ const range = (m: string[]) => (m.length > 1 ? `${short(m[0])} - ${short(m.at(-1
 const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`
 interface Series { id?: string; name: string; color: string; values: (number | null)[] }
 // In charts with bars the note names only the part under the pointer, and totals are circles without a line.
-// share: the note of a part shows its share of the total. bare: the bars are the total, so the note has no name and nothing is highlighted. onPick receives the id of a selected part.
+// share: the note of a part shows its share of the total. bare: the bars are the total, so the note has no name, nothing is highlighted and no circle is needed. onPick receives the id of a selected part.
 interface ChartProps { months: string[]; bars?: Series[]; lines?: Series[]; area?: boolean; reference?: number; fill?: boolean; share?: boolean; bare?: boolean; onPick?: (id: string) => void; axis: (v: number, compact: boolean) => string; tip: (v: number) => string }
 
 // Rounded axis steps with as little empty space as possible
@@ -149,9 +149,9 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
   switch (report) {
     case 'worth': {
       const data = hidden?.accounts.size ? { ...s.data, account: new Map([...s.data.account].filter(([id]) => !hidden.accounts.has(id))) } : s.data, w = netWorth(data, b, s.rates, months).map(x => (x.month < b.first ? null : x)), v = w.map(x => x?.net ?? null), l = w.at(-1) ?? { net: 0, assets: 0, debts: 0 }, start = v.find(x => x !== null) ?? 0, change = l.net - start
-      const line = view === 'line', debts = w.some(x => x?.debts)
-      return { title: 'Net worth', figure: tip(l.net), sub: '', filters: 'accounts', views: WORTH_VIEWS, view: line ? 'line' : 'columns', stats: [...(debts ? [['Assets', tip(l.assets)], ['Debts', tip(-l.debts)]] as [string, string][] : []), ['Change in net worth', `${plus(change)}${start > 0 && change ? ` (${(change / start * 100).toFixed(1)}%)` : ''}`, change < 0 ? 'red' : change ? 'green' : '']], table: monthly('Net worth', v, tip, 'change'),
-        chart: line ? { ...base, area: true, lines: [{ name: 'Net worth', color: 'var(--chart)', values: v }] } : { ...base, bare: true, bars: [{ name: 'Net worth', color: 'var(--chart)', values: v }], lines: [{ name: 'Net worth', color: 'var(--ink)', values: v }] } }
+      const line = view === 'line'
+      return { title: 'Net worth', figure: tip(l.net), sub: '', filters: 'accounts', views: WORTH_VIEWS, view: line ? 'line' : 'columns', stats: [...(l.debts ? [['Assets', tip(l.assets)], ['Debts', tip(-l.debts)]] as [string, string][] : []), ['Change in net worth', `${plus(change)}${start > 0 && change ? ` (${(change / start * 100).toFixed(1)}%)` : ''}`, change < 0 ? 'red' : change ? 'green' : '']], table: monthly('Net worth', v, tip, 'change'),
+        chart: line ? { ...base, area: true, lines: [{ name: 'Net worth', color: 'var(--chart)', values: v }] } : { ...base, bare: true, bars: [{ name: 'Net worth', color: 'var(--chart)', values: v }] } }
     }
     case 'flow': {
       const left = total('income') - total('spending')
@@ -258,14 +258,14 @@ export function Reports({ overview, onReport, onBudget }: { overview: boolean; o
   )
 }
 
-// Greeting, open problems and three figures at the top of the overview
+// Title, open problems and three figures at the top of the overview
 function Snapshot({ onBudget, onReport, tools }: { tools: ReactNode; onBudget: () => void; onReport: (r: Report) => void }) {
-  const s = useStore(), b = s.budget(), cur = b.currency, now = monthOf(today()), last = addMonths(now, -1), m = b.months.get(now), ready = m?.ready ?? 0, over = m ? [...m.cats.values()].filter(c => c.available < 0).length : 0, hour = new Date().getHours()
+  const s = useStore(), b = s.budget(), cur = b.currency, now = monthOf(today()), last = addMonths(now, -1), m = b.months.get(now), ready = m?.ready ?? 0, over = m ? [...m.cats.values()].filter(c => c.available < 0).length : 0
   const spent = (month: string, day: string) => b.flows.filter(f => f.month === month && f.date.slice(8) <= day && f.categoryId !== INCOME).reduce((n, f) => n - f.amount, 0), out = spent(now, '31'), then = spent(last, today().slice(8)), [w0, w1] = netWorth(s.data, b, s.rates, [last, now])
   // good tells whether an increase is desirable
   const change = (v: number, old: number, good: boolean, text: string) => old > 0 && v !== old ? <p><em className={v > old === good ? 'green' : 'red'}>{v > old ? '\u2197' : '\u2198'} {Math.abs((v - old) / old * 100).toFixed(1)}%</em> {v > old ? '+' : ''}{money(v - old, cur)} {text}</p> : <p>{'\u00a0'}</p>
   return <>
-    <header className="greeting"><h1>{hour < 5 || hour > 17 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon'}</h1><span>{tools}</span>{(ready < 0 || over > 0) && <div>{ready < 0 && <button onClick={onBudget}>{money(-ready, cur)} more budgeted than available<Icon name="right" /></button>}{over > 0 && <button onClick={onBudget}>{over} {over === 1 ? 'category' : 'categories'} overspent<Icon name="right" /></button>}</div>}</header>
+    <header className="overview-head"><h1>Overview</h1><span>{tools}</span>{(ready < 0 || over > 0) && <div>{ready < 0 && <button onClick={onBudget}>{money(-ready, cur)} more budgeted than available<Icon name="right" /></button>}{over > 0 && <button onClick={onBudget}>{over} {over === 1 ? 'category' : 'categories'} overspent<Icon name="right" /></button>}</div>}</header>
     <section className="snapshot" aria-label="Snapshot"><button onClick={onBudget}><small>Ready to budget</small><b className={`num ${ready < 0 ? 'red' : ready > 0 ? 'green' : ''}`}>{money(ready, cur)}</b><p>{monthLabel(now)}</p></button><button onClick={() => onReport('category')}><small>Spent this month</small><b className="num">{money(out, cur)}</b>{change(out, then, false, 'vs this point last month')}</button><button onClick={() => onReport('worth')}><small>Net worth</small><b className="num">{money(w1.net, cur)}</b>{change(w1.net, w0.net, true, 'vs last month')}</button></section></>
 }
 

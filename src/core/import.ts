@@ -167,13 +167,17 @@ export const importedMemo = (r: { payee: string; memo: string }) => {
 
 export interface Write { kind: 'tx' | 'account' | 'group' | 'category' | 'assign' | 'rule' | 'schedule' | 'settings'; id: string; patch: Record<string, unknown> }
 // Changes for a confirmed import. keepBalance moves the opening balance in front of the imported history.
+// Entry for a bank row that has no counterpart
+const newEntry = (r: MatchedRow, account: Account): Partial<Tx> => ({ accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: importedMemo(r), categoryId: account.kind === 'tracking' ? null : r.categoryId, importKey: r.key, imported: cleanPayee(r.payee, r.memo), review: true, ...foreignAmount(r.payee, r.amount, account.currency) })
 export function importChanges(rows: MatchedRow[], account: Account, data: Data, newTxId: (date: string) => string, keepBalance: boolean): Write[] {
   const out: Write[] = []
   for (const r of rows) {
     if (r.state === 'match') {
       const t = data.tx.get(r.txId!)!
-      out.push({ kind: 'tx', id: t.id, patch: { importKey: t.importKey ?? r.key, imported: t.imported ?? cleanPayee(r.payee, r.memo), ...(t.payee || t.transferId ? {} : { payee: r.name }), ...(t.amount === r.amount ? {} : { amount: r.amount, ...(t.splits?.length ? { splits: scaleSplits(t.splits, r.amount) } : {}) }) } })
-    } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { accountId: account.id, date: r.date, amount: r.amount, payee: r.name, memo: importedMemo(r), categoryId: account.kind === 'tracking' ? null : r.categoryId, importKey: r.key, imported: cleanPayee(r.payee, r.memo), review: true, ...foreignAmount(r.payee, r.amount, account.currency) } })
+      // The recognized entry waits for approval, with everything that is needed to separate it again
+      const matched = { entry: newEntry(r, account), was: { importKey: t.importKey ?? null, imported: t.imported ?? null, payee: t.payee, amount: t.amount, splits: t.splits ?? null, review: !!t.review } }
+      out.push({ kind: 'tx', id: t.id, patch: { review: true, matched, importKey: t.importKey ?? r.key, imported: t.imported ?? cleanPayee(r.payee, r.memo), ...(t.payee || t.transferId ? {} : { payee: r.name }), ...(t.amount === r.amount ? {} : { amount: r.amount, ...(t.splits?.length ? { splits: scaleSplits(t.splits, r.amount) } : {}) }) } })
+    } else if (r.state === 'new') out.push({ kind: 'tx', id: newTxId(r.date), patch: { ...newEntry(r, account) } })
   }
   const opening = openingShift(rows, account, data)
   if (keepBalance && opening) out.push({ kind: 'tx', id: opening.tx.id, patch: { amount: opening.tx.amount - opening.sum, date: opening.date } })

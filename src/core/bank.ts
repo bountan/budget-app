@@ -3,7 +3,7 @@ import { addDays, dayNumber, isDate, monthOf, today } from './dates'
 import { ImportRow, MatchedRow, importChanges, importedMemo, matchRows } from './import'
 import { digits } from './money'
 import { cleanPayee, foreignAmount, payeeCore, ruleId } from './payee'
-import { Account, Data, live } from './types'
+import { Account, Data, Tx, live } from './types'
 
 export interface BankTx { ref: string | null; amount: string; currency: string; side: 'CRDT' | 'DBIT' | null; date: string | null; name: string; text: string[] }
 // Id is stable across renewed approvals. Digits are the last four of the account number.
@@ -80,4 +80,11 @@ export function bankChanges(data: Data, bank: BankData): BankWrite[] {
 export function suggestSince(data: Data, accountId: string): string {
   const own = live(data.tx).filter(t => t.accountId === accountId && t.date <= today()), last = own.reduce((d, t) => (t.date > d ? t.date : d), '')
   return !last ? addDays(today(), -30) : own.every(t => t.starting || t.date < last) ? addDays(last, 1) : last
+}
+
+// Splits a recognized entry into the entry from before and a separate one from the bank, which then waits for approval
+export function separate(t: Tx): { kind: 'tx'; id: string; patch: Record<string, unknown> }[] {
+  if (!t.matched) return []
+  const { entry, was } = t.matched, id = `${monthOf(entry.date!)}-bank-${digest(`${t.accountId}|${entry.importKey}`)}`
+  return [{ kind: 'tx', id: t.id, patch: { ...was, matched: null, apart: [...(t.apart ?? []), id] } }, { kind: 'tx', id, patch: { ...entry, deleted: false } }]
 }

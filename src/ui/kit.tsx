@@ -24,7 +24,7 @@ export function Sheet({ title, onClose, children, action, foot, sub, small }: { 
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose), [missing, setMissing] = useState('')
   close.current = onClose
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null, el = ref.current!
+    const before = document.activeElement as HTMLElement | null, ring = !!before?.matches(':focus-visible'), el = ref.current!
     el.focus()
     // Enter in a field triggers the main button. Forms submit by themselves.
     const enter = (e: KeyboardEvent) => {
@@ -47,7 +47,7 @@ export function Sheet({ title, onClose, children, action, foot, sub, small }: { 
       if (e.shiftKey && (a === f[0] || a === el)) { e.preventDefault(); f.at(-1)?.focus() } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0]?.focus() }
     }
     document.addEventListener('keydown', key)
-    return () => { document.removeEventListener('keydown', key); before?.focus?.() }
+    return () => { document.removeEventListener('keydown', key); if (!before?.isConnected) return; if (!ring) { before.dataset.quiet = ''; before.addEventListener('blur', () => delete before.dataset.quiet, { once: true }) } before.focus?.() }
   }, [])
   return (
     <div className="veil" onClick={e => e.target === e.currentTarget && onClose()}>
@@ -81,13 +81,13 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   )
 }
 
-export function CategorySelect({ data, value, onChange, id, income = true, label, available }: { data: Data; value: string | null; onChange: (v: string | null) => void; id: string; income?: boolean; label?: string; available?: (id: string) => string }) {
+export function CategorySelect({ data, value, onChange, id, income = true, label }: { data: Data; value: string | null; onChange: (v: string | null) => void; id: string; income?: boolean; label?: string }) {
   return (
     <select id={id} aria-label={label} value={value ?? ''} onChange={e => onChange(e.target.value || null)}>
       <option value="">Select category</option>
       {income && <option value={INCOME}>Income: Ready to budget</option>}
       {orderedCategories(data).filter(g => g.cats.length).map(({ group, cats }) =>
-        <optgroup key={group.id} label={group.name}>{cats.map(c => <option key={c.id} value={c.id}>{c.name}{available ? ` (${available(c.id)})` : ''}</option>)}</optgroup>)}
+        <optgroup key={group.id} label={group.name}>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>)}
     </select>
   )
 }

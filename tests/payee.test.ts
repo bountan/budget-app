@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { bankChanges, BankData } from '../src/core/bank'
+import { bankChanges, BankData, separate } from '../src/core/bank'
 import { importChanges, importedMemo, matchRows } from '../src/core/import'
 import { cleanPayee, findDuplicates, foreignAmount, mergePair, payeeCore, renameChanges, ruleId, similarPayee } from '../src/core/payee'
 import { addTag, allTags, byTag, isWord, joinMemo, memoParts, memoTags, readMemos, splitMemo, replaceTag } from '../src/core/tags'
 import { Store, deleteAccount } from '../src/data/store'
 import { Account, Data, INCOME, emptyData, live } from '../src/core/types'
-import { readGoal, readPlan } from '../src/core/ynabapi'
+import { missingSchedules, readGoal, readPlan } from '../src/core/ynabapi'
 import { addDays, today } from '../src/core/dates'
 import { plan } from './plan'
 import { changeCurrency, covered } from '../src/core/currency'
@@ -79,7 +79,7 @@ describe('bank import and existing entries', () => {
     const own = { categoryId: 'food', memo: 'With friends', tags: ['Trip'] }, d = apply(emptyData(), [acc('a', { bankId: 'b1', bankSince: '2026-11-01' }), tx('1', '2026-12-01', -12050, 'Corner bakery', own), tx('2', '2026-12-05', -9900, 'Groceries', own), tx('3', '2026-12-09', -20000, 'Train', { ...own, origAmount: -2500, origCurrency: 'CHF' }), tx('4', '2026-12-12', -5000, '', { splits: [{ categoryId: 'food', amount: -2000 }, { categoryId: 'fun', amount: -3000 }] }), tx('5', '2026-12-20', -7000, 'Museum', own)]), before = structuredClone(d.tx)
     const list: [string, string, string, string][] = [['1', '2026-12-04', '-120.50', 'CORNER BAKERY APS, Oslo Notanr C123'], ['2', '2026-12-06', '-99.00', 'SHOP 77'], ['3', '2026-12-11', '-203.40', 'Rail Ticket, Genf, CHF 25,00 Kurs 813,60 Notanr 2'], ['4', '2026-12-13', '-50.00', 'Club'], ['5', '2026-12-29', '-70.00', 'Garage']]
     apply(d, bankChanges(d, delivery(list))); const all = live(d.tx); expect(all).toHaveLength(6); expect(all.find(t => !before.has(t.id))).toMatchObject({ payee: 'Garage', review: true })
-    for (const id of ['1', '2', '3', '5']) { const { importKey, imported, amount, ...t } = d.tx.get(id)! as any, { amount: old, ...b } = before.get(id)! as any; expect(t).toEqual(b); if (id !== '3') expect(amount).toBe(old) }
+    for (const id of ['1', '2', '3', '5']) { const { importKey, imported, amount, review, matched, ...t } = d.tx.get(id)! as any, { amount: old, ...b } = before.get(id)! as any; expect(t).toEqual(b); expect(!!review).toBe(id !== '5'); if (id !== '3') expect(amount).toBe(old) }
     // Only an estimated foreign amount is replaced by the booked one
     expect(d.tx.get('3')!.amount).toBe(-20340); expect(d.tx.get('4')).toMatchObject({ payee: 'Club', date: '2026-12-12', splits: before.get('4')!.splits }); expect(bankChanges(d, delivery(list))).toEqual([])
   })
@@ -139,7 +139,24 @@ describe('currency of an account', () => {
   })
 })
 
+describe('recognized bank entries', () => {
+  it('wait for approval and can be separated', () => {
+    const d = apply(emptyData(), [acc('a'), tx('own', '2026-12-05', -5000, 'Green Shop', { categoryId: 'food' })]), a = d.account.get('a')!, row = { date: '2026-12-06', amount: -5000, payee: 'GREEN SHOP 12', memo: '', bankId: 'r1' }
+    apply(d, importChanges(matchRows([row], a, d), a, d, () => 'x', false)); expect(live(d.tx)).toHaveLength(1); expect(d.tx.get('own')).toMatchObject({ review: true, date: '2026-12-05', payee: 'Green Shop', matched: { entry: { date: '2026-12-06', amount: -5000 } } })
+    apply(d, separate(d.tx.get('own')!)); const [own, bank] = live(d.tx); expect(live(d.tx)).toHaveLength(2); expect(own).toMatchObject({ importKey: null, review: false, matched: null, payee: 'Green Shop' }); expect(bank).toMatchObject({ date: '2026-12-06', review: true })
+    // The next import knows the row, and the pair is no longer offered as a duplicate
+    expect(matchRows([row], a, d)[0].state).toBe('known'); expect(findDuplicates(d)).toEqual([])
+  })
+})
+
 describe('YNAB interface', () => {
+  it('adds only missing repeating transactions to a budget that exists', () => {
+    let n = 0; const r = readPlan(plan(k => addDays(today(), -k)) as any, () => `n${n++}`, d => `${d.slice(0, 7)}-${n++}`), d = apply(emptyData(), [acc('a', { name: 'everyday ' }), { kind: 'group', id: 'g', patch: { name: 'G' } }, { kind: 'category', id: 'c', patch: { name: 'Rent', groupId: 'g' } }])
+    const m = missingSchedules(r, d, 'DKK'); expect(m).toMatchObject({ skipped: 1, existing: 0, changes: [{ kind: 'schedule', patch: { accountId: 'a', categoryId: 'c', payee: 'Landlord', every: 'month', amount: -400000, currency: null } }] })
+    apply(d, m.changes); expect(missingSchedules(r, d, 'DKK')).toMatchObject({ skipped: 1, existing: 1, changes: [] })
+    // An account in another currency keeps the amount of YNAB as the original one
+    expect(missingSchedules(r, apply(emptyData(), [acc('a', { name: 'Everyday', currency: 'CHF' })]), 'DKK').changes[0].patch).toMatchObject({ currency: 'DKK', amount: -400000, categoryId: null })
+  })
   it('reads a complete budget', () => {
     let n = 0; const r = readPlan(plan(k => addDays(today(), -k)) as any, () => `n${n++}`, d => `${d.slice(0, 7)}-${n++}`), d = apply(emptyData(), r.changes), at = (name: string) => live(d.account).find(x => x.name === name)!, cat = (name: string) => live(d.category).find(x => x.name === name)!
     expect(live(d.account).map(x => [x.name, x.kind, x.closed])).toEqual([['Everyday', 'cash', false], ['Card', 'credit', false], ['Fund', 'tracking', true]]); for (const b of r.balances) expect(b.amount).toBe(r.expected[b.name])

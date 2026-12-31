@@ -92,7 +92,7 @@ export const bulkPayee = (data: Data, list: Tx[], payee: string): Bulk => {
   return { ...b, changes: [...b.changes, ...(b.changes.length ? rules.values() : [])] }
 }
 export const bulkTags = (list: Tx[], add: string[], remove: string[], known: string[]) => bulk(list, t => { const old = t.tags ?? [], tags = add.reduce((l, x) => addTag(l, x, known), old.filter(x => !remove.some(y => y.toLowerCase() === x.toLowerCase()))); return tags.join() === old.join() ? null : { tags } })
-export const bulkApprove = (list: Tx[]) => bulk(list, t => (t.review ? { review: false } : null))
+export const bulkApprove = (list: Tx[]) => bulk(list, t => (t.review ? { review: false, ...(t.matched ? { matched: null } : {}) } : null))
 export const bulkDelete = (data: Data, list: Tx[]): Bulk => ({ changes: [...new Map(list.flatMap(t => deleteTx(data, t)).map(c => [c.id, c])).values()], skipped: 0 })
 export const setMonthNote = (month: string, note: string): Change => ({ kind: 'settings', id: `note:${month}`, patch: { note } })
 export const monthNote = (data: Data, month: string) => data.settings.get(`note:${month}`)?.note ?? ''

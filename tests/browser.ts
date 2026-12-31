@@ -31,7 +31,7 @@ await b.c.setOffline(false); await b.p.waitForTimeout(500)
 await b.tab('Settings'); await b.p.click('.sheet >> text=Sync'); await b.p.waitForTimeout(500); await b.p.screenshot({ path: '/tmp/s/sync.png' }); await b.close()
 await a.tab('Settings'); await a.p.click('.sheet >> text=Sync'); await a.p.click('text=Sync now'); await a.p.waitForTimeout(700); await a.close(); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=Kiosk')
 // Imported rows wait for review, also on the second device
-await b.p.click('.banner'); await b.p.click('.tx-main >> nth=0'); await b.p.selectOption('#category', { index: 2 }); await b.p.click('.sheet footer .primary')
+await b.p.click('.banner'); await b.p.click('.tx-acts [aria-label=Edit] >> nth=0'); await b.p.selectOption('#category', { index: 2 }); await b.p.click('.sheet footer .primary')
 // A monthly payment planned for tomorrow appears in the calendar
 await a.p.click('.fab'); await a.p.fill('#amount', '20'); await a.p.fill('#payee', 'Phone plan'); await a.p.fill('#date', iso(-1)); await a.p.selectOption('#repeat', 'month'); await a.p.click('.sheet footer .primary')
 await a.tab('Calendar'); await a.p.waitForSelector('.planned >> text=Phone plan')
@@ -42,7 +42,7 @@ await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK');
 await a.p.click('.fab'); await a.p.selectOption('#currency', 'other'); await a.p.fill('#other-currency', 'vnd'); await a.p.fill('#amount', '90000'); await a.p.fill('#payee', 'Market'); await a.p.press('#payee', 'Enter'); await a.p.waitForSelector('text=No exchange rate for VND'); await a.p.fill('#booked', '3'); await a.p.press('#booked', 'Enter'); await a.p.waitForSelector('.sheet', { state: 'detached' }); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=-VND')
 await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK'); assert.deepEqual(await a.p.locator('#currency option').allInnerTexts(), ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD', 'Other']); await a.close()
 // Dashboard: a widget is removed, the others stay after a restart
-await a.tab('Overview'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.greeting >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
+await a.tab('Overview'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.overview-head >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
 await a.tab('Overview'); assert.equal(await a.p.locator('.widget').count(), widgets - 1); await a.tab('Reports')
 await a.p.click('.pick'); await a.p.click('[role=option] >> text=Money age'); await a.p.waitForSelector('.report >> text=Money age')
 await a.tab('Settings'); await a.p.screenshot({ path: '/tmp/s/settings.png' }); await a.p.click('text=Backup')

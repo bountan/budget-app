@@ -57,7 +57,7 @@ From an export file:
 4. "Import into" selects between this budget and a new one. Existing data is only replaced after the switch "Replace the current data" is set. A backup can be saved on the same page.
 5. Compare the balances shown at the end with YNAB.
 
-Accounts, category groups, categories, all transactions including transfers, and the budgeted amounts of every month are imported. A YNAB export does not contain goals or scheduled transactions.
+Accounts, category groups, categories, all transactions including transfers, and the budgeted amounts of every month are imported. A YNAB export does not contain goals or scheduled transactions. Repeating transactions can be added afterwards: "Directly from YNAB", then "Only repeating transactions". Accounts and categories are found by name, and existing entries stay unchanged.
 
 ### 5. Bank connection
 
@@ -96,7 +96,7 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 ## Bank transactions
 
 - The job runs three times a day and after a request from the app. Banks allow about four fetches per day. GitHub can start scheduled jobs late.
-- Only booked transactions are imported. They are marked for review, with the category of a payee rule or the last category of the payee.
+- Only booked transactions are imported. They are marked for review, with the category of a payee rule or the last category of the payee. Under "To review", each entry can be approved, edited or rejected. A rejected entry is not imported again. A bank entry that is recognized in an existing one is joined with it and waits for approval too. "Separate" makes two entries of it.
 - Every device imports the same delivery with the same identifiers, so nothing is doubled. Deleted entries do not return.
 - Opposite amounts of the same day in two connected budget accounts are joined as a transfer if there is only one candidate on each side.
 - "Check balance" starts with the booked balance delivered by the bank.
@@ -178,4 +178,4 @@ An update is a commit to the branch `main` of `budget-app`. After the run in the
 
 ## Development
 
-`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`, `node tests/link.ts`, `node tests/amounts.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
+`docs` is the finished build. The other files are the source code. With Node.js 22 or later: `npm install`, `npm run dev`, `npm test`, `npm run build`, `node tests/browser.ts`, `node tests/features.ts`, `node tests/bankrun.ts`, `node tests/budgets.ts`, `node tests/panel.ts`, `node tests/link.ts`, `node tests/amounts.ts`, `node tests/review.ts`. The job file is `src/bank.yml`. Sync can be moved to another service by implementing the interface `Remote` in `src/data/remote.ts`.
