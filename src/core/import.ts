@@ -138,7 +138,7 @@ export function matchRows(rows: ImportRow[], account: Account, data: Data, reimp
     if (hit) used.add(hit.id)
     return { ...r, key, state: hit ? 'known' : 'new', txId: hit?.id, name: payee, categoryId: categoryId ?? learned.get(payee.toLowerCase())?.c ?? (r.amount > 0 ? INCOME : null) }
   })
-  const like = (r: MatchedRow, t: Tx) => !!t.payee && [r.payee, r.name, cleanPayee(r.payee, r.memo)].some(p => similarPayee(p, t.payee))
+  const like = (r: MatchedRow, t: Tx) => [t.payee, t.imported].some(own => !!own && [r.payee, r.name, cleanPayee(r.payee, r.memo)].some(p => similarPayee(p, own)))
   const all = out.flatMap(r => r.state !== 'new' ? [] : open.filter(t => t.amount === r.amount && !used.has(t.id)).flatMap(t => {
     const gap = Math.abs(dayNumber(t.date) - dayNumber(r.date)), format = (k: string) => k.startsWith('id:'), other = !!t.importKey && format(t.importKey) !== format(r.key)
     // Entries from a file of another format are only equal on the same day
@@ -155,7 +155,7 @@ export function matchRows(rows: ImportRow[], account: Account, data: Data, reimp
 // Details of the bank text that the short name no longer contains
 export const importedMemo = (r: { payee: string; memo: string }) => r.memo || (cleanPayee(r.payee) === r.payee.replace(/\s+/g, ' ').trim() ? '' : r.payee.replace(/\s+/g, ' ').trim())
 
-export interface Write { kind: 'tx' | 'account' | 'group' | 'category' | 'assign' | 'rule'; id: string; patch: Record<string, unknown> }
+export interface Write { kind: 'tx' | 'account' | 'group' | 'category' | 'assign' | 'rule' | 'schedule' | 'settings'; id: string; patch: Record<string, unknown> }
 // Changes for a confirmed import. keepBalance moves the opening balance in front of the imported history.
 export function importChanges(rows: MatchedRow[], account: Account, data: Data, newTxId: (date: string) => string, keepBalance: boolean): Write[] {
   const out: Write[] = []

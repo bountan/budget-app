@@ -5,6 +5,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { github } from './github.ts'
+import { plan } from './plan.ts'
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
 export const server = http.createServer((q, r) => {
@@ -22,6 +23,11 @@ export async function device(wide = false) {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors })
     const h = await r.request().allHeaders(), x = await hub.get(r.request().url(), { method: r.request().method(), headers: { Authorization: h.authorization }, body: r.request().postData() ?? undefined } as any)
     await r.fulfill({ status: x.status, headers: { ...cors, 'content-type': 'application/json' }, body: await x.text() })
+  })
+  await c.route('https://api.ynab.com/**', r => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors })
+    const path = new URL(r.request().url()).pathname, ok = r.request().headers().authorization === 'Bearer ynab'
+    return r.fulfill({ status: ok ? 200 : 401, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(!ok ? { error: { detail: 'Unauthorized' } } : { data: path === '/v1/plans' ? { plans: [{ id: 'p1', name: 'Home' }, { id: 'p2', name: 'Other' }] } : { plan: plan(iso) } }) })
   })
   await c.route('https://api.frankfurter.dev/**', r => {
     const q = new URL(r.request().url()).searchParams, value: Record<string, number> = { DKK: 7.5, CHF: 0.9375, USD: 1.2 }, rows = []

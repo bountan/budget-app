@@ -172,3 +172,4 @@ textarea{font-size:14px;padding:7px 10px;border-radius:8px}.month-note{margin:2p
 a.primary,a.tool{text-decoration:none}a.tool{color:inherit}.note a{color:inherit;display:inline}.step-links{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 4px}.bank-accounts li{display:grid;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.pair-line{display:flex;justify-content:space-between;gap:10px}.pair-line .right{text-align:right}.pair-line small{display:block}.code{background:var(--soft);border-radius:10px;padding:12px;overflow-wrap:anywhere;user-select:all;font-size:14px}
 .rule .name{text-align:left;flex:1}.doubles li{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}.pair-line .name small{display:block;color:var(--dim)}.rows .switch{padding:6px 0 8px}
 @media (max-width:600px){.toolbar:has(.filters){flex-wrap:wrap}.toolbar:has(.filters) .search{flex:1 0 100%}}
+.steps a:not(.tool){color:var(--accent)}

@@ -6,7 +6,9 @@ import { MAIN, currencyLabel, group, money } from '../core/money'
 import { AccountKind, INCOME, Rule, live } from '../core/types'
 import { cleanPayee, orderedRules, ruleFits } from '../core/payee'
 import { Kept, YnabAccount, YnabResult, bankAccounts, guessLinks, isPlan, isRegister, keepBank, readYnab } from '../core/ynab'
+import { PlanDetail, PlanResult, PlanSummary, readPlan } from '../core/ynabapi'
 import { isZip, unzip } from '../core/zip'
+import { loadPlan, loadPlans } from '../data/ynabapi'
 import { Change, newId, newTxId } from '../data/store'
 import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
 import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
@@ -100,8 +102,8 @@ async function saveBackup(sv: Services) {
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
 // Complete YNAB budget: files, overview with account settings, import
 function YnabPage() {
-  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & { kept?: Kept } | null>(null), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
-  const found = useMemo(() => (reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [reg, plan, cur, chosen]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
+  const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & Partial<PlanResult> & { kept?: Kept } | null>(null), [way, setWay] = useState<'api' | 'file'>('api'), [token, setToken] = useState(''), [plans, setPlans] = useState<PlanSummary[] | null>(null), [detail, setDetail] = useState<PlanDetail | null>(null), [busy, setBusy] = useState(false), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [replace, setReplace] = useState(false), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
+  const found = useMemo((): (YnabResult & Partial<PlanResult>) | null => (way === 'api' ? detail && readPlan(detail, newId, newTxId, chosen) : reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [way, detail, reg, plan, cur, chosen]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
   const banks = useMemo(() => bankAccounts(s.data), [s.version]), joined = useMemo(() => (found && banks.length ? { ...guessLinks(found, s.data), ...links } : {}), [found, banks, links]), kept = useMemo(() => (found ? keepBank(found, s.data, joined) : null), [found, joined])
   const load = async (files: FileList | null) => {
     setError('')
@@ -114,28 +116,40 @@ function YnabPage() {
       if (!r && !p && wrong) setError(`${wrong.name} is not a register or plan file from YNAB.`)
     } catch (e) { setError(message(e)) }
   }
+  // A single budget is loaded at once, several are offered for selection
+  const ask = async (f: () => Promise<void>) => { setBusy(true); setError(''); try { await f() } catch (e) { setError(message(e)) } setBusy(false) }
+  const take = async (id: string) => { const d = await loadPlan(token.trim(), id); setChosen({}); setLinks({}); setCur(d.currency_format?.iso_code ?? cur); setDetail(d) }
+  const look = () => ask(async () => { setDetail(null); const l = await loadPlans(token.trim()); setPlans(l); if (l.length === 1) await take(l[0].id); else if (!l.length) throw new Error('This YNAB account contains no budget.') })
   const run = () => {
     if (!found?.transactions) return setError('No transactions could be read.')
     const gone: Change[] = replace ? (['account', 'group', 'category', 'tx', 'assign', 'schedule'] as const).flatMap(kind => live(s.data[kind] as Map<string, { id: string; deleted?: boolean }>).map(x => ({ kind, id: x.id, patch: { deleted: true } }))).concat([...s.data.settings.values()].filter(x => x.id !== 'main' && x.note).map(x => ({ kind: 'settings' as const, id: x.id, patch: { note: '' } } as never))) : []
-    s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes, ...(replace && kept ? kept.changes : [])]); setDone({ ...found, kept: replace && kept ? kept : undefined })
+    s.write([{ kind: 'settings', id: 'main', patch: { currency: cur } }, ...gone, ...found.changes, ...(replace && kept ? kept.changes : [])]); setToken(''); setDetail(null); setDone({ ...found, kept: replace && kept ? kept : undefined })
   }
   const set = (name: string, p: Partial<YnabAccount>) => setChosen({ ...chosen, [name]: { ...chosen[name], ...p } })
-  if (done) return <><p>{group(String(done.transactions))} transactions, {done.categories} categories and {group(String(done.assignments))} budgeted amounts imported.{done.failed > 0 && ` ${done.failed} lines could not be read.`}{done.openTransfers > 0 && ` ${done.openTransfers} transfers have no counterpart and appear without category.`}</p>
+  if (done) return <><p>{group(String(done.transactions))} transactions, {done.categories} categories and {group(String(done.assignments))} budgeted amounts imported.{done.goals !== undefined && ` ${done.goals} goals and ${done.schedules} scheduled transactions were added.`}{done.failed > 0 && ` ${done.failed} lines could not be read.`}{done.openTransfers > 0 && ` ${done.openTransfers} transfers have no counterpart and appear without category.`}</p>
     {!!done.kept && done.kept.merged + done.kept.added > 0 && <p>{done.kept.merged} bank entries were recognized in the YNAB data and joined with it. {done.kept.added} further bank entries were added.</p>}
-    <h3>Balances to compare with YNAB</h3><dl>{done.balances.map(b => <div key={b.name}><dt>{b.name}</dt><dd className="num">{money(b.amount, b.currency)}</dd></div>)}</dl></>
+    {done.notes?.map(n => <p className="hint" key={n}>{n}</p>)}
+    <h3>{done.expected ? `Balances compared with YNAB${done.kept?.added ? ', before the added bank entries' : ''}` : 'Balances to compare with YNAB'}</h3><dl>{done.balances.map(b => <div key={b.name}><dt>{b.name}{done.expected && <small>{done.expected[b.name] === b.amount ? 'Equal' : `YNAB shows ${money(done.expected[b.name], b.currency)}`}</small>}</dt><dd className="num">{money(b.amount, b.currency)}</dd></div>)}</dl></>
   return <>
-    <p>In the YNAB web app, open the menu at the top left and choose "Export Plan". The downloaded ZIP file can be selected here without unpacking it.</p>
+    <Segments label="Source" value={way} onChange={w => { setWay(w); setError(''); setChosen({}); setLinks({}) }} options={[['api', 'Directly from YNAB'], ['file', 'Export file']]} />
+    {way === 'api' && <>
+      <p>Loads the complete budget including goals, notes, scheduled transactions and closed accounts. YNAB itself is not changed.</p>
+      <ol className="steps"><li>Open the <a target="_blank" rel="noopener" href="https://app.ynab.com/settings/developer">developer settings of YNAB</a> and choose "New Token" under "Personal Access Tokens".</li><li>Copy the token and enter it here. It is used only for this import and is not stored.</li></ol>
+      <form onSubmit={e => { e.preventDefault(); if (!busy) token.trim() ? look() : setError('Enter the token.') }}><Field label="Personal access token"><input id="ynab-token" type="password" autoComplete="off" value={token} onChange={e => { setToken(e.target.value); setPlans(null); setDetail(null) }} /></Field><button className={detail ? 'plain' : 'primary'} disabled={busy}>{busy ? 'Loading' : detail ? 'Load again' : 'Load budget'}</button></form>
+      {plans && plans.length > 1 && <Field label="Budget"><select id="ynab-plan" disabled={busy} value={detail?.id ?? ''} onChange={e => e.target.value && ask(() => take(e.target.value))}><option value="">Select a budget</option>{plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}</>}
+    {way === 'file' && <><p>In the YNAB web app, open the menu at the top left and choose "Export Plan". The downloaded ZIP file can be selected here without unpacking it.</p>
     <Field label="YNAB export" hint="ZIP file, or the register and plan CSV files together"><input id="ynab-files" type="file" multiple accept=".zip,.csv,application/zip,text/csv" onChange={e => load(e.target.files)} /></Field>
-    <Field label="Budget currency in YNAB"><select id="ynab-currency" value={cur} onChange={e => { setCur(e.target.value); setChosen({}) }}>{choices.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
+    <Field label="Budget currency in YNAB"><select id="ynab-currency" value={cur} onChange={e => { setCur(e.target.value); setChosen({}) }}>{choices.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field></>}
     {error && <p className="note bad">{error}</p>}
-    {plan && !reg && <p className="note">The register file with the transactions is missing.</p>}
+    {way === 'file' && plan && !reg && <p className="note">The register file with the transactions is missing.</p>}
     {found && <>
-      <h3>Found in the file</h3>
-      <dl><div><dt>Period</dt><dd>{found.first ? `${dateLabel(found.first)} to ${dateLabel(found.last)}` : 'No transactions'}</dd></div><div><dt>Transactions</dt><dd className="num">{group(String(found.transactions))}</dd></div><div><dt>Categories</dt><dd className="num">{found.categories} in {found.groups} groups</dd></div><div><dt>Budgeted amounts</dt><dd className="num">{plan ? group(String(found.assignments)) : 'Plan file missing'}</dd></div>{found.failed > 0 && <div><dt>Unreadable lines</dt><dd className="num">{found.failed}</dd></div>}</dl>
+      <h3>{way === 'api' ? 'Found in YNAB' : 'Found in the file'}</h3>
+      <dl><div><dt>Period</dt><dd>{found.first ? `${dateLabel(found.first)} to ${dateLabel(found.last)}` : 'No transactions'}</dd></div><div><dt>Transactions</dt><dd className="num">{group(String(found.transactions))}</dd></div><div><dt>Categories</dt><dd className="num">{found.categories} in {found.groups} groups</dd></div><div><dt>Budgeted amounts</dt><dd className="num">{plan || way === 'api' ? group(String(found.assignments)) : 'Plan file missing'}</dd></div>{found.goals !== undefined && <><div><dt>Goals</dt><dd className="num">{found.goals}</dd></div><div><dt>Scheduled transactions</dt><dd className="num">{found.schedules}</dd></div></>}{found.failed > 0 && <div><dt>Unreadable lines</dt><dd className="num">{found.failed}</dd></div>}</dl>
       <h3>Accounts</h3>
       <ul className="ynab-accounts">{found.balances.map(b => <li key={b.name}><span className="name">{b.name}<small className="num">{money(b.amount, b.currency)}</small></span><select aria-label={`Type of ${b.name}`} value={b.kind} onChange={e => set(b.name, { kind: e.target.value as AccountKind })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label={`Currency of ${b.name}`} value={b.currency} onChange={e => set(b.name, { currency: e.target.value })}>{choices.map(c => <option key={c}>{c}</option>)}</select></li>)}</ul>
-      <p className="hint">YNAB exports one currency only. Another currency is correct only for accounts whose amounts were typed into YNAB in that currency. The numbers stay the same and are not converted.</p>
-      <p className="hint">Not contained in a YNAB export: goals, scheduled transactions and closed accounts as such.</p>
+      {found.notes?.map(n => <p className="hint" key={n}>{n}</p>)}
+      <p className="hint">YNAB uses one currency only. Another currency is correct only for accounts whose amounts were typed into YNAB in that currency. The numbers stay the same and are not converted.</p>
+      {way === 'file' && <p className="hint">Not contained in a YNAB export: goals, scheduled transactions and closed accounts as such.</p>}
       {banks.length > 0 && <><h3>Entries from the bank</h3>
         <p className="hint">Bank entries that already exist are compared with the YNAB data by amount, date and similar payee. Equal ones are joined, the others are kept, and the bank connection continues.</p>
         {banks.map(a => { const at = found.balances.find(b => joined[b.name] === a.id)?.name ?? ''; return <Field key={a.id} label={`Bank entries of ${a.name} belong to`}><select aria-label={`YNAB account for ${a.name}`} value={at} onChange={e => setLinks({ ...joined, ...(at ? { [at]: '' } : {}), ...(e.target.value ? { [e.target.value]: a.id } : {}) })}><option value="">No YNAB account: remove them</option>{found.balances.filter(b => b.currency === a.currency).map(b => <option key={b.name}>{b.name}</option>)}</select></Field> })}

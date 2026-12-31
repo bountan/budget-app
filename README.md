@@ -42,6 +42,15 @@ The passphrase cannot be recovered. If it is lost, the files in `budget-data` ar
 
 ### 4. Data from YNAB
 
+Directly from YNAB:
+
+1. In YNAB, open Account Settings, Developer Settings, and choose "New Token" under "Personal Access Tokens".
+2. In the app, open Settings, "Import from YNAB", enter the token and choose "Load budget". The token is used for this import only and is not stored. It can be deleted in YNAB afterwards.
+3. Check the overview and import. Goals, notes, scheduled transactions, splits, hidden categories and closed accounts are included. Goals without an equivalent and unusual intervals are listed on the page.
+4. The page compares the balance of every account with YNAB at the end.
+
+From an export file:
+
 1. In the YNAB web app, open the menu at the top left and export the plan (older versions: budget). YNAB saves a ZIP file.
 2. In the app, open Settings, "Import from YNAB", and select the ZIP file. Unpacking is not needed.
 3. Check the overview. Type and currency of every account can be changed before the import. YNAB exports all amounts in one currency, so another currency is correct only for accounts whose amounts were typed into YNAB in that currency.
@@ -121,6 +130,7 @@ Changes are sent about 8 seconds after an edit, and at once when the app moves t
 
 - Sync files are encrypted with AES-256-GCM. The key is derived from the passphrase with PBKDF2 (600 000 rounds). GitHub sees file names with months, file sizes and times.
 - Data on the device is not encrypted by the app. The device lock protects it.
+- The import from YNAB sends the token directly from the browser to api.ynab.com. Data is only read there.
 - Exchange rates are requested from frankfurter.dev. The request contains currency codes and dates, no amounts.
 - Bank transactions pass through Enable Banking and the GitHub job. The job encrypts them with a public key (RSA-OAEP, AES-256-GCM) before they are stored. The private key is part of the synced encrypted data. The job does not know the passphrase, and its log contains only numbers of accounts and transactions. Unencrypted in `budget-data`: technical identifiers of accounts and session, the end of the approval, the time of the last fetch and error messages.
 - The data repository keeps every earlier version. A backup file can be saved under Settings, Backup.
