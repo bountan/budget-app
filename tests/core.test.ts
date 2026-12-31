@@ -4,7 +4,7 @@ import { addMonths, monthEnd, weekdayCount } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
 import { calculate, money, parseAmount } from '../src/core/money'
-import { ageOfMoney, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
+import { ageOfMoney, balanceHistory, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
 import { dates, dueChanges } from '../src/core/schedule'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
@@ -107,6 +107,11 @@ describe('reports', () => {
     const d = build([...base, tx('s', '2025-09-01', 10000, INCOME, { starting: true }), ...['09', '10', '11', '12'].map(m => tx(`x${m}`, `2025-${m}-15`, -1000, 'c')), tx('n', '2026-01-10', -3000, 'c'), tx('p', '2025-09-05', 9000, null, { accountId: 'p' })]), r = runway(d, computeBudget(d, rates, '2026-01-20'), rates, ['2025-10', '2025-11', '2025-12', '2026-01'])
     // Two full months are not enough for the past, tracking accounts and the unfinished month do not count
     expect(r.map(x => x.length)).toEqual([null, 7, 6, 3]); expect(r[3]).toMatchObject({ cash: 3000, average: 1000 })
+  })
+  it('leaves out balances from before the first transaction of an account', () => {
+    const d = build([...base, tx('s', '2025-10-05', 500, INCOME, { starting: true }), tx('p', '2025-12-05', 900, null, { accountId: 'p' }), tx('q', '2025-12-20', -900, null, { accountId: 'p' })]), h = balanceHistory(d, computeBudget(d, rates, '2026-01-20'), rates, ['2025-10', '2025-11', '2025-12', '2026-01']), at = (id: string) => h.find(x => x.account.id === id)!.values
+    // An emptied account keeps its line, an account without transactions has none
+    expect(at('a')).toEqual([500, 500, 500, 500]); expect(at('p')).toEqual([null, null, 0, 0]); expect(at('b')).toEqual([null, null, null, null])
   })
   it('counts money moved to tracking accounts as saved', () => {
     const d = build([...base, tx('s', '2025-10-01', 10000, INCOME, { starting: true }), ...['10', '11', '12'].flatMap(m => [tx(`i${m}`, `2025-${m}-01`, 5000, INCOME), tx(`x${m}`, `2025-${m}-15`, -3000, 'c')]), tx('t', '2025-12-20', -1000, 'e', { transferId: 'u' }), tx('u', '2025-12-20', 1000, null, { accountId: 'p', transferId: 't' })]), r = savingsRate(d, computeBudget(d, rates, '2026-01-20'), ['2025-10', '2025-11', '2025-12'])

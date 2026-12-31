@@ -45,6 +45,8 @@ for (const [name, total] of [['Cash flow', 'Net'], ['Income vs expense', 'Net']]
 await p.click('.pick'); await p.click('[role=option] >> text=Net worth'); await p.waitForTimeout(250); const last = (await p.locator('.chart rect.part').last().boundingBox())!; assert.equal(await p.locator('.chart svg circle').count(), 0)
 await p.mouse.move(last.x + last.width / 2, last.y + last.height / 2); assert.match(await note(), /^-?kr\.\s[\d\s.]+\w{3} \d{4}$/); assert.equal(await p.locator('.chart .lit').count(), 0); assert.equal(await p.locator('.legend').count(), 0)
 await p.click('.views [aria-label=Line]'); assert.equal(await p.locator('.chart rect.part').count(), 0)
+// Account balances consist of the chart only
+await p.click('.pick'); await p.click('[role=option] >> text=Account balances'); await p.waitForSelector('.report h2 >> text=Account balances'); await p.waitForTimeout(150); assert.equal(await p.locator('.report-tables .report').count(), 0); assert.ok(await p.locator('.chart svg circle').count() > 0)
 // Payees are listed once
 await p.click('.pick'); await p.click('[role=option] >> text=By payee'); assert.equal(await p.locator('.hbars').count(), 0); assert.equal(await p.locator('.report').count(), 1); assert.ok(await p.locator('.report .shares li').count() > 0)
 // A figure in a widget of more than one row shows its chart

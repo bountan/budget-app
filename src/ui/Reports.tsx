@@ -81,7 +81,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   )
 }
 
-const REPORTS = { worth: ['Net worth', 'wallet'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], age: ['Money age', 'clock'] } as const
+const REPORTS = { worth: ['Net worth', 'wallet'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], age: ['Money age', 'clock'] } as const
 type Report = keyof typeof REPORTS
 const VIEWS: [string, string, string][] = [['radial', 'Radial', 'radial'], ['ring', 'Ring', 'ring'], ['bars', 'Bars', 'hbars'], ['tiles', 'Tiles', 'grid']], WORTH_VIEWS: [string, string, string][] = [['columns', 'Bars', 'chart'], ['line', 'Line', 'trend']]
 const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
@@ -187,7 +187,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'balances': {
       const h = balanceHistory(s.data, b, s.rates, months)
-      return { title: 'Balance history', figure: tip(h.reduce((n, x) => n + x.values.at(-1)!, 0)), sub: period, chart: { ...base, lines: h.slice(0, 8).map((x, i) => ({ name: x.account.name, color: color(i), values: x.values.map((v, k) => (months[k] < b.first ? null : v)) })) }, list: rows('Accounts', h.map(x => ({ id: x.account.id, name: x.account.name, amount: x.values.at(-1)! })), cur) }
+      return { title: 'Account balances', figure: tip(h.reduce((n, x) => n + (x.values.at(-1) ?? 0), 0)), sub: period, chart: { ...base, lines: h.filter(x => x.values.some(v => v !== null)).slice(0, 8).map((x, i) => ({ name: x.account.name, color: color(i), values: x.values })) }, list: rows('Accounts', h.map(x => ({ id: x.account.id, name: x.account.name, amount: x.values.at(-1) ?? 0 })), cur) }
     }
     case 'savings': {
       const all = savingsRate(s.data, b, months), end = all.at(-1)!, v = all.map(x => (x.rate === null ? null : Math.round(x.rate * 1000) / 10)), l = v.at(-1) ?? null
@@ -253,7 +253,7 @@ export function Reports({ overview, onReport, onBudget }: { overview: boolean; o
           {c.monthly && <div className="stepper"><button className="icon-button" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button><b>{monthLabel(month)}</b><button className="icon-button" aria-label="Next month" disabled={month >= now} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button></div>}
           {c.stats && !c.side && !c.label && <div className="figures">{c.stats.map(([k, v, t, mark]) => <div key={k}><small>{mark && <i style={{ background: mark }} />}{k}</small><b className={`num ${t ?? ''}`}>{v}</b></div>)}</div>}{c.empty && <p className="empty">{c.empty}</p>}{c.flat ? c.list : c.graphic?.(false)}{c.chart && <Chart {...c.chart} onPick={c.focus && (id => setPath([...path, c.focus!(id)]))} />}</div>
           {c.side && <div className="report-side">{c.stats && <div className="top-part"><small>{c.stats[0][0]}</small><b>{c.stats[0][1]}</b><small>{c.stats[1][1]} of the spending</small></div>}{c.list}</div>}</section>
-        <div className="report-tables">{c.table && <section className="report">{c.table}</section>}{c.list && !c.side && !c.focus && !c.flat && <section className="report">{c.list}</section>}</div></>}
+        <div className="report-tables">{c.table && <section className="report">{c.table}</section>}{c.list && !c.side && !c.focus && !c.flat && report !== 'balances' && <section className="report">{c.list}</section>}</div></>}
     </main>
   )
 }

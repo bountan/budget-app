@@ -81,9 +81,12 @@ export function byPayee(b: Budget, from: string, to: string, side: 'income' | 's
   for (const f of b.flows) if (f.month >= from && f.month <= to && (side === 'income' ? f.categoryId === INCOME && !f.tx.starting : f.categoryId !== INCOME)) { const k = f.tx.payee.trim(); sums.set(k, (sums.get(k) ?? 0) + (side === 'income' ? f.amount : -f.amount)) }
   return [...sums].filter(([, v]) => v > 0).map(([name, amount]) => ({ id: name, name, amount })).sort((x, y) => y.amount - x.amount)
 }
-// Month-end balance per open account
-export function balanceHistory(data: Data, b: Budget, rates: Rates, months: string[]): { account: Account; values: number[] }[] {
-  return live(data.account).filter(a => !a.closed).map(account => ({ account, values: months.map(m => { const end = monthEnd(m), at = end < b.today ? end : b.today; return convert(live(data.tx).filter(t => t.accountId === account.id && t.date <= end).reduce((n, t) => n + t.amount, 0), account.currency, b.currency, at, rates) }) }))
+// Month-end balance per open account, null for the months before its first transaction
+export function balanceHistory(data: Data, b: Budget, rates: Rates, months: string[]): { account: Account; values: (number | null)[] }[] {
+  return live(data.account).filter(a => !a.closed).map(account => {
+    const own = live(data.tx).filter(t => t.accountId === account.id), first = own.reduce((d, t) => (t.date < d ? t.date : d), '9')
+    return { account, values: months.map(m => { const end = monthEnd(m), at = end < b.today ? end : b.today; return first > end ? null : convert(own.filter(t => t.date <= end).reduce((n, t) => n + t.amount, 0), account.currency, b.currency, at, rates) }) }
+  })
 }
 // Share of income that is not spent, over the twelve months up to each month. Transfers to and from tracking accounts,
 // such as pension or investments, are neither income nor spending. Past months need three months of data.
