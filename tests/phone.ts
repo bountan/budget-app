@@ -21,6 +21,9 @@ await p.evaluate(() => document.documentElement.removeAttribute('style'))
 await p.selectOption('#currency', 'DKK'); await p.click('#amount'); const seen: string[] = []; for (const k of ['3', '0', '0', 'Backspace', 'Backspace', 'Backspace', '3', '5', '8', '0']) { await p.keyboard.press(k); seen.push(await amount()) }
 assert.deepEqual(seen, ['0.03', '0.30', '3.00', '0.30', '0.03', '', '0.03', '0.35', '3.58', '35.80'])
 await p.selectOption('#currency', 'CHF'); assert.equal(await p.innerText('.rate-line'), 'kr.\u00a0286.40, 1 CHF = 8.0000 DKK'); assert.equal(await p.locator('text=bank may').count(), 0); await p.screenshot({ path: '/tmp/s/phone-amount.png' })
+// The currency label never reaches into the amount
+for (const c of ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD']) { await p.selectOption('#currency', c); assert.ok(await p.evaluate(() => { const i = document.querySelector('.amount.big i')!, r = document.createRange(); r.selectNodeContents(i); return r.getBoundingClientRect().right + 4 <= i.nextElementSibling!.getBoundingClientRect().left }), c) }
+await p.selectOption('#currency', 'CHF')
 // The booked amount can be corrected, and the line then shows its rate
 await p.click('.rate-line'); await p.fill('#booked', '290.00'); await p.fill('#payee', 'Shop'); await p.click('.sheet footer .primary'); await a.tab('Transactions'); await p.click('.tx >> text=Shop'); assert.equal(await p.innerText('.rate-line'), 'kr.\u00a0290.00, 1 CHF = 8.1006 DKK'); await a.close()
 // Keypad of the budget: cents, factors as typed
