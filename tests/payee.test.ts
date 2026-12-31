@@ -9,6 +9,7 @@ import { missingSchedules, readGoal, readPlan } from '../src/core/ynabapi'
 import { addDays, today } from '../src/core/dates'
 import { plan } from './plan'
 import { changeCurrency, covered } from '../src/core/currency'
+import { readNote, readNotes, resultNotes } from '../src/core/fxnote'
 import { Rates } from '../src/core/fx'
 import { convertResult, guessLinks, keepBank, readYnab } from '../src/core/ynab'
 
@@ -93,11 +94,40 @@ describe('bank import and existing entries', () => {
   })
 })
 
+describe('FX notes', () => {
+  const note = 'locker | FX[-12.00CHF>-96.00DKK#261204]', rates = new Rates({ DKK: { '2026-12-01': 7.5 }, CHF: { '2026-12-01': 0.9375 }, CAD: { '2026-12-01': 1.5 } })
+  const setup = (currency: string, amount: number, patch = {}) => { const s = new Store(); s.setRates(rates.series); s.write([{ kind: 'settings', id: 'main', patch: { currency: 'DKK' } }, acc('a', { currency }), { kind: 'group', id: 'g', patch: { name: 'G' } }, { kind: 'category', id: 'c', patch: { name: 'C', groupId: 'g' } }, tx('1', '2026-12-05', amount, 'P', { memo: note, categoryId: 'c', ...patch })] as any); return s }
+  const run = (s: Store) => { const r = readNotes(s.data, s.rates); return { r, undo: s.write(r.changes), t: s.data.tx.get('1')!, spent: s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity } }
+  it('become original amounts', () => {
+    expect(readNote(note)).toMatchObject({ amount: -1200, currency: 'CHF', value: -9600, into: 'DKK', memo: 'locker' }); expect(readNote('FX[-12.00CHF>-96.00DKK#261204] FX[-1.00CHF>-8.00DKK#261204]')).toBeNull(); expect(readNote('FX[12]')).toBeNull()
+    const s = setup('DKK', -9600), x = run(s); expect(x.t).toMatchObject({ amount: -9600, origAmount: -1200, origCurrency: 'CHF', memo: 'locker' }); expect(x.spent).toBe(-9600); expect(readNotes(s.data, s.rates).changes).toEqual([]); s.write(x.undo); expect(s.data.tx.get('1')).toMatchObject({ memo: note, origAmount: null })
+  })
+  it('keep the budget exact in converted accounts', () => {
+    // 19.23 CAD are worth 96.15 DKK at the daily rate, while the budget contains 96.00
+    const s = setup('CAD', -1923, { origAmount: -9600, origCurrency: 'DKK' }), x = run(s); expect(x.t).toMatchObject({ amount: -1923, origAmount: -1200, origCurrency: 'CHF' }); expect(x.spent).toBe(-9600)
+    s.write([{ kind: 'tx', id: '1', patch: { amount: -2000 } }]); expect(s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity).toBe(-10000)
+    s.write([{ kind: 'tx', id: '1', patch: { amount: -1923 } }]); s.write(changeCurrency(s.data, 'a', 'DKK', 'convert', s.rates).changes); expect(s.data.tx.get('1')).toMatchObject({ amount: -9600, origAmount: -1200, origCurrency: 'CHF' })
+    s.write(changeCurrency(s.data, 'a', 'CAD', 'convert', s.rates).changes); expect(s.data.tx.get('1')).toMatchObject({ amount: -1920, origAmount: -1200, origCurrency: 'CHF' }); expect(s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity).toBe(-9600)
+  })
+  it('correct the booking in an account of the original currency', () => { const x = run(setup('CHF', -1203, { origAmount: -9600, origCurrency: 'DKK', splits: [{ categoryId: 'c', amount: -1203 }] })); expect(x.t).toMatchObject({ amount: -1200, origCurrency: null, splits: [{ amount: -1200 }] }); expect(x.spent).toBe(-9600) })
+  it('stay in the memo when they do not fit', () => { for (const s of [setup('DKK', -5000), setup('DKK', 9600), setup('EUR', -9600)]) expect(run(s).r).toEqual({ changes: [], skipped: 1 }) })
+  it('are read during a YNAB import', () => {
+    const csv = `"Account","Flag","Date","Payee","Category Group/Category","Category Group","Category","Memo","Outflow","Inflow","Cleared"\n"Card","","05/12/2026","Shop","G: C","G","C","${note} #trip","96.00","0.00","Cleared"\n"Card","","25/12/2026","Shop","G: C","G","C","","5.00","0.00","Cleared"\n`
+    let n = 0; const plain = readYnab(csv, null, 'DKK', () => `n${n++}`, d => `${d}-${n++}`), at = (to?: string) => resultNotes(to ? convertResult(plain, 'DKK', { Card: { currency: to, how: 'convert' } }, rates) : plain, rates), first = (r: any) => r.result.changes.find((c: any) => c.kind === 'tx' && c.patch.memo === 'locker')?.patch
+    expect(at().count).toBe(1); expect(first(at())).toMatchObject({ amount: -9600, origAmount: -1200, origCurrency: 'CHF', tags: ['trip'] }); expect(at().result.balances[0].amount).toBe(-10100)
+    expect(first(at('CAD'))).toMatchObject({ amount: -1920, origAmount: -1200, origCurrency: 'CHF', value: { amount: -9600, currency: 'DKK' } }); expect(first(at('CHF'))).toMatchObject({ amount: -1200, origCurrency: null })
+  })
+})
+
 describe('tags', () => {
   it('are single words and are read from memos', () => {
     expect(addTag([], 'summer trip', [])).toEqual(['summertrip']); expect(memoTags('#lake26 | FX[-10.00USD>-70.00DKK#250101]')).toEqual({ memo: 'FX[-10.00USD>-70.00DKK#250101]', tags: ['lake26'] })
     expect(memoTags('Lunch #work, with Kim #Work #lake2026')).toEqual({ memo: 'Lunch , with Kim'.replace(' ,', ','), tags: ['work', 'lake2026'] }); expect(memoTags('Invoice #4711 a#b')).toEqual({ memo: 'Invoice #4711 a#b', tags: [] }); expect(memoTags('#trip')).toEqual({ memo: '', tags: ['trip'] })
     const s = new Store(); s.write([acc('a'), tx('1', '2026-12-05', -5, 'P', { memo: 'Bus #trip', tags: ['work'] }), tx('2', '2026-12-05', -5, 'P', { memo: 'Bus' })] as any); s.write(readMemos(s.data)); expect(s.data.tx.get('1')).toMatchObject({ memo: 'Bus', tags: ['work', 'trip'] }); expect(readMemos(s.data)).toEqual([])
+  })
+  it('are found after punctuation, but not in references or links', () => {
+    expect(memoTags('#ham27 | FX[-19.00EUR>-141.00DKK#261231]')).toEqual({ memo: 'FX[-19.00EUR>-141.00DKK#261231]', tags: ['ham27'] })
+    expect(memoTags('Bus (#trip) ferry/#sea #sun! |#lake')).toEqual({ memo: 'Bus ferry/#sea !', tags: ['trip', 'sun', 'lake'] }); expect(memoTags('#trip: dinner')).toEqual({ memo: 'dinner', tags: ['trip'] }); expect(memoTags('DKK#abc https://a.b/#c &#x20;').tags).toEqual([])
   })
   it('stand in the memo as #words', () => {
     expect(joinMemo('Dinner', ['trip', 'two words'])).toBe('Dinner #trip'); expect(joinMemo('', ['trip'])).toBe('#trip'); expect([isWord('trip'), isWord('two words'), isWord('2026')]).toEqual([true, false, false])

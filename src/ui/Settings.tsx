@@ -17,6 +17,7 @@ import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
 import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
 import { BankPage, bankLabel } from './Bank'
 import { BudgetsPage } from './Budgets'
+import { readNotes, resultNotes } from '../core/fxnote'
 import { TagsPage } from './Tags'
 import { LockPage, lockLabel } from './Lock'
 import { Backend } from '../data/backend'
@@ -53,6 +54,7 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
         {sv && link('lock', 'App lock', lockLabel())}
         {link('rules', 'Payee names and rules', 'Rename payees and set categories automatically')}
         {link('tags', 'Tags')}
+        <FxNotes />
         {link('ynab', 'Import from YNAB', 'Complete budget with accounts, categories and transactions')}
         {sv && link('backup', 'Backup', sv.sync.copied && `Automatic, last on ${dateLabel(sv.sync.copied)}`)}
       </ul>
@@ -117,10 +119,17 @@ async function saveBackup(sv: Services) {
 
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
 // Complete YNAB budget: files, overview with account settings, import
+// Offers to read the FX notes of the present budget, as long as there are any
+function FxNotes() {
+  const s = useStore(), ui = useUi(), r = useMemo(() => readNotes(s.data, s.rates), [s.version]), n = r.changes.length
+  if (!n) return null
+  return <li><button id="fx-notes" onClick={() => ui.toast(`${n} original ${n === 1 ? 'amount' : 'amounts'} read`, s.write(r.changes))}><span className="name">Read original amounts from FX notes<small>{n} {n === 1 ? 'transaction' : 'transactions'}{r.skipped > 0 && `, ${r.skipped} without a match stay unchanged`}</small></span><Icon name="swap" /></button></li>
+}
+
 function YnabPage() {
   const s = useStore(), sv = useServices(), [cur, setCur] = useState(s.budget().currency), [reg, setReg] = useState(''), [plan, setPlan] = useState(''), [error, setError] = useState(''), [done, setDone] = useState<YnabResult & Partial<PlanResult> & { kept?: Kept } | null>(null), [way, setWay] = useState<'api' | 'file'>('api'), [token, setToken] = useState(''), [plans, setPlans] = useState<PlanSummary[] | null>(null), [detail, setDetail] = useState<PlanDetail | null>(null), [busy, setBusy] = useState(false), [links, setLinks] = useState<Record<string, string>>({}), [chosen, setChosen] = useState<Record<string, Partial<YnabAccount>>>({}), [units, setUnits] = useState<Record<string, { currency: string; how: CurrencyChange }>>({}), [replace, setReplace] = useState(false), [target, setTarget] = useState<'replace' | 'new'>('replace'), [title, setTitle] = useState(''), [part, setPart] = useState<'all' | 'plans'>('all'), ui = useUi(), old = { accounts: live(s.data.account).length, tx: live(s.data.tx).length, categories: live(s.data.category).length }, filled = old.accounts + old.tx + old.categories > 0
   const plain = useMemo((): (YnabResult & Partial<PlanResult>) | null => (way === 'api' ? detail && readPlan(detail, newId, newTxId, chosen) : reg ? readYnab(reg, plan || null, cur, newId, newTxId, chosen) : null), [way, detail, reg, plan, cur, chosen])
-  const found = useMemo(() => plain && convertResult(plain, cur, units, s.rates), [plain, cur, units, s.rates]), choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
+  const [notes, setNotes] = useState(true), base = useMemo(() => plain && convertResult(plain, cur, units, s.rates), [plain, cur, units, s.rates]), read = useMemo(() => base && resultNotes(base, s.rates), [base, s.rates]), found = notes && read ? read.result : base, choices = MAIN.includes(cur) ? MAIN : [...MAIN, cur]
   const unrated = !!plain && Object.values(units).some(u => u.how === 'convert' && u.currency !== cur && !covered(s.rates, [cur, u.currency], plain.first))
   // Only the repeating transactions, for a budget that was imported from a file
   const open = useMemo(() => (way === 'api' && filled && plain?.schedules ? missingSchedules(plain as PlanResult, s.data, cur) : null), [way, plain, s.version, cur]), some = part === 'plans' && !!open
@@ -187,6 +196,7 @@ function YnabPage() {
       <h3>Accounts</h3>
       <ul className="ynab-accounts">{found.balances.map(b => <li key={b.name}><span className="name">{b.name}<small className="num">{money(b.amount, b.currency)}</small></span><select aria-label={`Type of ${b.name}`} value={b.kind} onChange={e => set(b.name, { kind: e.target.value as AccountKind })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label={`Currency of ${b.name}`} value={b.currency} disabled={busy} onChange={e => setUnit(b.name, { currency: e.target.value })}>{choices.map(c => <option key={c}>{c}</option>)}</select>
         {b.currency !== cur && <Segments label={`Amounts of ${b.name}`} value={units[b.name]?.how ?? 'convert'} onChange={how => setUnit(b.name, { how })} options={[['convert', `Convert from ${cur}`], ['keep', `Already in ${b.currency}`]]} />}</li>)}</ul>
+      {read && read.count > 0 && <label className="switch"><input id="ynab-notes" type="checkbox" checked={notes} onChange={e => setNotes(e.target.checked)} /><span>Read original amounts from {read.count} FX {read.count === 1 ? 'note' : 'notes'}</span></label>}
       {unrated && !busy && <p className="note bad">The exchange rates for the conversion are not available. {sv?.rateError()}</p>}
       {found.notes?.map(n => <p className="hint" key={n}>{n}</p>)}
       {way === 'file' && <p className="hint">Not contained in a YNAB export: goals, repeating transactions and closed accounts as such. Repeating transactions can be added afterwards with "Directly from YNAB".</p>}

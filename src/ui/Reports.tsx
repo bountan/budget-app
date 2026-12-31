@@ -1,4 +1,5 @@
 // Reports with one figure, one chart and the values behind it, and a dashboard that combines parts of them.
+import { useGlide } from './glide'
 import { toTop } from './viewport'
 import { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MONTHS, addDays, addMonths, monthLabel, monthOf, monthRange, today } from '../core/dates'
@@ -43,8 +44,8 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
     return { x: cx(i), top: Math.min(a, z), width: thick, height: Math.abs(a - z) }
   }
   // The closest part within a few pixels, so that thin parts can be reached as well
-  const find = (e: ReactPointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, i = Math.floor((px - left) / band)
+  const find = (e: { clientX: number; clientY: number }) => {
+    const r = ref.current!.querySelector('svg')!.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, i = Math.floor((px - left) / band)
     if (i < 0 || i >= months.length) return null
     if (single && lines[0].values[i] !== null && Math.hypot(px - cx(i), py - y(lines[0].values[i]!)) < radius + 3) return { i, k: -1 }
     const near = bars.map((_, k) => { const b = box(i, k), dx = Math.max(0, Math.abs(px - b.x) - b.width / 2), dy = Math.max(0, Math.abs(py - b.top - b.height / 2) - Math.max(b.height / 2, 3)); return { k, h: b.height, d: dx + dy, ok: b.height >= 0.4 && dx <= Math.max(3, 9 - b.width / 2) && dy < 6 } }).filter(b => b.ok).sort((p, q) => p.d - q.d || p.h - q.h)[0]
@@ -55,6 +56,11 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   const armed = useRef(false), hit = part && part.i < months.length && (part.k < 0 ? single && lines[0].values[part.i] !== null : bars[part.k]) ? { ...part, ...box(part.i, part.k), series: part.k < 0 ? null : bars[part.k] } : null, note = hit && Math.min(Math.max(hit.x, 90), w - 90)
   // A single line has a note at its point, several lines have one list per month
   const point = at !== null && single && !sections && at < months.length && lines[0].values[at] !== null ? { x: cx(at), top: y(lines[0].values[at]!) } : null
+  useGlide(ref, (clientX, clientY) => {
+    if (sections) return setPart(find({ clientX, clientY }))
+    const i = Math.floor((clientX - ref.current!.getBoundingClientRect().left - left) / band)
+    if (i >= 0 && i < months.length) setAt(i)
+  })
   const pointer = sections ? {
     onPointerMove: (e: ReactPointerEvent<SVGSVGElement>) => { if (e.pointerType !== 'touch') { const p = find(e); if (p?.i !== part?.i || p?.k !== part?.k) setPart(p) } },
     onPointerDown: (e: ReactPointerEvent<SVGSVGElement>) => { const p = find(e); touch.current = e.pointerType === 'touch'; armed.current = !touch.current || (!!p && p.i === part?.i && p.k === part?.k); setPart(p) },
@@ -121,13 +127,20 @@ function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; vi
   const ref = useRef<HTMLDivElement>(null), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const good = all.filter(x => x.amount > 0), whole = good.reduce((n, x) => n + x.amount, 0), top = view === 'tiles' ? Math.max(7, good.filter(x => x.amount >= whole * 0.008).length) : 7, rest = good.slice(top).reduce((n, x) => n + x.amount, 0), list = [...good.slice(0, top), ...(rest ? [{ id: 'rest', name: 'All others', amount: rest }] : [])], total = Math.max(1, list.reduce((n, x) => n + x.amount, 0)), part = (x: SpendingRow) => { const p = x.amount / total * 100; return p < 1 ? '<1%' : `${Math.round(p)}%` }
-  const h = fill ? Math.max(70, tall) : w > 620 ? 440 : 300, named = w > 480 && h > 230, x = w / 2, y = h / 2, R = Math.max(30, Math.min(h / 2 - (named ? 34 : 6), w / 2 - (named ? 165 : 6))), inner = view === 'ring' ? R * 0.58 : R * 0.22, most = Math.max(1, ...list.map(k => k.amount)), hover = (i: number) => ({ onPointerEnter: () => setAt(i), onPointerDown: () => setAt(i) })
+  const h = fill ? Math.max(70, tall) : w > 620 ? 440 : 300, named = w > 480 && h > 230, x = w / 2, y = h / 2, R = Math.max(30, Math.min(h / 2 - (named ? 34 : 6), w / 2 - (named ? 165 : 6))), inner = view === 'ring' ? R * 0.58 : R * 0.22, most = Math.max(1, ...list.map(k => k.amount)), hover = (i: number) => ({ 'data-part': i, onPointerEnter: () => setAt(i), onPointerDown: () => setAt(i) })
   let sum = 0
   const slices = list.map((k, i) => { const a = view === 'ring' ? sum / total : i / list.length, z = view === 'ring' ? (sum += k.amount) / total : (i + 1) / list.length; return { k, i, a, z, r: view === 'ring' ? R : inner + Math.max(3, (R - inner) * k.amount / most) } })
+  // In a circle the direction from the center decides, so short parts are reached as well
+  useGlide(ref, (cx, cy) => {
+    const svg = ref.current!.querySelector('svg')
+    if (svg && slices.length) { const r = svg.getBoundingClientRect(), turn = (Math.atan2(cx - r.left - x, y - (cy - r.top)) / 2 / Math.PI + 1) % 1; return setAt(slices.find(s => turn < s.z)?.i ?? slices.length - 1) }
+    const e = document.elementFromPoint(cx, cy)?.closest<HTMLElement>('[data-part]')
+    if (e && ref.current!.contains(e)) setAt(Number(e.dataset.part))
+  })
   const paint = (i: number) => (list[i].id === 'rest' ? 'var(--other)' : view === 'tiles' ? shade(i) : color(i)), plates = view === 'tiles' ? tiles(list.map(k => k.amount), 0, 0, 100, 100, w / h) : []
   // The note stands on the part it describes
   const spot = at === null || !list[at] ? null : view === 'tiles' ? [(plates[at].x + plates[at].w / 2) / 100 * w, (plates[at].y + plates[at].h / 2) / 100 * h] : view === 'bars' ? null : point(x, y, (inner + slices[at].r) / 2, (slices[at].a + slices[at].z) / 2), left = spot && Math.min(Math.max(spot[0], 90), w - 90)
-  return <><div className={`chart shares-chart ${fill ? 'fill' : ''}`} ref={ref} onPointerLeave={() => setAt(null)}>
+  return <><div className={`chart shares-chart ${fill ? 'fill' : ''}`} ref={ref} onPointerDownCapture={() => setAt(null)} onPointerLeave={e => { if (e.pointerType !== 'touch') setAt(null) }}>
     {view === 'bars' ? <div className="hbars">{list.map((k, i) => <div key={k.id} {...hover(i)}><i style={{ width: `${k.amount / most * 100}%`, background: color(i) }} /><span>{k.name}, {part(k)}</span></div>)}</div>
       : view === 'tiles' ? <div className="tiles" style={{ height: h }}>{plates.map(t => <div key={t.i} style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }} {...hover(t.i)}><span className={list[t.i].id === 'rest' ? 'rest' : t.i < 7 ? `on-s${t.i + 1}` : ''} style={{ background: paint(t.i) }}>{t.w * w > 5200 && t.h * h > 4000 && <><b>{list[t.i].name}</b><small>{part(list[t.i])}</small></>}</span></div>)}</div>
         : <svg width={w} height={h} role="img" aria-label={list.map(k => `${k.name} ${part(k)}`).join(', ')}>{slices.map(({ k, i, a, z, r }) => {

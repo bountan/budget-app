@@ -6,6 +6,7 @@ import { Clock, Rec, autoStamp, isKnown, isRec, mergeRec, plainRec, recKey, shar
 import { BudgetList, HOME } from './budgets'
 import { Photos } from './photos'
 import { dueChanges } from '../core/schedule'
+import { readMemos } from '../core/tags'
 import { Change, Store } from './store'
 
 export interface Schema extends DBSchema { recs: { key: string; value: Rec }; meta: { key: string; value: any }; rates: { key: string; value: { currency: string; from: string; checked: string; days: Record<string, number> } } }
@@ -38,6 +39,7 @@ export class Backend {
     store.setRates(series); store.past = []; store.future = []
     b.rebuild(); b.adopt()
     store.onWrite = c => b.local(c)
+    b.readTags()
     // A second open tab applies the same records
     if (b.channel) b.channel.onmessage = e => { if (e.data?.clear) b.forget(e.data.clear); if (e.data?.recs) { for (const r of e.data.recs as Rec[]) b.take(mergeRec(b.recs.get(recKey(r)), r).rec); for (const x of e.data.dirty as string[]) if (!b.dirty.has(x)) b.mark(x); b.rebuild() } }
     return b
@@ -85,8 +87,15 @@ export class Backend {
     }
     this.save([...out.values()]).catch(() => this.onError('The change could not be stored on this device. Free storage may be needed.'))
     this.onDirty()
+    if (changes.some(c => String(c.patch.memo ?? '').includes('#'))) queueMicrotask(() => this.readTags())
   }
   onError: (text: string) => void = () => {}
+  // Moves #words of all memos into the tags, also those of imported entries and of other devices.
+  // The time stamps follow directly on the memo, so later edits on another device take precedence.
+  private readTags() {
+    const found = readMemos(this.store.data)
+    if (found.length) this.store.enter(found.map(c => ({ ...c, at: `${this.recs.get(recKey({ k: c.kind, id: c.id }))?.f.memo?.[1] ?? this.clock.next()}+`, after: true })))
+  }
   // Enters planned transactions whose date has been reached
   enterDue(today: string) { const c = dueChanges(this.store.data, today, this.store.rates); if (c.length) this.store.enter(c.map(x => ({ ...x, at: autoStamp(x.patch.date!) }))) }
 
@@ -114,6 +123,7 @@ export class Backend {
     if (ahead || [...this.recs.values()].some(r => shardOf(r.k, r.id) === shard && !seen.has(recKey(r)))) this.mark(shard)
     if (changed.length) { this.rebuild(); this.adopt() }
     await this.save(changed)
+    if (changed.length) this.readTags()
   }
   shard(name: string) { return [...this.recs.values()].filter(r => shardOf(r.k, r.id) === name).sort((a, b) => (recKey(a) < recKey(b) ? -1 : 1)) }
   allShards() { return [...new Set([...this.recs.values()].map(r => shardOf(r.k, r.id)))] }

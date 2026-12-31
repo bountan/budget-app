@@ -1,7 +1,7 @@
 // Phone layout: attached bottom bar, amounts typed as cents, conversion line.
 // Run after the build: node tests/phone.ts [path to Chrome]
 import assert from 'node:assert/strict'
-import { device, finish } from './device.ts'
+import { device, finish, iso } from './device.ts'
 
 const a = await device(), p = a.p, box = async (q: string) => (await p.locator(q).boundingBox())!, amount = () => p.inputValue('#amount')
 await p.click('text=Start with an empty budget'); await a.tab('Accounts'); await p.click('text=Add account'); await p.fill('#account-name', 'Main'); await p.click('text=Save account')
@@ -26,4 +26,24 @@ await p.click('.rate-line'); await p.fill('#booked', '290.00'); await p.fill('#p
 // Keypad of the budget: cents, factors as typed
 await a.tab('Budget'); assert.equal(await p.evaluate(() => document.querySelector('.view')!.scrollTop), 0)
 await p.click('[aria-label="Budgeted for Category 0"]'); for (const k of ['3', '0', '0', 'Multiply', '1', '.', '5']) await p.click(`.keypad [aria-label="${k}"]`); assert.match(await p.innerText('.entry b'), /4\.50/); await p.screenshot({ path: '/tmp/s/phone-keypad.png' })
+await a.close()
+// Tags of a memo that arrives with an import
+await a.tab('Accounts'); await p.click('main >> .card >> text=Main'); await p.click('text=Import bank file')
+await p.setInputFiles('#bank-file', { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date;Payee;Memo;Amount\n${iso(1)};Cinema;Film #lake | Row 4;-90.00\n`) }); await p.click('text=/^Import 1/')
+await a.tab('Transactions'); await p.waitForSelector('.tx:has-text("Cinema") .tag >> text=#lake'); assert.match(await p.innerText('.tx:has-text("Cinema") .memo'), /Film \| Row 4/)
+// A long press selects no text, and gliding moves the note from part to part without a tap
+for (const [i, v] of [['1', '50.00'], ['2', '80.00']]) { await p.click('.fab'); await p.selectOption('#currency', 'DKK'); await p.fill('#amount', v); await p.fill('#payee', 'Glide'); await p.selectOption('#category', { label: `Category ${i}` }); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' }) }
+const touch = await a.c.newCDPSession(p), send = (type: string, x?: number, y?: number) => touch.send('Input.dispatchTouchEvent', { type: type as any, touchPoints: x === undefined ? [] : [{ x, y: y! }] })
+await a.tab('Reports'); await p.click('.pick >> nth=0'); await p.click('[role=option] >> text=By category'); await p.click('.segments >> text=Categories'); await p.waitForSelector('.shares-chart svg'); await p.locator('.shares-chart').scrollIntoViewIfNeeded()
+const c = await box('.shares-chart'), mx = c.x + c.width / 2, my = c.y + c.height / 2, note = () => p.innerText('.tip'), top = () => p.evaluate(() => document.querySelector('.view')!.scrollTop), before = await top()
+await send('touchStart', mx + 45, my); await p.waitForTimeout(400); const first = await note(); await send('touchMove', mx + 20, my + 6); await send('touchMove', mx - 45, my + 12); await p.waitForTimeout(100); const second = await note(); await send('touchEnd'); await p.waitForTimeout(100)
+assert.notEqual(first, second); assert.equal(await note(), second); assert.equal(await top(), before); assert.equal(await p.evaluate(() => String(getSelection())), ''); await p.screenshot({ path: '/tmp/s/phone-glide.png' })
+assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.report')!).userSelect), 'none')
+// A vertical movement still scrolls
+const at = Math.min(my, 600); await send('touchStart', mx, at); for (let i = 1; i < 12; i++) { await send('touchMove', mx, at - i * 14); await p.waitForTimeout(16) } await send('touchEnd'); await p.waitForTimeout(300); assert.ok(await top() > before, `${await top()} ${before}`)
+// FX notes of existing entries are read on request, and the action can be undone
+await p.click('.tabs [aria-label="All transactions"]'); await p.click('.fab'); await p.selectOption('#currency', 'DKK'); await p.fill('#amount', '96.00'); await p.fill('#payee', 'Locker'); await p.fill('#memo', 'key | FX[-12.00CHF>-96.00DKK#261204]'); await p.selectOption('#category', { label: 'Category 1' }); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
+await a.tab('Settings'); await p.locator('#fx-notes').scrollIntoViewIfNeeded(); await p.screenshot({ path: '/tmp/s/phone-fx.png' }); await p.click('#fx-notes'); await p.waitForSelector('#fx-notes', { state: 'detached' }); await a.close()
+const locker = '.tx:has-text("Locker")'; assert.match(await p.innerText(locker), /-SFr\.\s12\.00\s*-kr\.\s96\.00[\s\S]*key/); assert.doesNotMatch(await p.innerText(locker), /FX/); await p.screenshot({ path: '/tmp/s/phone-list.png' })
+await p.click('.toast >> text=Undo'); assert.match(await p.innerText(locker), /FX\[/)
 await finish('Phone run')

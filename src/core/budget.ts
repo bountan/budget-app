@@ -25,6 +25,8 @@ export const convert = (minor: number, from: string, to: string, date: string, r
   return Math.round(minor * r * 10 ** (digits(to) - digits(from))) || 0
 }
 
+export const knownValue = (t: Tx, currency: string) => (t.value && t.value.currency === currency && t.value.of === t.amount ? t.value.amount : null)
+
 export function computeBudget(data: Data, rates: Rates, now: string, through?: string): Budget {
   const currency = data.settings.get('main')?.currency ?? 'DKK', missing = new Set<string>()
   const accounts = new Map(live(data.account).map(a => [a.id, a])), txs = live(data.tx).filter(t => accounts.has(t.accountId))
@@ -48,8 +50,8 @@ export function computeBudget(data: Data, rates: Rates, now: string, through?: s
     const otherAccount = other && !other.deleted ? accounts.get(other.accountId) : undefined
     if (otherAccount && otherAccount.kind !== 'tracking') continue
     // The original amount is exact when it is already in the budget currency
-    const exact = t.origCurrency === currency && t.origAmount != null
-    const total = exact ? t.origAmount! : convert(t.amount, a.currency, currency, t.date, rates, missing)
+    const exact = t.origCurrency === currency && t.origAmount != null ? t.origAmount : knownValue(t, currency)
+    const total = exact !== null ? exact : convert(t.amount, a.currency, currency, t.date, rates, missing)
     if (t.splits?.length) {
       let used = 0
       t.splits.forEach((s, i) => {

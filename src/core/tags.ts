@@ -6,11 +6,12 @@ import { Data, INCOME, Tx, live } from './types'
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 // A tag is one word
 export const cleanTag = (t: string) => t.replace(/[,;#\s]/g, '')
-// Words such as #trip in a memo. The sign has to start a word, and at least one letter is needed, so numbers and references are not tags.
-const HASH = /(^|\s)#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)(?=$|[\s,;.|])/gu
+// Words such as #trip in a memo. The sign may follow a space or punctuation, but not a letter, digit or part of a link.
+// At least one letter is needed, so numbers and references are not tags.
+const HASH = /(?<![\p{L}\p{N}_&/])#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)/gu
 export function memoTags(memo: string): { memo: string; tags: string[] } {
-  const tags = [...memo.matchAll(HASH)].reduce((l, m) => addTag(l, m[2], []), [] as string[])
-  return tags.length ? { memo: memo.replace(HASH, '$1').replace(/\s+/g, ' ').replace(/ (?=[,;.])/g, '').replace(/(\| ?)+\|/g, '|').replace(/^[\s|,;]+|[\s|,;]+$/g, ''), tags } : { memo, tags }
+  const tags = [...memo.matchAll(HASH)].reduce((l, m) => addTag(l, m[1], []), [] as string[])
+  return tags.length ? { memo: memo.replace(HASH, '').replace(/\(\s*\)|\[\s*\]/g, '').replace(/\s+/g, ' ').replace(/ (?=[,;.])/g, '').replace(/(\| ?)+\|/g, '|').replace(/^[\s|,;:]+|[\s|,;]+$/g, ''), tags } : { memo, tags }
 }
 // Memo and tags as one line of text and back. Known tags keep their spelling.
 export const isWord = (tag: string) => memoTags(`#${tag}`).tags[0] === tag
@@ -20,11 +21,17 @@ export const splitMemo = (text: string, known: string[] = []) => { const r = mem
 export const memoParts = (text: string): { text: string; tag: boolean }[] => {
   const out: { text: string; tag: boolean }[] = []
   let at = 0
-  for (const m of text.matchAll(HASH)) { const from = m.index + m[1].length; out.push({ text: text.slice(at, from), tag: false }, { text: `#${m[2]}`, tag: true }); at = from + m[2].length + 1 }
+  for (const m of text.matchAll(HASH)) { const from = m.index; out.push({ text: text.slice(at, from), tag: false }, { text: `#${m[1]}`, tag: true }); at = from + m[1].length + 1 }
   return [...out, { text: text.slice(at), tag: false }].filter(p => p.text)
 }
 // Moves the #words of all memos into the tags of the entry
-export const readMemos = (data: Data): { kind: 'tx' | 'schedule'; id: string; patch: { memo: string; tags: string[] } }[] => (['tx', 'schedule'] as const).flatMap(kind => live(data[kind] as Map<string, { id: string; memo?: string; tags?: string[] | null; deleted?: boolean }>).flatMap(x => { const r = memoTags(x.memo ?? ''); return r.tags.length ? [{ kind, id: x.id, patch: { memo: r.memo, tags: r.tags.reduce((l, t) => addTag(l, t, []), x.tags ?? []) } }] : [] }))
+export const readMemos = (data: Data): { kind: 'tx' | 'schedule'; id: string; patch: { memo: string; tags: string[] } }[] => {
+  let known: string[] | undefined
+  return (['tx', 'schedule'] as const).flatMap(kind => live(data[kind] as Map<string, { id: string; memo?: string; tags?: string[] | null; deleted?: boolean }>).flatMap(x => {
+    const r = x.memo?.includes('#') ? memoTags(x.memo) : null
+    return r?.tags.length ? [{ kind, id: x.id, patch: { memo: r.memo, tags: r.tags.reduce((l, t) => addTag(l, t, known ??= allTags(data).map(k => k.name)), x.tags ?? []) } }] : []
+  }))
+}
 export const hasTag = (t: { tags?: string[] | null }, tag: string) => !!t.tags?.some(x => same(x, tag))
 // All tags in use with the number of transactions, in alphabetical order
 export function allTags(data: Data): { name: string; count: number }[] {

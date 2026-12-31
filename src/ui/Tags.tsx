@@ -1,7 +1,7 @@
 // Entry field and list of tags.
 import { KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { addTag, allTags, cleanTag, isWord, memoParts, readMemos, replaceTag, splitMemo } from '../core/tags'
+import { addTag, allTags, cleanTag, isWord, memoParts, replaceTag, splitMemo } from '../core/tags'
 import { Field, Icon, useStore, useUi } from './kit'
 
 // Space, Enter or a comma adds the typed tag, Backspace in the empty field removes the last one
@@ -23,7 +23,7 @@ export function TagField({ id, value, onChange }: { id: string; value: string[];
 
 // Memo in which every #word is a tag. A word that starts with # offers the tags in use.
 export function MemoField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  const s = useStore(), input = useRef<HTMLInputElement>(null), back = useRef<HTMLDivElement>(null), [caret, setCaret] = useState(-1), [at, setAt] = useState(-1), before = caret < 0 ? '' : value.slice(0, caret), word = /(?:^|\s)#([^\s#,;]*)$/.exec(before)?.[1], q = word?.toLowerCase() ?? ''
+  const s = useStore(), input = useRef<HTMLInputElement>(null), back = useRef<HTMLDivElement>(null), [caret, setCaret] = useState(-1), [at, setAt] = useState(-1), before = caret < 0 ? '' : value.slice(0, caret), word = /(?<![\p{L}\p{N}_&/])#([^\s#,;]*)$/u.exec(before)?.[1], q = word?.toLowerCase() ?? ''
   const own = splitMemo(value).tags.map(t => t.toLowerCase()), fits = word === undefined ? [] : allTags(s.data).filter(t => isWord(t.name) && t.name.toLowerCase() !== q && !own.includes(t.name.toLowerCase()) && t.name.toLowerCase().includes(q)).sort((x, y) => Number(y.name.toLowerCase().startsWith(q)) - Number(x.name.toLowerCase().startsWith(q)) || y.count - x.count).slice(0, 6)
   const follow = () => { if (back.current && input.current) back.current.scrollLeft = input.current.scrollLeft }
   useLayoutEffect(follow)
@@ -47,10 +47,9 @@ export function MemoField({ id, value, onChange }: { id: string; value: string; 
 }
 
 export function TagsPage() {
-  const s = useStore(), ui = useUi(), tags = allTags(s.data), [edit, setEdit] = useState(''), [name, setName] = useState(''), clean = cleanTag(name), found = readMemos(s.data)
+  const s = useStore(), ui = useUi(), tags = allTags(s.data), [edit, setEdit] = useState(''), [name, setName] = useState(''), clean = cleanTag(name)
   const save = () => { if (clean !== edit) ui.toast('Tag renamed', s.write(replaceTag(s.data, edit, clean))); setEdit('') }
   return <>
-    {found.length > 0 && <button className="tool text" onClick={() => ui.toast(`Tags read from ${found.length} ${found.length === 1 ? 'memo' : 'memos'}`, s.write(found))}><Icon name="tag" />Read #words from {found.length} {found.length === 1 ? 'memo' : 'memos'}</button>}
     {!tags.length && <p className="empty">No tags yet.</p>}
     {tags.map(t => edit === t.name ? <div className="panel" key={t.name}><Field label="Name"><input id="tag-name" autoFocus value={name} onChange={e => setName(e.target.value)} /></Field><button className="primary" data-missing="Enter a name." disabled={!clean} onClick={save}>Save name</button><button className="plain center" onClick={() => setEdit('')}>Cancel</button></div>
       : <div className="rule" key={t.name}><button className="name" aria-label={`Rename tag ${t.name}`} onClick={() => { setEdit(t.name); setName(t.name) }}>#{t.name}<small>{t.count} {t.count === 1 ? 'transaction' : 'transactions'}</small></button><button className="icon-button" aria-label={`Delete tag ${t.name}`} onClick={() => ui.toast('Tag deleted', s.write(replaceTag(s.data, t.name)))}><Icon name="close" /></button></div>)}

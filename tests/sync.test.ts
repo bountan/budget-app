@@ -31,6 +31,18 @@ describe('sync', () => {
     expect([...g.blobs.values()].join()).not.toMatch(/Secret|payee/); expect([...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].filter(p => !p.startsWith('backups/')).sort()).toEqual(['README.md', 'data/2026-12.bin', 'data/core.bin', 'vault.json'])
     const w = g.writes; await a.sync.run(); await b.sync.run(); expect(g.writes).toBe(w)
   })
+  it('reads tags from stored, imported and received memos', async () => {
+    const g = github(), a = await device(g), b = await device(g), at = (d: any, id: string) => d.store.data.tx.get(id)
+    // An entry from before tags were read is found at the next start
+    a.store.onWrite = () => {}; const old = { k: 'tx', id: '2026-12-old', f: { memo: ['#ham27 | FX[-19.00EUR>-141.00DKK#261231]', '000000000000001-0000-a'], amount: [-5, '000000000000001-0000-a'] } }
+    await a.b.db.put('recs', old as any, 'tx|2026-12-old'); await a.b.settled(); const c = await device(g, a.name)
+    expect(at(c, '2026-12-old')).toMatchObject({ memo: 'FX[-19.00EUR>-141.00DKK#261231]', tags: ['ham27'] }); expect(c.store.past).toEqual([])
+    put(c, '2026-12-new', { memo: 'Bus #HAM27', amount: -1 }); await Promise.resolve(); expect(at(c, '2026-12-new')).toMatchObject({ memo: 'Bus', tags: ['ham27'] })
+    // A device that still holds the old text does not bring back a tag that was removed elsewhere
+    await join(c); c.store.write([{ kind: 'tx', id: '2026-12-old', patch: { tags: [] } }]); await c.sync.run()
+    await b.b.merge('2026-12', [old as any]); expect(at(b, '2026-12-old').tags).toEqual(['ham27']); await b.sync.connect('o/data', 'good', 'correct horse battery', 'merge'); await b.sync.run(); await c.sync.run()
+    expect([at(b, '2026-12-old').tags, at(c, '2026-12-old').tags]).toEqual([[], []]); expect(state(b)).toBe(state(c)); const w = g.writes; await b.sync.run(); await c.sync.run(); expect(g.writes).toBe(w)
+  })
   it('combines offline edits of different fields and survives a restart', async () => {
     const g = github(), a = await device(g), b = await device(g)
     put(a, '2026-12-x', { payee: 'P', memo: '', amount: 1 }); await join(a); await join(b)

@@ -39,6 +39,10 @@ export interface Tx {
   transferId?: string | null
   // Amount and currency at the point of sale when they differ from the account currency
   origAmount?: number | null; origCurrency?: string | null
+  // Known value in another currency, exact for the budget as long as the booked amount equals of
+  value?: { amount: number; currency: string; of: number } | null
+  // Note from which the original amount was read
+  fx?: string | null
   splits?: Split[] | null
   // Marks an opening balance, which is assignable but is not reported as income
   starting?: boolean

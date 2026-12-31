@@ -1,5 +1,5 @@
 // Change of the currency of an account that already contains transactions.
-import { convert } from './budget'
+import { convert, knownValue } from './budget'
 import { addDays, today } from './dates'
 import { digits } from './money'
 import { Rates } from './fx'
@@ -20,9 +20,9 @@ export function changeCurrency(data: Data, id: string, to: string, how: Currency
   let balance = 0
   const changes: Converted['changes'] = [{ kind: 'account', id, patch: { currency: to, checked: null, ...(a.loan ? { loan: { ...a.loan, payment: latest(a.loan.payment), extra: latest(a.loan.extra) } } : {}) } }]
   for (const t of live(data.tx)) if (t.accountId === id) {
-    const exact = how === 'convert' && t.origCurrency === to && t.origAmount != null, amount = exact ? t.origAmount! : value(t.amount, t.date), mate = t.transferId ? data.tx.get(t.transferId) : undefined, inside = !!mate && !mate.deleted && a.kind !== 'tracking' && data.account.get(mate.accountId)?.kind !== 'tracking'
+    const known = how === 'convert' ? knownValue(t, to) : null, exact = how === 'convert' && t.origCurrency === to && t.origAmount != null, amount = exact ? t.origAmount! : known ?? value(t.amount, t.date), mate = t.transferId ? data.tx.get(t.transferId) : undefined, inside = !!mate && !mate.deleted && a.kind !== 'tracking' && data.account.get(mate.accountId)?.kind !== 'tracking'
     // The former amount stays as original amount, so that the categories keep the same values
-    const orig = inside ? { origAmount: null, origCurrency: null } : how === 'convert' ? (!t.origCurrency || t.origCurrency === to || from === base ? { origAmount: t.amount, origCurrency: from } : {}) : t.origCurrency === to ? { origAmount: null, origCurrency: null } : {}
+    const orig = inside ? { origAmount: null, origCurrency: null } : how === 'convert' ? (!t.origCurrency || t.origCurrency === to ? { origAmount: t.amount, origCurrency: from } : from === base ? { value: { amount: t.amount, currency: from, of: amount } } : base && knownValue(t, base) !== null && to !== base ? { value: { amount: knownValue(t, base), currency: base, of: amount } } : {}) : t.origCurrency === to ? { origAmount: null, origCurrency: null } : {}
     balance += amount
     changes.push({ kind: 'tx', id: t.id, patch: { amount, ...orig, ...(t.splits?.length ? { splits: scaleSplits(t.splits, amount) } : {}) } })
   }
