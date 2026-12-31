@@ -39,8 +39,8 @@ async function start() {
   navigator.storage?.persist?.().catch(() => {})
   const enterDue = () => backend.enterDue(today())
   let rateError = '', signature = ''
-  const refreshRates = async (extra: string[] = [], force = false) => {
-    try { await updateRates(backend, extra, force); rateError = '' } catch (e) { rateError = `Exchange rates could not be updated. ${navigator.onLine ? (e instanceof Error ? e.message : String(e)) : 'The device is offline.'}` }
+  const refreshRates = async (extra: string[] = [], force = false, since = '') => {
+    try { await updateRates(backend, extra, force, undefined, since); rateError = '' } catch (e) { rateError = `Exchange rates could not be updated. ${navigator.onLine ? (e instanceof Error ? e.message : String(e)) : 'The device is offline.'}` }
     store.notify()
     enterDue()
   }

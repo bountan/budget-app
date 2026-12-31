@@ -53,7 +53,7 @@ From an export file:
 
 1. In the YNAB web app, open the menu at the top left and export the plan (older versions: budget). YNAB saves a ZIP file.
 2. In the app, open Settings, "Import from YNAB", and select the ZIP file. Unpacking is not needed.
-3. Check the overview. Type and currency of every account can be changed before the import. YNAB exports all amounts in one currency, so another currency is correct only for accounts whose amounts were typed into YNAB in that currency.
+3. Check the overview. Type and currency of every account can be changed before the import. For another currency, choose whether the amounts are converted or already in that currency.
 4. "Import into" selects between this budget and a new one. Existing data is only replaced after the switch "Replace the current data" is set. A backup can be saved on the same page.
 5. Compare the balances shown at the end with YNAB.
 
@@ -110,6 +110,13 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - A YNAB import compares existing bank entries with the YNAB data. Equal ones are joined, the others are added, and the bank connection continues with the assigned YNAB account.
 - Several transactions: check boxes on a computer (Shift selects a range, Ctrl or Cmd a single entry), "Select" on a phone.
 
+## Currency of an account
+
+- YNAB has one currency for all accounts. During the import, or later under "Edit account", an account can move to another currency.
+- "Convert": the amounts are converted at the ECB rate of each date. The former amount stays as original amount, so that categories keep their values. The new balance can differ from the bank, because the bank used other rates. "Check balance" enters the difference.
+- "Already in": the numbers stay and only the currency changes.
+- The currency is fixed while the account is connected to the bank.
+
 ## Several budgets
 
 - The name at the top of the menu opens the list of budgets. Every budget has its own accounts, categories, rules, tags and currency. Name and existence of the budgets are synced.
@@ -147,6 +154,13 @@ Changes are sent about 8 seconds after an edit, and at once when the app moves t
 - Exchange rates are requested from frankfurter.dev. The request contains currency codes and dates, no amounts.
 - Bank transactions pass through Enable Banking and the GitHub job. The job encrypts them with a public key (RSA-OAEP, AES-256-GCM) before they are stored. The private key is part of the synced encrypted data. The job does not know the passphrase, and its log contains only numbers of accounts and transactions. Unencrypted in `budget-data`: technical identifiers of accounts and session, the end of the approval, the time of the last fetch and error messages.
 - The data repository keeps every earlier version. A backup file can be saved under Settings, Backup.
+
+## Weekly backup
+
+- The first exchange of every week (from Monday) copies the encrypted files of all budgets to `backups/DATE` in `budget-data`. The last 12 copies are kept. A week in which no device opens the app has no copy, and no changes either.
+- Settings, Backup lists the copies. A budget, also a deleted one, can be opened as a new budget, restored in place or saved as a file.
+- Receipt photos are not copied. They stay in their own folder until the budget is deleted.
+- The copies need the same repository and passphrase as the data. A backup file outside GitHub additionally protects against the loss of either.
 
 ## Update
 

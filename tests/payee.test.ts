@@ -8,7 +8,9 @@ import { Account, Data, INCOME, emptyData, live } from '../src/core/types'
 import { readGoal, readPlan } from '../src/core/ynabapi'
 import { addDays, today } from '../src/core/dates'
 import { plan } from './plan'
-import { guessLinks, keepBank, readYnab } from '../src/core/ynab'
+import { changeCurrency, covered } from '../src/core/currency'
+import { Rates } from '../src/core/fx'
+import { convertResult, guessLinks, keepBank, readYnab } from '../src/core/ynab'
 
 const apply = (d: Data, l: { kind: string; id: string; patch: object }[]) => { for (const c of l) { const m = (d as any)[c.kind] as Map<string, any>; m.set(c.id, { ...(m.get(c.id) ?? { id: c.id }), ...c.patch }) } return d }
 const acc = (id: string, more = {}) => ({ kind: 'account', id, patch: { name: id, currency: 'DKK', kind: 'cash', sort: 0, ...more } }), tx = (id: string, date: string, amount: number, payee: string, more = {}) => ({ kind: 'tx', id, patch: { accountId: 'a', date, amount, payee, categoryId: null, ...more } })
@@ -105,6 +107,25 @@ describe('account deletion', () => {
     const s = new Store(); s.write([acc('a'), acc('b', { bankId: 'x', closed: true }), acc('t', { kind: 'tracking' }), { kind: 'group', id: 'g', patch: { name: 'G' } }, { kind: 'category', id: 'c', patch: { name: 'C', groupId: 'g' } }, tx('1', '2026-12-01', 1000, 'Pay', { accountId: 'b', categoryId: INCOME }), tx('2', '2026-12-02', -300, 'Shop', { accountId: 'b', categoryId: 'c' }), tx('3', '2026-12-03', -700, '', { accountId: 'b', transferId: '4' }), tx('4', '2026-12-03', 700, '', { transferId: '3' }), { kind: 'schedule', id: 's', patch: { accountId: 'a', toAccountId: 'b', amount: -1, start: '2030-01-01', every: 'once' } }] as any)
     const r = deleteAccount(s.data, 'b'), undo = s.write(r.changes), b = s.budget('2026-12'), m = b.months.get('2026-12')!; expect(r).toMatchObject({ transactions: 3, transfers: 1 }); expect(live(s.data.tx).map(t => t.id)).toEqual(['4']); expect(s.data.tx.get('4')).toMatchObject({ payee: 'Transfer from b', categoryId: INCOME, transferId: null, amount: 700 }); expect(live(s.data.schedule)).toEqual([]); expect(m.ready).toBe(700); expect(b.balances.get('a')).toBe(700)
     s.write(undo); expect(live(s.data.tx)).toHaveLength(4); expect(s.data.tx.get('4')!.transferId).toBe('3')
+  })
+})
+
+describe('currency of an account', () => {
+  const rates = new Rates({ DKK: { '2026-11-30': 7.5, '2026-12-10': 7.5 }, CHF: { '2026-11-30': 0.9375, '2026-12-10': 0.75 } }), cat = [{ kind: 'group', id: 'g', patch: { name: 'G' } }, { kind: 'category', id: 'c', patch: { name: 'C', groupId: 'g' } }, { kind: 'settings', id: 'main', patch: { currency: 'DKK' } }]
+  const list = () => [acc('a'), acc('b'), ...cat, tx('1', '2026-12-01', 80000, 'Pay', { categoryId: INCOME }), tx('2', '2026-12-11', -10000, 'Shop', { splits: [{ categoryId: 'c', amount: -2500 }, { categoryId: 'c', amount: -7500 }] }), tx('3', '2026-12-11', -20001, 'Train', { categoryId: 'c', origAmount: -2000, origCurrency: 'CHF' }), tx('4', '2026-12-12', -10000, '', { transferId: '5' }), tx('5', '2026-12-12', 10000, '', { accountId: 'b', transferId: '4' }), { kind: 'schedule', id: 's', patch: { accountId: 'a', amount: -800, start: '2030-01-01', every: 'month', payee: 'P', categoryId: 'c' } }]
+  it('converts at the rate of each date and keeps the values of the categories', () => {
+    const s = new Store(); s.write(list() as any); s.setRates(rates.series); const before = s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity, r = changeCurrency(s.data, 'a', 'CHF', 'convert', s.rates), undo = s.write(r.changes), t = (id: string) => s.data.tx.get(id)!
+    expect(s.data.account.get('a')!.currency).toBe('CHF'); expect(t('1')).toMatchObject({ amount: 10000, origAmount: 80000, origCurrency: 'DKK' }); expect(t('2')).toMatchObject({ amount: -1000, splits: [{ amount: -250 }, { amount: -750 }] }); expect(t('3')).toMatchObject({ amount: -2000, origAmount: -20001, origCurrency: 'DKK' }); expect(t('4')).toMatchObject({ amount: -1000, origAmount: null }); expect(t('5').amount).toBe(10000); expect(s.data.schedule.get('s')).toMatchObject({ amount: -800, currency: 'DKK' })
+    expect(r.balance).toBe(6000); expect(s.budget('2026-12').balances.get('a')).toBe(6000); expect(s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity).toBe(before)
+    // Back to the former currency, which restores the same amounts
+    s.write(changeCurrency(s.data, 'a', 'DKK', 'convert', s.rates).changes); expect(['1', '2', '3'].map(id => t(id).amount)).toEqual([80000, -10000, -20001]); s.undo(); s.write(undo); expect(s.data.account.get('a')!.currency).toBe('DKK'); expect(t('3')).toMatchObject({ amount: -20001, origAmount: -2000 })
+  })
+  it('keeps the numbers when only the unit was wrong', () => {
+    const s = new Store(); s.write(list() as any); s.setRates(rates.series); const r = changeCurrency(s.data, 'a', 'CHF', 'keep', s.rates); s.write(r.changes); expect(r.balance).toBe(39999); expect(s.data.tx.get('1')).toMatchObject({ amount: 80000 }); expect(s.data.tx.get('3')).toMatchObject({ amount: -20001, origAmount: null }); expect(covered(rates, ['DKK', 'EUR', 'CHF'], '2026-12-01')).toBe(true); expect(covered(rates, ['CHF'], '2020-01-01')).toBe(false)
+  })
+  it('converts accounts of a YNAB budget before the import', () => {
+    let n = 0; const p = readPlan(plan(k => addDays('2026-12-31', -k)) as any, () => `n${n++}`, d => `${d.slice(0, 7)}-${n++}`), r = convertResult(p, 'DKK', { Everyday: { currency: 'CHF', how: 'convert' }, Fund: { currency: 'EUR', how: 'keep' } }, rates), d = apply(emptyData(), r.changes)
+    expect(r.changes).toHaveLength(p.changes.length); expect(r.balances.map(b => b.currency)).toEqual(['CHF', 'DKK', 'EUR']); expect(r.balances[2].amount).toBe(p.balances[2].amount); const a = live(d.account).find(x => x.name === 'Everyday')!; expect(live(d.tx).filter(t => t.accountId === a.id).reduce((x, t) => x + t.amount, 0)).toBe(r.balances[0].amount); expect(live(d.tx).find(t => t.memo === 'Dinner')).toMatchObject({ amount: -995, origAmount: -9950, origCurrency: 'DKK' })
   })
 })
 

@@ -4,11 +4,12 @@ import { convert } from '../core/budget'
 import { addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { monthlyInterest, repay } from '../core/loan'
 import { bankBalance } from '../core/bank'
+import { CurrencyChange, changeCurrency, covered, firstDate } from '../core/currency'
 import { MAIN, currencyLabel, digits, money, plain } from '../core/money'
 import { Account, AccountKind, INCOME, Tx, bySort, live } from '../core/types'
 import { Change, deleteAccount, newId, newTxId } from '../data/store'
 import { Chart } from './Reports'
-import { AmountInput, CategorySelect, Field, Icon, Money, Sheet, useServices, useStore, useUi } from './kit'
+import { AmountInput, CategorySelect, Field, Icon, Money, Segments, Sheet, useServices, useStore, useUi } from './kit'
 import { TxList } from './Transactions'
 
 const KIND: Record<AccountKind, string> = { cash: 'Cash', credit: 'Credit', tracking: 'Tracking' }
@@ -47,21 +48,27 @@ export function Accounts({ open, setOpen, onTx, onImport }: { open: string | nul
 }
 
 export function AccountSheet({ account, onClose }: { account?: Account; onClose: () => void }) {
-  const s = useStore(), ui = useUi(), [name, setName] = useState(account?.name ?? ''), [currency, setCurrency] = useState(account?.currency ?? s.budget().currency), [kind, setKind] = useState<AccountKind>(account?.kind ?? 'cash'), [start, setStart] = useState<number | null>(null), [leave, setLeave] = useState(false)
+  const s = useStore(), ui = useUi(), [name, setName] = useState(account?.name ?? ''), [currency, setCurrency] = useState(account?.currency ?? s.budget().currency), [kind, setKind] = useState<AccountKind>(account?.kind ?? 'cash'), [start, setStart] = useState<number | null>(null), [leave, setLeave] = useState(false), sv = useServices(), [how, setHow] = useState<CurrencyChange>('convert'), [busy, setBusy] = useState(false)
   const used = !!account && live(s.data.tx).some(t => t.accountId === account.id)
   const gone = account && leave ? deleteAccount(s.data, account.id) : null
+  // A used account can move to another currency, except while the bank delivers its entries
+  const moved = account && used && currency !== account.currency ? changeCurrency(s.data, account.id, currency, how, s.rates) : null, unrated = !!moved && how === 'convert' && !covered(s.rates, [account!.currency, currency], moved.first)
+  const switchTo = async (c: string) => { setCurrency(c); if (account && used && c !== account.currency) { const first = firstDate(s.data, account.id); if (!covered(s.rates, [account.currency, c], first)) { setBusy(true); await sv?.refreshRates([account.currency, c], false, first); setBusy(false) } } }
   const save = () => {
     const id = account?.id ?? newId(), changes: Change[] = [{ kind: 'account', id, patch: { name: name.trim(), currency, kind, ...(account ? {} : { sort: s.data.account.size }) } }]
     if (!account && start) changes.push({ kind: 'tx', id: newTxId(today()), patch: { accountId: id, date: today(), amount: start, payee: 'Opening balance', categoryId: kind === 'tracking' ? null : INCOME, starting: true } })
-    s.write(changes); onClose()
+    if (moved) { changes.push(...moved.changes); ui.toast(`${name.trim()} is now in ${currency}`, s.write(changes)) } else s.write(changes)
+    onClose()
   }
   return (
     <Sheet title={account ? 'Edit account' : 'Add account'} onClose={onClose}>
       <Field label="Name"><input id="account-name" value={name} onChange={e => setName(e.target.value)} /></Field>
-      <Field label="Currency" hint={used ? 'The currency is fixed once transactions exist.' : undefined}><select id="account-currency" disabled={used} value={currency} onChange={e => setCurrency(e.target.value)}>{(MAIN.includes(currency) ? MAIN : [...MAIN, currency]).map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
+      <Field label="Currency" hint={used && account.bankId ? 'Fixed while the account is connected to the bank.' : undefined}><select id="account-currency" disabled={busy || (used && !!account.bankId)} value={currency} onChange={e => switchTo(e.target.value)}>{(MAIN.includes(currency) ? MAIN : [...MAIN, currency]).map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
+      {moved && <div className="panel"><Segments label="Existing amounts" value={how} onChange={setHow} options={[['convert', `Convert from ${account!.currency}`], ['keep', `Already in ${currency}`]]} />
+        {busy ? <p className="hint">Loading exchange rates</p> : unrated ? <p className="note bad">The exchange rates are not available. {sv?.rateError()}</p> : <dl><div><dt>New balance</dt><dd className="num">{money(moved.balance, currency)}</dd></div></dl>}</div>}
       <Field label="Type"><select id="account-kind" value={kind} onChange={e => setKind(e.target.value as AccountKind)}><option value="cash">Cash, checking or savings</option><option value="credit">Credit card</option><option value="tracking">Tracking: pension, loan, investment</option></select></Field>
       {!account && <Field label="Balance today" hint={kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="account-start" value={start} currency={currency} onChange={setStart} /></Field>}
-      <button className="primary" data-missing="Enter a name." disabled={!name.trim()} onClick={save}>Save account</button>
+      <button className="primary" data-missing="Enter a name." disabled={!name.trim() || busy || unrated} onClick={save}>Save account</button>
       {account && <button className="plain" onClick={() => { s.write([{ kind: 'account', id: account.id, patch: { closed: !account.closed } }]); onClose() }}>{account.closed ? 'Reopen account' : 'Close account'}</button>}
       {account && (!used || leave) && <>{gone && gone.transactions > 0 && <p className="note">{gone.transactions} {gone.transactions === 1 ? 'transaction is' : 'transactions are'} deleted as well, also from categories and reports of past months.{gone.transfers > 0 && ` ${gone.transfers} ${gone.transfers === 1 ? 'transfer stays' : 'transfers stay'} in the other accounts.`}</p>}<button className="danger" onClick={() => { ui.toast(`${account.name} deleted`, s.write(deleteAccount(s.data, account.id).changes)); onClose() }}>{gone?.transactions ? `Delete account and ${gone.transactions === 1 ? 'transaction' : 'transactions'}` : 'Delete account'}</button></>}
       {account?.closed && used && !leave && <button className="plain" onClick={() => setLeave(true)}>Delete account</button>}

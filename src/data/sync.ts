@@ -1,11 +1,12 @@
 // Exchange of encrypted files between devices.
 import { Backend } from './backend'
 import { Bank } from './bank'
-import { LIST, ownerOf, prefixOf } from './budgets'
+import { addDays, dayNumber, today } from '../core/dates'
+import { BudgetInfo, LIST, ownerOf, prefixOf } from './budgets'
 import { deriveKey, fromBase64, seal, toBase64, unseal } from './crypto'
-import { isRec } from './records'
+import { Rec, isRec } from './records'
 import { live } from '../core/types'
-import { Conflict, GitHubRemote, Offline, Remote, Snapshot } from './remote'
+import { Conflict, Content, GitHubRemote, Offline, Remote, Snapshot } from './remote'
 import { Store } from './store'
 
 export interface SyncConfig { repo: string; token: string; key: CryptoKey }
@@ -13,6 +14,9 @@ export type SyncState = { on: boolean; busy: boolean; error: string; offline: bo
 // Raised when both the device and the repository contain a budget and no choice has been made
 export class OwnData extends Error {}
 const VAULT = 'vault.json', isData = (path: string) => /^(budgets\/[^/]+\/)?data\/(core|\d{4}-\d{2})\.bin$/.test(path)
+// Weekly copies of all budgets. A week starts on Monday.
+const COPIES = 12, copyOf = (path: string) => path.match(/^backups\/(\d{4}-\d{2}-\d{2})\/(.+)$/), monday = (date: string) => addDays(date, -((dayNumber(date) + 3) % 7))
+export interface Backup { date: string; budgets: BudgetInfo[] }
 // Files of one budget
 const fileOf = (b: Backend, shard: string) => `${prefixOf(b.id)}data/${shard}.bin`, photoOf = (b: Backend, id: string) => `${prefixOf(b.id)}photos/${id}.bin`, shardIn = (b: Backend, path: string) => (isData(path) && ownerOf(path) === b.id ? path.match(/([^/]+)\.bin$/)![1] : null)
 
@@ -35,6 +39,8 @@ export class Sync {
   private rest = true
   // Counts merged files
   private moved = 0
+  // Date of the latest weekly copy
+  copied = ''
   readonly bank: Bank
   constructor(private b: Backend, private make: (repo: string, token: string) => Remote = (r, t) => new GitHubRemote(r, t), private iterations = 600000) { this.bank = new Bank(b, files => this.send(files)) }
   private set(p: Partial<SyncState>) { this.state = { ...this.state, ...p }; this.onState() }
@@ -137,7 +143,36 @@ export class Sync {
     snap = await this.pass(remote, key, snap, this.b, this.seen)
     if (await this.bank.update(remote, snap, this.moved !== moved)) this.moved++
     snap = await this.pictures(remote, key, snap, this.b)
-    if (this.rest) { await this.others(remote, key, snap); this.rest = false }
+    if (this.rest) { snap = await this.others(remote, key, snap); this.rest = false }
+    await this.copy(remote, snap)
+  }
+  // Saves the first state of every week. The copies refer to the existing encrypted files, so nothing is uploaded again.
+  private async copy(remote: Remote, snap: Snapshot) {
+    const dates = [...new Set([...snap.files.keys()].flatMap(p => copyOf(p)?.[1] ?? []))].sort(), now = today(), files = [...snap.files].filter(([p]) => isData(p) || p === LIST)
+    this.copied = dates.at(-1) ?? ''
+    if (this.copied >= monday(now) || !files.some(([p]) => isData(p))) return
+    const old = new Set(dates.slice(0, Math.max(0, dates.length + 1 - COPIES)))
+    await remote.write(snap.head, new Map<string, Content>([...files.map(([p, id]): [string, Content] => [`backups/${now}/${p}`, { id }]), ...[...snap.files.keys()].filter(p => old.has(copyOf(p)?.[1] ?? '')).map((p): [string, Content] => [p, null])]))
+    this.copied = now
+  }
+  private async open(path: string, id: string): Promise<Rec[]> { const recs = JSON.parse(await unseal(this.key!, path, await this.remote!.read(id))); if (!Array.isArray(recs)) throw new Error(`The file ${path} has an unexpected format.`); return recs.filter(isRec) }
+  // All weekly copies with the budgets they contain, the latest first
+  async backups(): Promise<Backup[]> {
+    if (!this.remote || !this.key) return []
+    const out = new Map<string, Set<string>>(), lists = new Map<string, string>()
+    for (const [p, id] of (await this.remote.list()).files) { const m = copyOf(p); if (m && isData(m[2])) out.set(m[1], (out.get(m[1]) ?? new Set()).add(ownerOf(m[2])!)); else if (m?.[2] === LIST) lists.set(m[1], id) }
+    const names = new Map<string, Map<string, string>>()
+    // Equal lists are read once
+    for (const id of new Set(lists.values())) names.set(id, new Map((await this.open(LIST, id)).filter(r => (r.k as string) === 'budget' && r.f.name).map(r => [r.id, String(r.f.name[0])])))
+    return [...out].map(([date, ids]) => ({ date, budgets: [...ids].map(id => ({ id, name: names.get(lists.get(date) ?? '')?.get(id) ?? this.b.list.name(id) })).sort((x, y) => x.name.localeCompare(y.name)) })).sort((x, y) => (x.date < y.date ? 1 : -1))
+  }
+  // Content of a weekly copy in the format of a backup file. Photos stay in their own folder and are not part of it.
+  async readBackup(date: string, budget: string): Promise<string> {
+    if (!this.remote || !this.key) throw new Error('Sync is not connected.')
+    const records: Rec[] = []
+    for (const [p, id] of (await this.remote.list()).files) { const m = copyOf(p); if (m?.[1] === date && isData(m[2]) && ownerOf(m[2]) === budget) records.push(...await this.open(m[2], id)) }
+    if (!records.length) throw new Error('This backup is not available any more.')
+    return JSON.stringify({ app: 'budget', version: 1, created: date, records: records.filter(r => !(r.k === 'settings' && r.id === 'bank')), photos: {} })
   }
   // Merges the list of budgets and removes the files of deleted ones
   private async names(remote: Remote, key: CryptoKey, snap: Snapshot) {
@@ -165,6 +200,7 @@ export class Sync {
       const b = await Backend.open(new Store(), this.b.name, id)
       try { snap = await this.pictures(remote, key, await this.pass(remote, key, snap, b, new Map(await b.db.get('meta', 'seen') ?? [])), b) } finally { await b.close() }
     }
+    return snap
   }
   // Exchange of the records of one budget
   private async pass(remote: Remote, key: CryptoKey, snap: Snapshot, b: Backend, seen: Map<string, string>) {

@@ -17,9 +17,9 @@ export async function fetchRates(currencies: string[], from: string, to: string,
 }
 
 // Loads what is missing: older days when older transactions exist, and new days at most once per hour
-export async function updateRates(b: Backend, extra: string[] = [], force = false, get: typeof fetch = (...a) => fetch(...a)) {
+export async function updateRates(b: Backend, extra: string[] = [], force = false, get: typeof fetch = (...a) => fetch(...a), since = '') {
   const d = b.store.data, used = new Set([d.settings.get('main')?.currency ?? 'DKK', ...extra])
-  let first = today()
+  let first = since || today()
   for (const a of live(d.account)) used.add(a.currency)
   for (const t of live(d.tx)) { if (t.date < first) first = t.date; if (t.origCurrency && t.origCurrency in CURRENCIES) used.add(t.origCurrency) }
   for (const x of live(d.schedule)) if (x.currency && x.currency in CURRENCIES) used.add(x.currency)

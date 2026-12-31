@@ -123,11 +123,15 @@ export class Backend {
   settled() { return this.writes }
 
   async backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()].filter(r => !isBank(r)), photos: await this.photos.all() }) }
-  // Replaces the content with a backup. The new timestamps make the restored state win on all devices.
-  async restore(text: string) {
+  // Records of a backup as changes, without the bank connection
+  static changes(text: string): Change[] {
     const j = JSON.parse(text)
     if (j.app !== 'budget' || !Array.isArray(j.records) || !j.records.every(isRec)) throw new Error('This file is not a backup of this app.')
-    const incoming = new Set((j.records as Rec[]).map(recKey)), changes: Change[] = (j.records as Rec[]).map(r => ({ kind: r.k, id: r.id, patch: { deleted: false, ...Object.fromEntries(Object.entries(r.f).map(([k, v]) => [k, v[0]])) } }))
+    return (j.records as Rec[]).filter(r => !isBank(r)).map(r => ({ kind: r.k, id: r.id, patch: { deleted: false, ...Object.fromEntries(Object.entries(r.f).map(([k, v]) => [k, v[0]])) } }))
+  }
+  // Replaces the content with a backup. The new timestamps make the restored state win on all devices.
+  async restore(text: string) {
+    const changes = Backend.changes(text), j = JSON.parse(text), incoming = new Set(changes.map(c => recKey({ k: c.kind, id: c.id })))
     for (const [key, r] of this.recs) if (!incoming.has(key) && isKnown(r) && (r.k !== 'settings' || r.id !== 'main') && !isBank(r)) changes.push({ kind: r.k, id: r.id, patch: { deleted: true } })
     for (const [id, data] of Object.entries(j.photos ?? {})) if (typeof data === 'string' && data.startsWith('data:image/')) await this.photos.put(id, data)
     this.store.write(changes)

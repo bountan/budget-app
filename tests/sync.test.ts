@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Backend } from '../src/data/backend'
 import { fetchRates, updateRates } from '../src/data/rates'
 import { HOME } from '../src/data/budgets'
@@ -28,7 +28,7 @@ describe('sync', () => {
     put(a, '2026-12-x', { payee: 'Secret shop', amount: -5 }); a.store.write([{ kind: 'account', id: 'q', patch: { name: 'Ærø' } }])
     await join(a); await join(b)
     expect(b.store.data.tx.get('2026-12-x')).toMatchObject({ payee: 'Secret shop', amount: -5 }); expect(b.store.data.account.get('q')!.name).toBe('Ærø')
-    expect([...g.blobs.values()].join()).not.toMatch(/Secret|payee/); expect([...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].sort()).toEqual(['README.md', 'data/2026-12.bin', 'data/core.bin', 'vault.json'])
+    expect([...g.blobs.values()].join()).not.toMatch(/Secret|payee/); expect([...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].filter(p => !p.startsWith('backups/')).sort()).toEqual(['README.md', 'data/2026-12.bin', 'data/core.bin', 'vault.json'])
     const w = g.writes; await a.sync.run(); await b.sync.run(); expect(g.writes).toBe(w)
   })
   it('combines offline edits of different fields and survives a restart', async () => {
@@ -107,7 +107,7 @@ describe('sync', () => {
 })
 
 describe('several budgets', () => {
-  const files = (g: any) => [...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].sort() as string[], main = (d: any, currency: string) => d.store.write([{ kind: 'settings', id: 'main', patch: { currency } }])
+  const files = (g: any) => [...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].filter((p: any) => !p.startsWith('backups/')).sort() as string[], main = (d: any, currency: string) => d.store.write([{ kind: 'settings', id: 'main', patch: { currency } }])
   // Opens another budget on the same device, as the app does
   const open = async (g: any, d: any, id: string) => { d.sync.close(); d.b.detach(); await d.b.settled(); const store = d.store, b = await Backend.open(store, d.name, l => l.pick(id)), sync = new Sync(b, (r, t) => new GitHubRemote(r, t, g.get), 1000); await sync.start(); return { store, b, sync, name: d.name } }
   it('keeps budgets apart and delivers all of them to a second device', async () => {
@@ -135,6 +135,23 @@ describe('several budgets', () => {
   it('connects a device that has several budgets of its own', async () => {
     const g = github(); let a = await device(g); main(a, 'DKK'); put(a, '2026-12-a', { amount: 1 }); await a.b.list.rename('two', 'T'); a = await open(g, a, 'two'); main(a, 'CHF'); put(a, '2026-12-b', { amount: 2 }); await join(a)
     expect(files(g).filter(f => f.endsWith('.bin'))).toHaveLength(5); const c = await device(g); put(c, '2026-12-c', { amount: 9 }); await expect(join(c)).rejects.toThrow(/both/); await c.sync.connect('o/data', 'good', 'correct horse battery', 'replace'); expect(c.b.list.items()).toHaveLength(2); expect([...c.store.data.tx.keys()]).toEqual(['2026-12-a'])
+  })
+})
+
+describe('weekly backup', () => {
+  afterEach(() => { vi.useRealTimers() })
+  it('copies all budgets once a week, keeps twelve and restores them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); const at = (d: string) => vi.setSystemTime(new Date(`${d}T12:00:00`)), g = github(), copies = () => [...g.trees.get(g.commits.get(g.head)!.tree)!.keys()].filter(p => p.startsWith('backups/')).sort()
+    at('2027-01-06'); const a = await device(g), b = await device(g); put(a, '2027-01-a', { amount: 1 }); await join(a); await join(b); expect(copies()).toEqual(['backups/2027-01-06/data/2027-01.bin', 'backups/2027-01-06/data/core.bin'].filter(p => copies().includes(p))); expect(a.sync.copied).toBe('2027-01-06')
+    // Sunday belongs to the same week, both devices together make one copy on Monday
+    at('2027-01-10'); let w = g.writes; await a.sync.run(); expect(g.writes).toBe(w); at('2027-01-11'); g.beforePatch = () => b.sync.run(); await a.sync.run(); expect(g.writes).toBe(w + 1); await b.sync.run(); expect(g.writes).toBe(w + 1); expect(b.sync.copied).toBe('2027-01-11')
+    // A second budget is part of the copy although it is not open
+    await a.b.list.rename('two', 'Second'); const two = await Backend.open(new Store(), a.name, 'two'); two.store.write([{ kind: 'tx', id: '2027-01-z', patch: { amount: 7 } }]); await two.settled(); await two.close(); put(a, '2027-01-a', { amount: 2 }); put(a, '2027-01-n', { amount: 3 }); await a.sync.run()
+    at('2027-01-20'); await a.sync.run(); expect((await b.sync.backups()).map(x => [x.date, x.budgets.map(y => y.name)])).toEqual([['2027-01-20', ['My budget', 'Second']], ['2027-01-11', ['My budget']], ['2027-01-06', ['My budget']]])
+    await b.sync.run(); await b.b.restore(await b.sync.readBackup('2027-01-11', HOME)); await b.sync.run(); await a.sync.run(); expect(a.store.data.tx.get('2027-01-a')!.amount).toBe(1); expect(a.store.data.tx.get('2027-01-n')!.deleted).toBe(true); expect(state(a)).toBe(state(b))
+    // The copy of a deleted budget stays readable
+    await a.b.list.remove('two'); await a.sync.run(); expect(Backend.changes(await b.sync.readBackup('2027-01-20', 'two'))).toEqual([{ kind: 'tx', id: '2027-01-z', patch: { deleted: false, amount: 7 } }])
+    for (let i = 0; i < 14; i++) { vi.setSystemTime(Date.now() + 7 * 86400000); await a.sync.run() } const left = await a.sync.backups(); expect(left).toHaveLength(12); expect(left[0].date).toBe('2027-04-28'); expect(a.sync.state.error).toBe(''); await expect(a.sync.readBackup('2027-01-06', HOME)).rejects.toThrow(/not available/)
   })
 })
 

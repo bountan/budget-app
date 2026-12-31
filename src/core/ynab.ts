@@ -1,9 +1,11 @@
 // Migration from a YNAB export: register file with all transactions, plan file with assigned amounts.
+import { CurrencyChange, changeCurrency } from './currency'
+import { Rates } from './fx'
 import { guessDateOrder, guessDelimiter, matchRows, parseCsv, parseDate, Write } from './import'
 import { MONTHS, addDays, dayNumber } from './dates'
 import { parseAmount } from './money'
 import { bankName, similarPayee } from './payee'
-import { Account, AccountKind, Data, INCOME, Tx, live } from './types'
+import { Account, AccountKind, Data, INCOME, Tx, emptyData, live } from './types'
 
 export const isRegister = (text: string) => { const h = parseCsv(text.slice(0, 2000), guessDelimiter(text.slice(0, 2000)))[0] ?? []; return ['Account', 'Payee', 'Outflow', 'Inflow'].every(k => h.includes(k)) }
 export const isPlan = (text: string) => { const h = parseCsv(text.slice(0, 2000), guessDelimiter(text.slice(0, 2000)))[0] ?? []; return h.includes('Month') && (h.includes('Assigned') || h.includes('Budgeted')) }
@@ -61,6 +63,21 @@ export function readYnab(register: string, plan: string | null, currency: string
   const balances = [...accounts].map(([name, a]) => ({ name, amount: a.sum, kind: chosen[name]?.kind ?? (cards.has(name) ? 'credit' as const : a.categorized ? 'cash' as const : 'tracking' as const), currency: chosen[name]?.currency ?? currency }))
   balances.forEach((b, sort) => changes.push({ kind: 'account', id: accounts.get(b.name)!.id, patch: { name: b.name, currency: b.currency, kind: b.kind, sort } }))
   return { changes, balances, transactions, categories: cats.size, groups: groups.size, assignments: changes.filter(c => c.kind === 'assign').length, first, last, failed, openTransfers: [...open.values()].flat().length }
+}
+
+// Moves accounts into another currency before the import. The result then looks as if YNAB had delivered it that way.
+export function convertResult<T extends YnabResult>(result: T, currency: string, wanted: Record<string, { currency: string; how: CurrencyChange }>, rates: Rates): T {
+  const data = emptyData()
+  data.settings.set('main', { id: 'main', currency })
+  for (const c of result.changes) (data[c.kind] as Map<string, unknown>).set(c.id, { id: c.id, ...c.patch })
+  const patches = new Map<string, Record<string, unknown>>(), balances = result.balances.map(b => {
+    const w = wanted[b.name], a = w && live(data.account).find(x => x.name === b.name)
+    if (!a || w.currency === a.currency) return b
+    const r = changeCurrency(data, a.id, w.currency, w.how, rates)
+    for (const c of r.changes) patches.set(`${c.kind}|${c.id}`, { ...patches.get(`${c.kind}|${c.id}`), ...c.patch })
+    return { ...b, currency: w.currency, amount: r.balance }
+  })
+  return { ...result, balances, changes: result.changes.map(c => { const p = patches.get(`${c.kind}|${c.id}`); return p ? { ...c, patch: { ...c.patch, ...p } } : c }) }
 }
 
 // Bank entries of the current budget that a migration takes over

@@ -178,3 +178,4 @@ a.primary,a.tool{text-decoration:none}a.tool{color:inherit}.note a{color:inherit
 .tx .meta{flex-wrap:nowrap;overflow:hidden;min-height:1.65em;white-space:nowrap}.tx .meta>*{flex:0 0 auto}.tx .meta>.chip,.tx .meta>.memo{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.tx .meta>.memo{flex-shrink:20}.tx .meta>.chip.yellow{flex:none}
 @media(max-width:999px){.txs .meta{grid-column:1/-1}}
 .tag-field{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.tag-field input{flex:1 1 90px;width:auto;min-width:0}.tag-field .tag{display:inline-flex;align-items:center;gap:4px;background:var(--tint);color:var(--tint-ink);border-radius:7px;padding:3px 8px}.tag-field .tag .icon{width:13px;height:13px}
+.ynab-accounts li .segments{grid-column:1/-1}

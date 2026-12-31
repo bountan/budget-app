@@ -2,13 +2,15 @@
 
 export class Conflict extends Error {}
 export class Offline extends Error {}
+// New text, a file that exists already under another path, or null for removal
+export type Content = string | { id: string } | null
 export interface Snapshot { head: string; files: Map<string, string> }
 export interface Remote {
   // Current version and a content id per file
   list(): Promise<Snapshot>
   read(id: string): Promise<string>
-  // Writes all files in one step, or removes those given as null, on top of the given version. Throws Conflict when another device was faster.
-  write(head: string, files: Map<string, string | null>): Promise<Snapshot>
+  // Writes all files in one step on top of the given version. Throws Conflict when another device was faster.
+  write(head: string, files: Map<string, Content>): Promise<Snapshot>
 }
 
 const blobId = async (text: string) => {
@@ -61,15 +63,15 @@ export class GitHubRemote implements Remote {
     return this.last
   }
   async read(id: string) { return atob((await this.call('GET', `/git/blobs/${id}`)).json.content.replace(/\s/g, '')) }
-  async write(head: string, files: Map<string, string | null>): Promise<Snapshot> {
+  async write(head: string, files: Map<string, Content>): Promise<Snapshot> {
     if (this.last?.head !== head) throw new Conflict()
-    const tree = (await this.call('POST', '/git/trees', { base_tree: this.last.tree, tree: [...files].map(([path, content]) => ({ path, mode: '100644', type: 'blob', ...(content === null ? { sha: null } : { content }) })) })).json.sha
+    const tree = (await this.call('POST', '/git/trees', { base_tree: this.last.tree, tree: [...files].map(([path, content]) => ({ path, mode: '100644', type: 'blob', ...(typeof content === 'string' ? { content } : { sha: content && content.id }) })) })).json.sha
     const commit = (await this.call('POST', '/git/commits', { message: 'Update budget data', tree, parents: [head] })).json.sha
     // A branch that has moved on cannot be fast-forwarded
     const moved = await this.call('PATCH', `/git/refs/heads/${this.branch}`, { sha: commit, force: false }, [409, 422])
     if (moved.status !== 200) throw new Conflict()
     const all = new Map(this.last.files)
-    for (const [p, c] of files) if (c === null) all.delete(p); else all.set(p, await blobId(c))
+    for (const [p, c] of files) if (c === null) all.delete(p); else all.set(p, typeof c === 'string' ? await blobId(c) : c.id)
     this.last = { head: commit, tree, files: all }
     return this.last
   }
