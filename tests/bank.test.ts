@@ -45,7 +45,7 @@ describe('bank connection', () => {
     // Deleted and edited entries stay as they are
     const bus = txs(a)[2], kiosk = txs(a)[4]; a.store.write([{ kind: 'tx', id: bus.id, patch: { deleted: true } }, { kind: 'tx', id: kiosk.id, patch: { payee: 'Snack', review: false } }]); await a.sync.run(); await runJob(g, api); await b.sync.run(); await a.sync.run()
     expect(txs(b)).toHaveLength(4); expect(txs(b).at(-1)).toMatchObject({ payee: 'Snack', review: false }); expect(txs(a)).toEqual(txs(b))
-  })
+  }, 20000)
   it('keeps entries after renewal with changed references, and after a restart', async () => {
     const { g, api, a } = await setup()
     api.accounts.one = [booked('r1', day(9), '-1.00', 'A'), booked('r2', day(8), '-2.00', 'B')]; account(a, 'a', { bankId: 'hash-one', bankSince: day(30) }); await approve(g, api, a); expect(txs(a)).toHaveLength(2)

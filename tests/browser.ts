@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { connect, device, finish, iso, server, today, url } from './device.ts'
 import { zip } from './zip.ts'
+import { unzip } from '../src/core/zip.ts'
 
 const a = await device()
 await a.p.click('text=Start with an empty budget')
@@ -47,7 +48,10 @@ await a.tab('Overview'); assert.equal(await a.p.locator('.widget').count(), widg
 await a.p.click('.pick'); await a.p.click('[role=option] >> text=Money age'); await a.p.waitForSelector('.report >> text=Money age')
 await a.tab('Settings'); await a.p.screenshot({ path: '/tmp/s/settings.png' }); await a.p.click('text=Backup')
 const [saved] = await Promise.all([a.p.waitForEvent('download'), a.p.click('text=Save backup file')]), file = JSON.parse(fs.readFileSync(await saved.path(), 'utf8'))
-assert.ok(file.records.length > 5); assert.ok(!JSON.stringify(file).includes('a long test phrase'))
+assert.ok(file.records.length > 5); assert.ok(!JSON.stringify(file).includes('a long test phrase')); assert.ok(Object.keys(file.rates.CHF ?? {}).length)
+// The complete budget as an Excel file
+const [book] = await Promise.all([a.p.waitForEvent('download'), a.p.click('text=Save Excel file')]), sheets = await unzip(new Uint8Array(fs.readFileSync(await book.path()))); assert.match(book.suggestedFilename(), /^budget-.*\.xlsx$/); assert.equal(sheets.length, 14); assert.match(new TextDecoder().decode(sheets.find(x => x.name === 'xl/worksheets/sheet1.xml')!.bytes), /Kiosk/)
+await a.p.screenshot({ path: '/tmp/s/backup-page.png' })
 // Every icon has a start page that opens the same budget
 await a.p.click('.sheet [aria-label="Back to settings"]'); await a.p.click('.sheet >> text=App icon'); await a.p.click('.segments >> text=Winter'); assert.equal(await a.p.locator('.icon-list button').count(), 10); await a.p.click('[aria-label="Two-tone leaves, winter"]'); assert.equal(await a.p.getAttribute('link[rel=manifest]', 'href'), './rnd-duo-winter.webmanifest'); await a.p.waitForTimeout(300); await a.p.screenshot({ path: '/tmp/s/icons-page.png' })
 const start = await a.c.newPage(); await start.goto(`${url}app-rnd-duo-winter.html`); await start.waitForSelector('main'); assert.match(await start.getAttribute('link[rel=apple-touch-icon]', 'href') ?? '', /rnd-duo-winter/); await start.close()

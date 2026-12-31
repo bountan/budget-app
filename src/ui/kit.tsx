@@ -126,8 +126,8 @@ export function NoteBox({ id, value, label, onSave }: { id: string; value: strin
   return <textarea id={id} aria-label={label} placeholder="Add a note" rows={Math.min(8, Math.max(2, text.split('\n').length))} value={text} onChange={e => setText(e.target.value)} onBlur={store} />
 }
 
-export async function saveFile(name: string, text: string, type: string) {
-  const f = new File([text], name, { type })
+export async function saveFile(name: string, content: string | Uint8Array<ArrayBuffer>, type: string) {
+  const f = new File([content], name, { type })
   // Installed iPhone apps save files through the share menu
   if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] }) && !matchMedia('(pointer: fine)').matches) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') throw e } return }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)

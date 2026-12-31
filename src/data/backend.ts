@@ -1,10 +1,10 @@
 // Device storage in IndexedDB, connected to the in-memory store. Works without network access.
 import { DBSchema, IDBPDatabase, openDB } from 'idb'
-import { RateSeries } from '../core/fx'
 import { emptyData } from '../core/types'
 import { Clock, Rec, autoStamp, isKnown, isRec, mergeRec, plainRec, recKey, shardOf } from './records'
 import { BudgetList, HOME } from './budgets'
 import { Photos } from './photos'
+import { allRates, isRates, keepRates } from './rates'
 import { dueChanges } from '../core/schedule'
 import { readMemos } from '../core/tags'
 import { Change, Store } from './store'
@@ -34,9 +34,7 @@ export class Backend {
     const b = new Backend(db, store, name, own, shared, list)
     for (const r of await db.getAll('recs')) b.take(r)
     for (const s of (await db.get('meta', 'dirty')) ?? []) b.dirty.set(s, 1)
-    const series: RateSeries = {}
-    for (const r of await shared.getAll('rates')) series[r.currency] = r.days
-    store.setRates(series); store.past = []; store.future = []
+    store.setRates(await allRates(shared)); store.past = []; store.future = []
     b.rebuild(); b.adopt()
     store.onWrite = c => b.local(c)
     b.readTags()
@@ -132,7 +130,9 @@ export class Backend {
   async uploaded(versions: Map<string, number>) { for (const [s, v] of versions) if (this.dirty.get(s) === v) this.dirty.delete(s); await this.save([], false) }
   settled() { return this.writes }
 
-  async backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()].filter(r => !isBank(r)), photos: await this.photos.all() }) }
+  async backup() { return JSON.stringify({ app: 'budget', version: 1, created: new Date().toISOString(), records: [...this.recs.values()].filter(r => !isBank(r)), rates: await allRates(this.shared), photos: await this.photos.all() }) }
+  // Exchange rates of a backup, so earlier conversions stay the same without the rate service
+  async takeRates(rates: unknown) { if (isRates(rates) && await keepRates(this.shared, rates)) this.store.setRates(await allRates(this.shared)) }
   // Records of a backup as changes, without the bank connection
   static changes(text: string): Change[] {
     const j = JSON.parse(text)
@@ -144,6 +144,7 @@ export class Backend {
     const changes = Backend.changes(text), j = JSON.parse(text), incoming = new Set(changes.map(c => recKey({ k: c.kind, id: c.id })))
     for (const [key, r] of this.recs) if (!incoming.has(key) && isKnown(r) && (r.k !== 'settings' || r.id !== 'main') && !isBank(r)) changes.push({ kind: r.k, id: r.id, patch: { deleted: true } })
     for (const [id, data] of Object.entries(j.photos ?? {})) if (typeof data === 'string' && data.startsWith('data:image/')) await this.photos.put(id, data)
+    await this.takeRates(j.rates)
     this.store.write(changes)
   }
 }

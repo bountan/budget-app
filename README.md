@@ -142,6 +142,8 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 ## Export and receipts
 
 - Transactions can be saved as a CSV file from every transaction list. Search and filter apply to the export.
+- Settings, Backup, "Save Excel file" writes the complete budget as a workbook: transactions, budget per month and category, months, categories with goals, accounts, planned transactions, payee rules and exchange rates.
+- Both exports contain the account amount, the original amount, the amount in the budget currency, the exchange rate used and its source: the day of the ECB publication, or "Stored amounts" when both amounts were entered.
 - Receipt photos are reduced to at most 1600 pixels. They are stored on the device and, encrypted, in the folder `photos` of the data repository. Other devices load a photo when it is opened. Removed photos stay in the data repository.
 
 ## App lock
@@ -164,6 +166,7 @@ Changes are sent about 8 seconds after an edit, and at once when the app moves t
 - Exchange rates are requested from frankfurter.dev. The request contains currency codes and dates, no amounts.
 - Bank transactions pass through Enable Banking and the GitHub job. The job encrypts them with a public key (RSA-OAEP, AES-256-GCM) before they are stored. The private key is part of the synced encrypted data. The job does not know the passphrase, and its log contains only numbers of accounts and transactions. Unencrypted in `budget-data`: technical identifiers of accounts and session, the end of the approval, the time of the last fetch and error messages.
 - The data repository keeps every earlier version. A backup file can be saved under Settings, Backup.
+- Exchange rates are stored on every device, in the backup file and, encrypted, in `rates.bin` of the data repository. Earlier conversions therefore stay the same without the rate service.
 
 ## Automatic backup
 
@@ -171,6 +174,15 @@ Changes are sent about 8 seconds after an edit, and at once when the app moves t
 - Settings, Backup lists the copies. A budget, also a deleted one, can be opened as a new budget, restored in place or saved as a file.
 - Receipt photos are not copied. They stay in their own folder until the budget is deleted.
 - The copies need the same repository and passphrase as the data. A backup file outside GitHub additionally protects against the loss of either.
+
+## Recovery without the app
+
+The program `tools/decrypt.mjs` in this repository reads the data repository without the app and without network access. Required: Node.js 20 or later, a copy of `budget-data` (on GitHub: Code, Download ZIP, then unpack) and the passphrase.
+
+1. Run `node tools/decrypt.mjs FOLDER` with the unpacked folder. `node tools/decrypt.mjs FOLDER 2027-01-04` reads the automatic backup of that date.
+2. One readable JSON file per budget is written to the current folder. It has the format of the backup file and can be restored in the app under Settings, Backup.
+
+The files are not encrypted any more after this step.
 
 ## Update
 

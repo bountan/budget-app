@@ -10,6 +10,7 @@ import { CurrencyChange, covered } from '../core/currency'
 import { cleanPayee, orderedRules, ruleFits } from '../core/payee'
 import { Kept, YnabAccount, YnabResult, bankAccounts, convertResult, guessLinks, isPlan, isRegister, keepBank, readYnab } from '../core/ynab'
 import { PlanDetail, PlanResult, PlanSummary, missingSchedules, readPlan } from '../core/ynabapi'
+import { budgetTables, toWorkbook } from '../core/workbook'
 import { isZip, unzip } from '../core/zip'
 import { loadPlan, loadPlans } from '../data/ynabapi'
 import { Change, newId, newTxId } from '../data/store'
@@ -112,10 +113,9 @@ function IconPage() {
 }
 
 // Offers the backup file for saving
-async function saveBackup(sv: Services) {
-  const { list, id } = sv.backend, name = list.items().length > 1 ? `${list.name(id).toLowerCase().replace(/[^\p{L}\d]+/gu, '-')}-` : ''
-  await saveFile(`budget-${name}${today()}.json`, await sv.backend.backup(), 'application/json')
-}
+const fileName = (sv: Services, end: string) => { const { list, id } = sv.backend; return `budget-${list.items().length > 1 ? `${list.name(id).toLowerCase().replace(/[^\p{L}\d]+/gu, '-')}-` : ''}${today()}.${end}` }
+const saveBackup = async (sv: Services) => saveFile(fileName(sv, 'json'), await sv.backend.backup(), 'application/json')
+const saveWorkbook = async (sv: Services) => { const { store: s, list, id } = sv.backend; await saveFile(fileName(sv, 'xlsx'), await toWorkbook(budgetTables(s.data, s.rates, today(), list.name(id))), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }
 
 const KINDS: [AccountKind, string][] = [['cash', 'Budget'], ['credit', 'Credit card'], ['tracking', 'Tracking']]
 // Complete YNAB budget: files, overview with account settings, import
@@ -248,7 +248,7 @@ function WeeklyBackups({ sv }: { sv: Services }) {
     {all && <ul className="card">{all.map(b => <li key={b.date}><button aria-expanded={b.date === date} onClick={() => pick(b)}><span className="name">{dateLabel(b.date)}<small>{b.budgets.map(x => x.name).join(', ')}</small></span><Icon name={b.date === date ? 'down' : 'right'} /></button></li>)}</ul>}
     {at && <div className="panel"><h3>{dateLabel(date)}</h3>
       {at.budgets.length > 1 && <Field label="Budget"><select id="backup-budget" value={id} onChange={e => { setId(e.target.value); setSure(false) }}>{at.budgets.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
-      <button className="primary" data-enter="off" disabled={busy} onClick={() => act(t => sv.budgets.create(`${name} ${dateLabel(date)}`, Backend.changes(t)))}>Open as a new budget</button>
+      <button className="primary" data-enter="off" disabled={busy} onClick={() => act(t => sv.backend.takeRates(JSON.parse(t).rates).then(() => sv.budgets.create(`${name} ${dateLabel(date)}`, Backend.changes(t))))}>Open as a new budget</button>
       <button className="plain center" disabled={busy} onClick={() => act(t => saveFile(`budget-${name.toLowerCase().replace(/[^\p{L}\d]+/gu, '-')}-${date}.json`, t, 'application/json'))}>Save as a file</button>
       {id === own && (sure ? <button className="danger" disabled={busy} onClick={() => act(async t => { await sv.backend.restore(t); setDate(''); ui.toast(`State of ${dateLabel(date)} restored`) })}>Replace all current data in {list.name(own)}</button> : <button className="plain center" onClick={() => setSure(true)}>Restore in this budget</button>)}</div>}
   </>
@@ -256,14 +256,16 @@ function WeeklyBackups({ sv }: { sv: Services }) {
 
 function BackupPage({ sv }: { sv: Services }) {
   const [text, setText] = useState(''), [note, setNote] = useState('')
-  const save = () => saveBackup(sv).catch(e => setNote(message(e)))
+  const save = (f: (sv: Services) => Promise<void>) => { setNote(''); f(sv).catch(e => setNote(message(e))) }
   return <>
     <WeeklyBackups sv={sv} />
     <h3>Backup file</h3>
-    <p>The backup file contains all data in readable form, including the receipt photos stored on this device. It does not contain the token, the passphrase or the bank connection.</p>
-    <button className="primary" onClick={save}>Save backup file</button>
+    <p>The backup file contains all data in readable form, including exchange rates and the receipt photos stored on this device. It does not contain the token, the passphrase or the bank connection.</p>
+    <button className="primary" onClick={() => save(saveBackup)}>Save backup file</button>
     <Field label="Restore from file"><input id="backup-file" type="file" onChange={async e => { setNote(''); setText((await e.target.files?.[0]?.text()) ?? '') }} /></Field>
     {text && <button className="danger" onClick={async () => { try { await sv.backend.restore(text); setText(''); setNote('Backup restored.') } catch (e) { setNote(message(e)) } }}>Replace all current data with this backup</button>}
+    <h3>Excel file</h3>
+    <button className="primary" onClick={() => save(saveWorkbook)}>Save Excel file</button>
     {note && <p className="note">{note}</p>}
   </>
 }

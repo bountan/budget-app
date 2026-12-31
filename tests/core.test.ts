@@ -234,7 +234,7 @@ describe('export', () => {
     const s = new Store(); s.setRates({ DKK: { '2026-01-01': 7.5 }, CHF: { '2026-01-01': 0.9375 } })
     s.write([{ kind: 'account', id: 'c', patch: { name: 'Swiss; "main"', currency: 'CHF', kind: 'cash' } }, { kind: 'group', id: 'g', patch: { name: 'Daily' } }, { kind: 'category', id: 'x', patch: { name: 'Food', groupId: 'g' } }, { kind: 'tx', id: '1', patch: { accountId: 'c', date: '2026-01-02', amount: -1000, payee: '=SUM(A1)', memo: 'm', origAmount: -8001, origCurrency: 'DKK', splits: [{ categoryId: 'x', amount: -250 }, { categoryId: null, amount: -750 }] } }])
     const l = toCsv(s.data, s.rates, [...s.data.tx.values()], 'local').split('\r\n')
-    expect(l[1]).toBe(`2026-01-02;"Swiss; ""main""";'=SUM(A1);Daily;Food;m;-2,50;CHF;-20,00;DKK;-20,00;DKK;;`); expect(l[2]).toContain('-7,50;CHF;-60,01;DKK'); expect(l).toHaveLength(4)
+    expect(l[1]).toBe(`2026-01-02;"Swiss; ""main""";'=SUM(A1);Daily;Food;m;-2,50;CHF;-20,00;DKK;-20,00;DKK;;;CHF;8,001;Stored amounts;1`); expect(l[2]).toContain('-7,50;CHF;-60,01;DKK'); expect(l).toHaveLength(4)
     expect(toCsv(s.data, s.rates, [...s.data.tx.values()], 'plain')).toContain(',-2.50,CHF,-20.00,DKK,')
   })
 })

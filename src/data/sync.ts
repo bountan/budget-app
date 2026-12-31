@@ -5,6 +5,7 @@ import { Bank } from './bank'
 import { addDays, dayNumber, today } from '../core/dates'
 import { BudgetInfo, LIST, ownerOf, prefixOf } from './budgets'
 import { deriveKey, fromBase64, seal, toBase64, unseal } from './crypto'
+import { allRates } from './rates'
 import { Rec, isRec } from './records'
 import { live } from '../core/types'
 import { Conflict, Content, GitHubRemote, Offline, Remote, Snapshot } from './remote'
@@ -14,6 +15,8 @@ export interface SyncConfig { repo: string; token: string; key: CryptoKey }
 export type SyncState = { on: boolean; busy: boolean; error: string; offline: boolean; at: string }
 // Raised when both the device and the repository contain a budget and no choice has been made
 export class OwnData extends Error {}
+// One file with the exchange rates of all budgets
+const RATES = 'rates.bin'
 const VAULT = 'vault.json', isData = (path: string) => /^(budgets\/[^/]+\/)?data\/(core|\d{4}-\d{2})\.bin$/.test(path)
 // Weekly copies of all budgets. A week starts on Monday.
 const WEEKS = 12, copyOf = (path: string) => path.match(/^backups\/(\d{4}-\d{2}-\d{2})\/(.+)$/), monday = (date: string) => addDays(date, -((dayNumber(date) + 3) % 7))
@@ -154,11 +157,21 @@ export class Sync {
     if (await this.bank.update(remote, snap, this.moved !== moved)) this.moved++
     snap = await this.pictures(remote, key, snap, this.b)
     if (this.rest) { snap = await this.others(remote, key, snap); this.rest = false }
-    await this.copy(remote, snap)
+    await this.copy(remote, await this.rates(remote, key, snap))
+  }
+  // Exchange rates of all devices, so conversions stay the same without the rate service. The file is written when it is missing and before each weekly copy.
+  private async rates(remote: Remote, key: CryptoKey, snap: Snapshot): Promise<Snapshot> {
+    const id = snap.files.get(RATES)
+    if (id && id !== await this.b.shared.get('meta', 'ratesSeen')) { await this.b.takeRates(JSON.parse(await unseal(key, RATES, await remote.read(id)))); await this.b.shared.put('meta', id, 'ratesSeen') }
+    const last = [...snap.files.keys()].flatMap(p => copyOf(p)?.[1] ?? []).sort().at(-1) ?? '', all = await allRates(this.b.shared)
+    if ((id && last >= monday(today())) || !Object.keys(all).length) return snap
+    const next = await remote.write(snap.head, new Map([[RATES, await seal(key, RATES, JSON.stringify(all))]]))
+    await this.b.shared.put('meta', next.files.get(RATES)!, 'ratesSeen')
+    return next
   }
   // Saves the first state of every week. The copies refer to the existing encrypted files, so nothing is uploaded again.
   private async copy(remote: Remote, snap: Snapshot) {
-    const dates = [...new Set([...snap.files.keys()].flatMap(p => copyOf(p)?.[1] ?? []))].sort(), now = today(), files = [...snap.files].filter(([p]) => isData(p) || p === LIST)
+    const dates = [...new Set([...snap.files.keys()].flatMap(p => copyOf(p)?.[1] ?? []))].sort(), now = today(), files = [...snap.files].filter(([p]) => isData(p) || p === LIST || p === RATES)
     this.copied = dates.at(-1) ?? ''
     if (this.copied >= monday(now) || !files.some(([p]) => isData(p))) return
     const old = new Set(expired([...dates, now], now))
@@ -180,9 +193,10 @@ export class Sync {
   async readBackup(date: string, budget: string): Promise<string> {
     if (!this.remote || !this.key) throw new Error('Sync is not connected.')
     const records: Rec[] = []
-    for (const [p, id] of (await this.remote.list()).files) { const m = copyOf(p); if (m?.[1] === date && isData(m[2]) && ownerOf(m[2]) === budget) records.push(...await this.open(m[2], id)) }
+    let rates: unknown = {}
+    for (const [p, id] of (await this.remote.list()).files) { const m = copyOf(p); if (m?.[1] === date && m[2] === RATES) rates = JSON.parse(await unseal(this.key, RATES, await this.remote.read(id))); if (m?.[1] === date && isData(m[2]) && ownerOf(m[2]) === budget) records.push(...await this.open(m[2], id)) }
     if (!records.length) throw new Error('This backup is not available any more.')
-    return JSON.stringify({ app: 'budget', version: 1, created: date, records: records.filter(r => !(r.k === 'settings' && r.id === 'bank')), photos: {} })
+    return JSON.stringify({ app: 'budget', version: 1, created: date, records: records.filter(r => !(r.k === 'settings' && r.id === 'bank')), rates, photos: {} })
   }
   // Merges the list of budgets and removes the files of deleted ones
   private async names(remote: Remote, key: CryptoKey, snap: Snapshot) {

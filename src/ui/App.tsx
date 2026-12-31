@@ -112,7 +112,7 @@ function Welcome({ onOpen }: { onOpen: (p: Page) => void }) {
       <h2>Set up the budget</h2>
       <Field label="Budget currency" hint="Can be changed later. Each account has its own currency."><select id="first-currency" value={currency} onChange={e => setCurrency(e.target.value)}>{MAIN.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
       <button className="primary" onClick={() => s.write([{ kind: 'settings', id: 'main', patch: { currency } }])}>Start with an empty budget</button>
-      <div className="welcome-links"><button className="tool text" onClick={() => onOpen('ynab')}><Icon name="receipt" />Import a YNAB budget</button><button className="tool text" onClick={() => onOpen('sync')}><Icon name="repeat" />Connect to an existing budget</button></div>
+      <div className="welcome-links"><button className="tool text" onClick={() => onOpen('ynab')}><Icon name="receipt" />Import a YNAB budget</button><button className="tool text" onClick={() => onOpen('sync')}><Icon name="repeat" />Connect to an existing budget</button><button className="tool text" onClick={() => onOpen('backup')}><Icon name="note" />Restore a backup file</button></div>
     </section>
   )
 }

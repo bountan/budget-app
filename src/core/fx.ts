@@ -7,14 +7,18 @@ export class Rates {
   constructor(readonly series: RateSeries = {}) {
     for (const [c, s] of Object.entries(series)) this.days.set(c, Object.keys(s).sort())
   }
-  // Latest rate on or before the date. Weekends and holidays use the previous publication. Dates before the first rate use the first one.
-  perEuro(currency: string, date: string): number | null {
-    if (currency === 'EUR') return 1
+  // Latest publication on or before the date. Weekends and holidays use the previous one. Dates before the first rate use the first one.
+  day(currency: string, date: string): string | null {
     const d = this.days.get(currency)
     if (!d?.length) return null
     let lo = 0, hi = d.length - 1
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (d[mid] <= date) lo = mid; else hi = mid - 1 }
-    return this.series[currency][d[lo]]
+    return d[lo]
+  }
+  perEuro(currency: string, date: string): number | null {
+    if (currency === 'EUR') return 1
+    const d = this.day(currency, date)
+    return d === null ? null : this.series[currency][d]
   }
   rate(from: string, to: string, date: string): number | null {
     if (from === to) return 1
