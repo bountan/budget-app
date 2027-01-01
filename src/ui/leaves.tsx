@@ -1,0 +1,11 @@
+// Menu icons of leaves and branches on a 24 x 24 grid. Strokes take the text color, .green the leaf color, .full the text color as a fill.
+import { ReactNode } from 'react'
+
+export const LEAVES: Record<string, ReactNode> = {
+  'leaf-budget': <><path d="M3 3h4.5A3.8 3.8 0 0 1 11.3 6.8v4.5H6.8A3.8 3.8 0 0 1 3 7.5Z" className="green"/><path d="M21 3v4.5a3.8 3.8 0 0 1-3.8 3.8h-4.5V6.8A3.8 3.8 0 0 1 16.5 3Z" className="full"/><path d="M3 21v-4.5a3.8 3.8 0 0 1 3.8-3.8h4.5v4.5A3.8 3.8 0 0 1 7.5 21Z" className="full"/><path d="M21 21h-4.5a3.8 3.8 0 0 1-3.8-3.8v-4.5h4.5a3.8 3.8 0 0 1 3.8 3.8Z" className="green"/></>,
+  'leaf-calendar': <><rect x="3.5" y="5" width="17" height="15.7" rx="3"/><path d="M8 2.8v3.6M16 2.8v3.6"/><path d="M8.3 17.8C12.93 18.83 16.11 14.79 15.51 10.59C11.31 9.99 7.27 13.17 8.3 17.8Z" className="green"/><path d="M7.3 18.6 12.3 13.4" strokeWidth="1.3"/></>,
+  'leaf-transactions': <><path d="M5 21.5C5.2 15 5.2 9 7 3"/><path d="M6 8.2C10.17 10.46 16.85 8.30 19.58 4.81C15.53 3.02 8.62 4.25 6 8.2Z" className="green"/><path d="M5.5 13.6C9.66 16.25 17.02 14.73 20.35 11.51C16.26 9.34 8.77 9.91 5.5 13.6Z" className="full"/><path d="M5.2 19.2C8.67 22.17 15.12 21.23 18.17 18.29C14.74 15.81 8.22 15.78 5.2 19.2Z" className="green"/></>,
+  'leaf-overview': <><circle cx="12" cy="9.6" r="7.4" className="green"/><path d="M12 21.5V9M12 14.6l3.6-3.8M12 12.4 9 9.2"/><path d="M6.5 21.5h11"/></>,
+  'leaf-reports': <><path d="M4.5 21.3v-4M12 21.3V12M19.5 21.3V7.5"/><path d="M4.5 18.6C5.54 16.03 3.52 13.65 1.03 13.46C0.28 15.84 1.73 18.60 4.5 18.6Z" className="green"/><path d="M4.5 18.6C7.27 18.60 8.72 15.84 7.97 13.46C5.48 13.65 3.46 16.03 4.5 18.6Z" className="green"/><path d="M12 13.6C13.04 11.03 11.02 8.65 8.53 8.46C7.78 10.84 9.23 13.60 12 13.6Z" className="full"/><path d="M12 13.6C14.77 13.60 16.22 10.84 15.47 8.46C12.98 8.65 10.96 11.03 12 13.6Z" className="full"/><path d="M19.5 8.6C20.54 6.03 18.52 3.65 16.03 3.46C15.28 5.84 16.73 8.60 19.5 8.6Z" className="green"/><path d="M19.5 8.6C22.27 8.60 23.72 5.84 22.97 3.46C20.48 3.65 18.46 6.03 19.5 8.6Z" className="green"/></>,
+  'leaf-bank': <><path d="M3 9.2 12 3.4l9 5.8M3 21h18"/><path d="M6 12.2v5.4M18 12.2v5.4"/><path d="M12 19C15.90 16.30 15.31 10.90 12.00 8.20C8.69 10.90 8.10 16.30 12 19Z" className="green"/></>,
+}
