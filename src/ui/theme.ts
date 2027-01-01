@@ -1,14 +1,16 @@
 // Appearance and colors, stored per device.
 export type Appearance = 'system' | 'light' | 'dark'
 export interface Scheme { color: string; ground: 'warm' | 'neutral' | 'tinted'; side?: string }
-export const SCHEMES: [string, string][] = [['Teal', '#007069'], ['Green', '#2f7431'], ['Blue', '#1c62b9'], ['Indigo', '#5453b8'], ['Violet', '#7f45a8'], ['Rose', '#a83360'], ['Orange', '#a04a14'], ['Graphite', '#565b60']]
-// Muted colors of the side bar. Without one it takes the background.
-export const SIDES: [string, string][] = [['Slate', '#4a5b6d'], ['Night', '#262b33'], ['Forest', '#2f4a3d'], ['Plum', '#57424f'], ['Clay', '#8f5b46'], ['Sage', '#a9bbae'], ['Mist', '#bccad6'], ['Sand', '#e0d3ba']]
+// One color stands for the side bar and for buttons and links. They are the colors of the reports.
+export const SCHEMES: [string, string][] = [['Slate', '#4a5b6d'], ['Plum', '#72606c'], ['Clay', '#ad7b65'], ['Sand', '#d3c2a2'], ['Sage', '#8ea595'], ['Mist', '#9db0bf'], ['Stone', '#c9d0cf']]
+// Buttons and links of the plain scheme, whose side bar takes the background
+export const PLAIN = SCHEMES[0][1]
 const KEY = 'budget-appearance', COLORS = 'budget-scheme', read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, keep = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* The choice then lasts until the app is closed */ } }
 
 export const appearance = (): Appearance => { const v = read(KEY); return v === 'light' || v === 'dark' ? v : 'system' }
 export const setAppearance = (v: Appearance) => { keep(KEY, v); apply() }
-export const scheme = (): Scheme => { try { const v = JSON.parse(read(COLORS) ?? ''); if (/^#[0-9a-f]{6}$/i.test(v.color)) return { color: v.color, ground: ['neutral', 'tinted'].includes(v.ground) ? v.ground : 'warm', ...(/^#[0-9a-f]{6}$/i.test(v.side) ? { side: v.side } : {}) } } catch { /* Default below */ } return { color: SCHEMES[0][1], ground: 'warm' } }
+// A stored side bar color counts for the whole scheme. A stored color without one keeps its plain side bar.
+export const scheme = (): Scheme => { try { const v = JSON.parse(read(COLORS) ?? ''), hex = (c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c); if (hex(v.color)) return { color: hex(v.side) ? v.side : v.color, ground: ['neutral', 'tinted'].includes(v.ground) ? v.ground : 'warm', ...(hex(v.side) ? { side: v.side } : {}) } } catch { /* Default below */ } return { color: PLAIN, ground: 'warm' } }
 export const setScheme = (v: Scheme) => { keep(COLORS, JSON.stringify(v)); apply(v) }
 
 // Hue and chroma in OKLCH. The style sheet sets the lightness, so text stays readable with every color.

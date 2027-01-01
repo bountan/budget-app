@@ -54,5 +54,6 @@ export const SIGNS: Record<string, string> = {
 }
 // Center of the green circle behind the signs of sections, fields and reports
 export const CROWNS: Record<string, [number, number]> = {
+  gear: [14.5, 9.5],
   budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7],
 }

@@ -14,7 +14,7 @@ import { budgetTables, toWorkbook } from '../core/workbook'
 import { isZip, unzip } from '../core/zip'
 import { loadPlan, loadPlans } from '../data/ynabapi'
 import { Change, newId, newTxId } from '../data/store'
-import { SCHEMES, SIDES, appearance, scheme, setAppearance, setScheme, sideOf } from './theme'
+import { PLAIN, SCHEMES, appearance, scheme, setAppearance, setScheme, sideOf } from './theme'
 import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
 import { BankPage, bankLabel } from './Bank'
 import { BudgetsPage } from './Budgets'
@@ -32,6 +32,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () => void; onAccount: () => void; start?: Page }) {
   const s = useStore(), sv = useServices(), b = s.budget(), [mode, setMode] = useState(appearance()), [look, setLook] = useState(scheme()), [page, setPage] = useState<Page>(start), used = [...new Set(live(s.data.account).map(a => a.currency))].filter(c => c !== b.currency), sync = sv?.sync.state
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
+  const plain = !look.side && look.color === PLAIN, own = !plain && !SCHEMES.some(x => x[1] === look.side)
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
   if (page !== 'main') return (
     <Sheet title={{ sync: 'Sync', ynab: 'Import from YNAB', rules: 'Payee names and rules', backup: 'Backup', icon: 'App icon', lock: 'App lock', bank: 'Bank connection', budgets: 'Budgets', tags: 'Tags' }[page]} onClose={onClose} action={<button className="icon-button" aria-label="Back to settings" onClick={() => setPage('main')}><Icon name="left" /></button>}>
@@ -44,10 +45,8 @@ export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () =
       {used.length > 0 && <><h3>{s.preview ? 'Sample exchange rates' : 'Exchange rates'}</h3><dl>{used.map(c => { const day = [s.rates.lastDate(c), s.rates.lastDate(b.currency)].filter(x => x !== null).sort()[0]; return <div key={c}><dt>1 {c}{day && <small>{dateLabel(day)}</small>}</dt><dd className="num">{s.rates.rate(c, b.currency, today())?.toFixed(4) ?? 'not available'} {b.currency}</dd></div> })}</dl>
         {sv && <>{sv.rateError() && <p className="note bad">{sv.rateError()}</p>}<small>ECB reference rates, published on working days, loaded from frankfurter.dev.</small><button className="plain" onClick={() => sv.refreshRates([], true)}>Update rates now</button></>}</>}
       <div className="field"><span>Appearance</span><Segments label="Appearance" value={mode} onChange={m => { setMode(m); setAppearance(m) }} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
-      <div className="field"><span>Color scheme</span><div className="swatches" role="group" aria-label="Color scheme">{SCHEMES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.color === color} style={{ background: color }} onClick={() => pick({ color })}>{look.color === color && <Icon name="check" />}</button>)}
-        <label className={`swatch-own ${SCHEMES.some(x => x[1] === look.color) ? '' : 'on'}`} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value })} /></label></div></div>
-      <div className="field"><span>Sidebar</span><div className="swatches" role="group" aria-label="Sidebar color"><button className="none" aria-label="No color" title="No color" aria-pressed={!look.side} onClick={() => pick({ side: undefined })}>{!look.side && <Icon name="check" />}</button>{SIDES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.side === color} style={{ background: color, color: sideOf(color, false).text === 'light' ? '#111' : '#fff' }} onClick={() => pick({ side: color })}>{look.side === color && <Icon name="check" />}</button>)}
-        <label className={`swatch-own ${!look.side || SIDES.some(x => x[1] === look.side) ? '' : 'on'}`} style={!look.side || SIDES.some(x => x[1] === look.side) ? undefined : { background: look.side }} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own sidebar color" value={look.side ?? SIDES[0][1]} onChange={e => pick({ side: e.target.value })} /></label></div></div>
+      <div className="field"><span>Color scheme</span><div className="swatches" role="group" aria-label="Color scheme"><button className="none" aria-label="Plain" title="Plain" aria-pressed={plain} onClick={() => pick({ color: PLAIN, side: undefined })}>{plain && <Icon name="check" />}</button>{SCHEMES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.side === color} style={{ background: color, color: sideOf(color, false).text === 'light' ? '#111' : '#fff' }} onClick={() => pick({ color, side: color })}>{look.side === color && <Icon name="check" />}</button>)}
+        <label className={`swatch-own ${own ? 'on' : ''}`} style={own ? { background: look.color, color: sideOf(look.color, false).text === 'light' ? '#111' : '#fff' } : undefined} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value, side: e.target.value })} /></label></div></div>
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
         {sv && link('budgets', 'Budgets', `Open: ${sv.backend.list.name(sv.backend.id)}`)}
