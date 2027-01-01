@@ -31,8 +31,6 @@ export const SIGNS: Record<string, string> = {
   right: 'M9 4l8 8-8 8',
   down: 'M4 8.5l8 8 8-8',
   up: 'M4 15.5l8-8 8 8',
-  undo: 'M8.5 4l-5 5 5 5M3.5 9h10a6 6 0 0 1 0 12H8',
-  redo: 'M15.5 4l5 5-5 5M20.5 9h-10a6 6 0 0 0 0 12H16',
   search: 'M3.5 10.5a7 7 0 1 0 14 0a7 7 0 1 0 -14 0ZM15.5 15.5 21 21',
   edit: 'M4 20l1-5L16.5 3.5l4 4L9 19Z',
   tick: 'M4 4h16v16H4ZM8 12l3 3 5.5-6',
