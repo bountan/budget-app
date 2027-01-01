@@ -6,8 +6,14 @@ import { Account, Data, INCOME, live } from './types'
 
 export interface SpendingRow { id: string; name: string; amount: number }
 
-// Net spending per category or group in a month range. Refunds reduce spending.
 const nameOf = (data: Data, id: string, by: 'category' | 'group') => (id ? (by === 'group' ? data.group.get(id)?.name : data.category.get(id)?.name) ?? 'Unknown' : 'Without category')
+// Categories with the same name are told apart by their group
+export function categoryNames(data: Data, ids: string[]) {
+  const name = (id: string) => nameOf(data, id, 'category'), used = new Map<string, number>()
+  for (const id of ids) used.set(name(id), (used.get(name(id)) ?? 0) + 1)
+  return (id: string) => { const g = used.get(name(id))! > 1 ? data.group.get(data.category.get(id)?.groupId ?? '')?.name : undefined; return g ? `${name(id)} (${g})` : name(id) }
+}
+// Net spending per category or group in a month range. Refunds reduce spending.
 export function spending(data: Data, b: Budget, from: string, to: string, by: 'category' | 'group' = 'category'): SpendingRow[] {
   const sums = new Map<string, number>()
   for (const f of b.flows) {
@@ -15,10 +21,7 @@ export function spending(data: Data, b: Budget, from: string, to: string, by: 'c
     const c = f.categoryId ? data.category.get(f.categoryId) : undefined, id = c ? (by === 'group' ? c.groupId : c.id) : ''
     sums.set(id, (sums.get(id) ?? 0) - f.amount)
   }
-  const name = (id: string) => nameOf(data, id, by), used = new Map<string, number>()
-  for (const id of sums.keys()) used.set(name(id), (used.get(name(id)) ?? 0) + 1)
-  // Categories with the same name are told apart by their group
-  const full = (id: string) => { const g = by === 'category' && used.get(name(id))! > 1 ? data.group.get(data.category.get(id)?.groupId ?? '')?.name : undefined; return g ? `${name(id)} (${g})` : name(id) }
+  const full = by === 'category' ? categoryNames(data, [...sums.keys()]) : (id: string) => nameOf(data, id, by)
   return [...sums].filter(([, v]) => v !== 0).map(([id, amount]) => ({ id, name: full(id), amount })).sort((x, y) => y.amount - x.amount)
 }
 
