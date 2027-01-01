@@ -1,11 +1,11 @@
 // Fields with a list for category and payee, on phone and desktop width. Run after the build: node tests/combo.ts
 import assert from 'node:assert/strict'
-import { choose, device, finish, iso } from './device.ts'
+import { choose, device, finish, iso, edit } from './device.ts'
 
 await Promise.all([false, true].map(async wide => {
   const a = await device(wide), p = a.p, n = wide ? 'w' : 'n', shot = (x: string) => p.screenshot({ path: `/tmp/s/combo-${n}-${x}.png` }), save = '.sheet footer .primary', list = '.combo-list [role=option]', focus = () => p.evaluate(() => document.activeElement?.id ?? ''), tab = (t: string) => (wide ? p.click(t === 'Accounts' ? '.rail-title' : `.rail-main >> text=${t}`) : a.tab(t)), gone = () => p.waitForSelector('.sheet', { state: 'detached' })
   await p.click('text=Start with an empty budget'); await tab('Accounts'); await p.click('main >> text=Add account'); await p.fill('#account-name', 'Main'); await p.fill('#account-start', '900.00'); await p.click('text=Save account')
-  await tab('Budget'); await p.click('.toolbar >> text=Edit')
+  await tab('Budget'); await edit(p)
   for (const [g, l] of [['Living', ['Food', 'Rent', 'Other']], ['Free time', ['Café visits', 'Cinema', 'Fast food', 'Games', 'Music', 'Plants', 'Other']]] as [string, string[]][]) { await p.fill('[aria-label="Add group"]', g); await p.press('[aria-label="Add group"]', 'Enter'); for (const c of l) { await p.fill(`[aria-label="Add to ${g}"]`, c); await p.press(`[aria-label="Add to ${g}"]`, 'Enter') } }
   await a.close(); await p.click('.fab'); await p.fill('#amount', '12.00')
   // Without text the whole list is shown in groups

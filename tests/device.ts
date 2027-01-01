@@ -51,3 +51,9 @@ export const finish = async (name: string) => { assert.deepEqual(errors, []); co
 export async function choose(p: any, field: string, name: string) {
   await p.click(field); await p.fill(field, name); await p.locator('.combo-list [role=option] button').filter({ has: p.locator(`span:text-is("${name}")`) }).first().click()
 }
+
+// Opens the list of groups and categories
+export async function edit(p: any) {
+  await p.waitForSelector('.budget'); if (await p.isVisible('.budget .toolbar')) return p.click('.toolbar >> text=Edit')
+  await p.click('.more > button'); await p.click('text=Adjust budget'); await p.click('text=Categories and groups')
+}

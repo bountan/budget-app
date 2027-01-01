@@ -61,7 +61,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
           {services && wide && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}
         </nav>
         <div className="view">
-          {waiting > 0 && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
+          {waiting > 0 && (wide || tab === 'transactions') && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
           {services?.sync.state.error && !services.sync.state.offline && <button className="note bad" onClick={() => setSettings('sync')}>{services.sync.state.error}<Icon name="right" /></button>}
           {renew && <button className="note" onClick={() => setSettings('bank')}>{renew}<Icon name="right" /></button>}
           {services && !s.data.settings.has('main') && <Welcome onOpen={setSettings} />}

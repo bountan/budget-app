@@ -1,10 +1,10 @@
 // Approval of imported entries, category lists, date fields and the focus after closing a form.
 // Run after the build: node tests/review.ts [path to Chrome]
 import assert from 'node:assert/strict'
-import { choose, device, finish } from './device.ts'
+import { choose, device, finish, edit } from './device.ts'
 
 const iso = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10), a = await device(true), p = a.p
-await p.click('text=Start with an empty budget'); await p.click('.toolbar >> text=Edit')
+await p.click('text=Start with an empty budget'); await edit(p)
 const add = async (label: string, name: string) => { await p.fill(`[aria-label="${label}"]`, name); await p.press(`[aria-label="${label}"]`, 'Enter') }
 await add('Add group', 'Daily'); await add('Add to Daily', 'Food'); await add('Add to Daily', 'Fun'); await a.close()
 await p.click('.rail-title'); await p.click('main >> text=Add account'); await p.fill('#account-name', 'Everyday'); await p.fill('#account-start', '5000'); await p.click('text=Save account')

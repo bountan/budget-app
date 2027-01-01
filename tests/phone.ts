@@ -1,11 +1,11 @@
 // Phone layout: attached bottom bar, amounts typed as cents, conversion line.
 // Run after the build: node tests/phone.ts [path to Chrome]
 import assert from 'node:assert/strict'
-import { choose, device, finish, iso } from './device.ts'
+import { choose, device, finish, iso, edit, today } from './device.ts'
 
 const a = await device(), p = a.p, box = async (q: string) => (await p.locator(q).boundingBox())!, amount = () => p.inputValue('#amount')
 await p.click('text=Start with an empty budget'); await a.tab('Accounts'); await p.click('text=Add account'); await p.fill('#account-name', 'Main'); await p.click('text=Save account')
-await a.tab('Budget'); await p.click('.toolbar >> text=Edit'); await p.fill('[aria-label="Add group"]', 'Daily'); await p.press('[aria-label="Add group"]', 'Enter')
+await a.tab('Budget'); await edit(p); await p.fill('[aria-label="Add group"]', 'Daily'); await p.press('[aria-label="Add group"]', 'Enter')
 for (let i = 0; i < 20; i++) { await p.fill('[aria-label="Add to Daily"]', `Category ${i}`); await p.press('[aria-label="Add to Daily"]', 'Enter') }
 await a.close()
 // Only the view scrolls. The bar ends at the lower edge and the last row stays above the button.
@@ -77,6 +77,15 @@ await p.click('.planned >> text=Shop'); await p.waitForSelector('text=Delete pla
 await a.tab('Reports'); await p.waitForTimeout(200); if (!await p.locator('.views').count()) { await p.click('.pick >> nth=0'); await p.click('[role=option] >> text=By category') }
 await p.click('.views [aria-label=Tiles]'); await p.locator('.tiles [data-part]').first().tap(); await p.waitForSelector('.tip'); await p.screenshot({ path: '/tmp/s/phone-tiles.png' }); await p.locator('.report-title h2').tap(); assert.equal(await p.locator('.tip').count(), 0)
 await p.click('.views [aria-label=Bars]'); assert.equal(await p.locator('.hbars').count(), 0); assert.ok(await p.locator('.report .shares li').count() > 1); await p.screenshot({ path: '/tmp/s/phone-bars.png' }); await a.tab('Transactions')
+// The budget page has one quiet button. A planned payment makes its category yellow until it is covered.
+const due = new Date(today.getFullYear(), today.getMonth() + 2, 0, 12).toISOString().slice(0, 10)
+await p.click('.fab'); await p.selectOption('#account', { label: 'Main (DKK)' }); await p.selectOption('#currency', 'DKK'); await p.fill('#amount', '5000.00'); await p.fill('#payee', 'Lease'); await choose(p, '#category', 'Category 2'); await p.fill('#date', due); await p.click('.sheet footer .primary'); await p.waitForSelector('text=Transaction planned')
+await a.tab('Budget'); assert.equal(await p.locator('.budget .toolbar, .budget .goal, .banner, .ready-main .icon').count(), 0); await p.click('[aria-label="Next month"]'); const lease = p.locator('.budget .row', { hasText: 'Category 2' }).first()
+await lease.locator('.pill.yellow').waitFor(); assert.match(await lease.innerText(), /kr\.\s5000\.00 needed, all for planned payments/); await p.screenshot({ path: '/tmp/s/phone-budget.png' })
+await p.click('.more > button'); await p.waitForSelector('.more-menu'); await p.screenshot({ path: '/tmp/s/phone-budget-menu.png' }); await p.click('.more-menu >> text=Needs money'); assert.ok(await lease.isVisible()); await p.screenshot({ path: '/tmp/s/phone-budget-filter.png' }); await p.click('.active-filter'); assert.equal(await p.locator('.active-filter').count(), 0)
+await p.click('.more > button'); await p.locator('.budget .head').first().locator('.num').first().click({ force: true }); assert.equal(await p.locator('.more-menu').count(), 0)
+await lease.locator('.name').click(); await p.waitForSelector('.sheet .mini >> text=Lease'); await p.screenshot({ path: '/tmp/s/phone-planned.png' }); await a.close()
+await p.click('.more > button'); await p.click('text=Adjust budget'); await p.waitForSelector('.sheet .auto'); await p.screenshot({ path: '/tmp/s/phone-adjust.png' }); await a.close(); await a.tab('Transactions')
 // The menu has an entry for accounts, the state of the sync is a dot, and the bank connection is found in the settings
 await p.click('.tabs [aria-label=Menu]'); await p.waitForTimeout(300); assert.deepEqual(await p.locator('.rail-main button').allInnerTexts().then((l: string[]) => l.map(x => x.split('\n')[0])), ['Budget', 'All transactions', 'Overview', 'Reports', 'Accounts']); assert.equal(await p.locator('.rail-accounts').count(), 0)
 assert.ok(await p.evaluate(() => { const y = (q: string) => { const r = document.querySelector(q)!.getBoundingClientRect(); return (r.top + r.bottom) / 2 }; return Math.abs(y('.sync-line') - y('.rail-settings')) < 1 })); await p.screenshot({ path: '/tmp/s/phone-menu.png' })

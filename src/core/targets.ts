@@ -2,6 +2,7 @@
 import { Budget, CategoryMonth, EMPTY, convert, monthResult } from './budget'
 import { addMonths, monthDiff, weekdayCount } from './dates'
 import { Rates } from './fx'
+import { NONE, Planned, plannedFor } from './planned'
 import { Category, Data, Group, Target, bySort, live } from './types'
 
 // By-date targets that repeat move to the next due month once the current one has passed
@@ -23,12 +24,13 @@ export function targetGap(t: Target | null | undefined, m: CategoryMonth, month:
   if (due < month) return 0
   return Math.max(0, Math.ceil(Math.max(0, amount - m.carry) / (monthDiff(month, due) + 1)) - m.assigned)
 }
-export const underfunded = (c: Category, m: CategoryMonth, month: string, currency: string, rates: Rates, now: string) =>
-  Math.max(targetGap(c.target, m, month, currency, rates, now), -m.available, 0)
+// The larger need counts: the goal, or the planned payments that the available money does not cover
+export const underfunded = (c: Category, m: CategoryMonth, month: string, currency: string, rates: Rates, now: string, planned: Planned = NONE) =>
+  Math.max(targetGap(c.target, m, month, currency, rates, now), planned.amount ? planned.amount + planned.held - m.available : 0, -m.available, 0)
 
 export type AutoOption = 'underfunded' | 'assignedLast' | 'spentLast' | 'avgAssigned' | 'avgSpent' | 'reset'
 export const AUTO_LABELS: Record<AutoOption, string> = {
-  underfunded: 'Needed for goals', assignedLast: 'Budgeted last month', spentLast: 'Spent last month', avgAssigned: 'Average budgeted', avgSpent: 'Average spent', reset: 'Reset to zero',
+  underfunded: 'Goals and planned', assignedLast: 'Budgeted last month', spentLast: 'Spent last month', avgAssigned: 'Average budgeted', avgSpent: 'Average spent', reset: 'Reset to zero',
 }
 export interface AutoPlan { changes: Map<string, number>; total: number; delta: number }
 
@@ -40,12 +42,13 @@ export function autoAssign(option: AutoOption, data: Data, b: Budget, month: str
   const now = monthResult(b, month), last = monthResult(b, addMonths(month, -1)), changes = new Map<string, number>()
   const cats = orderedCategories(data).flatMap(g => g.cats).filter(c => !only || only.has(c.id))
   const past = Array.from({ length: 12 }, (_, i) => b.months.get(addMonths(month, i - 12)))
+  const planned = plannedFor(data, b, month, rates)
   let left = Math.max(0, now.ready), total = 0, delta = 0
   for (const c of cats) {
     const m = now.cats.get(c.id) ?? EMPTY
     let next = m.assigned
     if (option === 'underfunded') {
-      const gap = underfunded(c, m, month, b.currency, rates, b.today), give = Math.min(gap, left)
+      const gap = underfunded(c, m, month, b.currency, rates, b.today, planned.get(c.id)), give = Math.min(gap, left)
       total += gap; left -= give; next += give
     } else {
       const history = past.map(p => p?.cats.get(c.id) ?? EMPTY)

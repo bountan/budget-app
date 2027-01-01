@@ -6,6 +6,7 @@ import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, rea
 import { calculate, money, parseAmount, pressCents, typeCents } from '../src/core/money'
 import { ageOfMoney, balanceHistory, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
 import { dates, dueChanges, continued, planOf, repeatId } from '../src/core/schedule'
+import { plannedFor, spare } from '../src/core/planned'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
 import { readYnab } from '../src/core/ynab'
@@ -90,6 +91,21 @@ describe('targets and auto-assign', () => {
     const d = build([...base, tx('i', '2026-01-02', 1000, INCOME)]); d.category.get('c').target = { type: 'monthly', amount: 700, currency: 'DKK' }; d.category.get('e').target = { type: 'monthly', amount: 700, currency: 'DKK' }
     const p = autoAssign('underfunded', d, computeBudget(d, rates, '2026-01-15'), '2026-01', rates)
     expect([p.total, p.delta, p.changes.get('c'), p.changes.get('e')]).toEqual([1400, 1000, 700, 300])
+  })
+  it('counts planned payments of a month as money needed', () => {
+    const d = build([...base, tx('i', '2026-01-02', 5000, INCOME), as('2026-01', 'c', 1000), as('2026-01', 'e', 500), tx('x', '2026-01-03', -200, 'c')])
+    const plan = (id: string, v: any) => d.schedule.set(id, { id, accountId: 'a', payee: id, every: 'month', ...v })
+    plan('rent', { amount: -900, start: '2026-01-20', categoryId: 'c' }); plan('split', { amount: -400, start: '2026-01-25', every: 'once', categoryId: null, splits: [{ categoryId: 'c', amount: -100 }, { categoryId: 'e', amount: -300 }] })
+    plan('pay', { amount: 9000, start: '2026-01-28', categoryId: INCOME }); plan('move', { amount: -700, start: '2026-01-28', categoryId: 'e', toAccountId: 'b' }); plan('invest', { amount: -50, start: '2026-01-29', categoryId: 'e', toAccountId: 'p' })
+    const b = computeBudget(d, rates, '2026-01-15', '2026-02'), jan = plannedFor(d, b, '2026-01', rates), feb = plannedFor(d, b, '2026-02', rates), m = monthResult(b, '2026-01').cats
+    expect([jan.get('c')!.amount, jan.get('e')!.amount]).toEqual([1000, 350])
+    // 800 available and 1000 planned leave 200 to budget, the other category keeps 150
+    expect(autoAssign('underfunded', d, b, '2026-01', rates).changes).toEqual(new Map([['c', 1200]])); expect([spare(m.get('c')!.available, jan.get('c')!), spare(m.get('e')!.available, jan.get('e')!)]).toEqual([0, 150])
+    // In February the money that January still needs is not counted as carried over
+    expect([feb.get('c')!.amount, feb.get('c')!.held, feb.get('e')!.amount, feb.get('e')!.held]).toEqual([900, 800, 50, 350]); expect(autoAssign('underfunded', d, b, '2026-02', rates).total).toBe(900)
+    // A goal and planned payments overlap, the larger need counts
+    d.category.get('c').target = { type: 'monthly', amount: 1100, currency: 'DKK' }; expect(autoAssign('underfunded', d, b, '2026-01', rates).changes.get('c')).toBe(1200)
+    d.category.get('c').target.amount = 1500; expect(autoAssign('underfunded', d, b, '2026-01', rates).changes.get('c')).toBe(1500)
   })
   it('averages from the first used month', () => {
     const d = build([...base, as('2026-02', 'c', 900), as('2026-03', 'c', 300), tx('x', '2026-03-02', -500, 'c')]), b = computeBudget(d, rates, '2026-04-10')

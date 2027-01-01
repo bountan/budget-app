@@ -2,7 +2,7 @@
 // Run after the build: node tests/browser.ts [path to Chrome]
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { connect, device, finish, iso, server, today, url } from './device.ts'
+import { connect, device, finish, iso, server, today, url, edit } from './device.ts'
 import { zip } from './zip.ts'
 import { unzip } from '../src/core/zip.ts'
 
@@ -10,7 +10,7 @@ const a = await device()
 await a.p.click('text=Start with an empty budget')
 await a.tab('Accounts'); await a.p.click('text=Add account'); await a.p.fill('#account-name', 'Swiss'); await a.p.selectOption('#account-currency', 'CHF'); await a.p.fill('#account-start', '1 000.00'); await a.p.click('text=Save account')
 await a.p.waitForSelector('main >> text=kr.\u00a08000.00')
-await a.tab('Budget'); await a.p.click('.toolbar >> text=Edit'); await a.p.fill('[aria-label="Add group"]', 'Daily'); await a.p.press('[aria-label="Add group"]', 'Enter'); await a.p.fill('[aria-label="Add to Daily"]', 'Food'); await a.p.press('[aria-label="Add to Daily"]', 'Enter'); await a.close()
+await a.tab('Budget'); await edit(a.p); await a.p.fill('[aria-label="Add group"]', 'Daily'); await a.p.press('[aria-label="Add group"]', 'Enter'); await a.p.fill('[aria-label="Add to Daily"]', 'Food'); await a.p.press('[aria-label="Add to Daily"]', 'Enter'); await a.close()
 await a.p.click('.row .name >> text=Food'); await a.p.click('.sheet .link'); for (const k of ['4', '0', '0', '0', '0', 'Plus', '1', '0', '0', '0', '0']) await a.p.click(`.keypad [aria-label="${k}"]`); await a.p.click('.keypad .primary')
 assert.match(await a.p.innerText('.ready'), /7500\.00/)
 // Bank file with a manual entry that has to be recognized
@@ -32,7 +32,7 @@ await b.c.setOffline(false); await b.p.waitForTimeout(500)
 await b.tab('Settings'); await b.p.click('.sheet >> text=Sync'); await b.p.waitForTimeout(500); await b.p.screenshot({ path: '/tmp/s/sync.png' }); await b.close()
 await a.tab('Settings'); await a.p.click('.sheet >> text=Sync'); await a.p.click('text=Sync now'); await a.p.waitForTimeout(700); await a.close(); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=Kiosk')
 // Imported rows wait for review, also on the second device
-await b.p.click('.banner'); await b.p.click('.tx-acts [aria-label=Edit] >> nth=0'); await b.p.click('#category'); await b.p.locator('.combo-list [role=option] button').nth(1).click(); await b.p.click('.sheet footer .primary')
+await b.tab('Transactions'); await b.p.click('.banner'); await b.p.click('.tx-acts [aria-label=Edit] >> nth=0'); await b.p.click('#category'); await b.p.locator('.combo-list [role=option] button').nth(1).click(); await b.p.click('.sheet footer .primary')
 // A monthly payment planned for tomorrow appears under Planned
 await a.p.click('.fab'); await a.p.fill('#amount', '2000'); await a.p.fill('#payee', 'Phone plan'); await a.p.fill('#date', iso(-1)); await a.p.selectOption('#repeat', 'month'); await a.p.click('.sheet footer .primary')
 await a.tab('Transactions'); await a.p.click('.plans > button'); await a.p.waitForSelector('.planned >> text=Phone plan')

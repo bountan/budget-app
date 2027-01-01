@@ -1,11 +1,11 @@
 // Side panel, automatic budgeting, goal types and bars on the budget page of the built app.
 // Run after the build: node tests/panel.ts [path to Chrome]
 import assert from 'node:assert/strict'
-import { device, finish } from './device.ts'
+import { device, finish, edit } from './device.ts'
 
 const a = await device(true), p = a.p, shot = (name: string) => p.screenshot({ path: `/tmp/s/k-${name}.png` })
 await p.click('text=Start with an empty budget'); await p.click('.rail-title'); await p.click('main >> text=Add account'); await p.fill('#account-name', 'Main'); await p.fill('#account-start', '90000'); await p.click('text=Save account')
-await p.click('.rail-main >> text=Budget'); await p.click('.toolbar >> text=Edit')
+await p.click('.rail-main >> text=Budget'); await edit(p)
 const add = async (label: string, name: string) => { await p.fill(`[aria-label="${label}"]`, name); await p.press(`[aria-label="${label}"]`, 'Enter') }, names = ['Food', 'Rent', 'A category with a rather long name', 'Trip', 'Books', 'Sports', 'Gifts', 'Train', 'Phone', 'Garden']
 await add('Add group', 'Daily'); for (const n of names) await add('Add to Daily', n)
 await a.close()

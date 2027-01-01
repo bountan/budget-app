@@ -1,64 +1,66 @@
 // Monthly budget: envelopes, budgeting money, goals.
 import { flushSync } from 'react-dom'
-import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core/budget'
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
+import { NONE, plannedFor, spare } from '../core/planned'
+import { REPEAT } from '../core/schedule'
 import { calculate, editable, money, pressCents, symbol, plain, typeCents } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, orderedCategories, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
+import { useAway } from './glide'
 import { AmountInput, CategorySelect, Field, Icon, Money, NoteBox, Sheet, useStore, useUi, useWide, SideHandle } from './kit'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type Filter = 'all' | 'needs' | 'overspent' | 'available' | 'goals'
-type Dialog = { type: 'category' | 'budgeted' | 'move'; id: string } | { type: 'ready' | 'cover' | 'overview' | 'edit' | 'month' } | null
+type Dialog = { type: 'category' | 'budgeted' | 'move'; id: string } | { type: 'ready' | 'cover' | 'overview' | 'adjust' | 'edit' | 'month' } | null
 
 // Everything a row shows about one category in one month
 function status(c: Category, m: CategoryMonth, month: string) {
-  const b = store.budget(month), cur = b.currency, need = underfunded(c, m, month, cur, store.rates, b.today), t = c.target, funded = Math.max(0, m.carry + m.assigned), used = Math.max(0, -m.activity), over = Math.max(0, -m.available), left = Math.max(0, m.available)
+  const b = store.budget(month), cur = b.currency, plan = plannedFor(store.data, b, month, store.rates).get(c.id) ?? NONE, need = underfunded(c, m, month, cur, store.rates, b.today, plan), t = c.target, funded = Math.max(0, m.carry + m.assigned), used = Math.max(0, -m.activity), over = Math.max(0, -m.available), left = Math.max(0, m.available)
   const goal = t?.type === 'bydate' ? convert(t.amount, t.currency, cur, b.today, store.rates) : 0
   // Dated goals are measured against the whole amount, other bars against the money of this month
   const open = !!goal && !t!.due // Amount to reach without a date
   const total = goal ? Math.max(goal, funded) : Math.max(funded + (over ? 0 : need), used, 1), part = (v: number) => Math.min(100, v / total * 100)
   const tone = over ? 'red' : need ? 'yellow' : left ? 'green' : 'grey'
-  const text = over ? `Overspent by ${money(over, cur)}` : need ? `${money(need, cur)} needed${goal ? ` this month` : ''}` : goal ? (left >= goal ? 'Funded' : open ? `${money(left, cur)} of ${money(goal, cur)}` : `On track for ${monthLabel(dueMonth(t!, month))}`) : used && !left ? 'Fully spent' : used ? `Spent ${money(used, cur)} of ${money(funded, cur)}` : t ? 'Funded' : ''
-  return { need, over, left, tone, text, goal: !!t, done: !!t && !need && !over && (!open || left >= goal), used: goal ? 0 : part(Math.min(used, funded)), solid: goal ? part(left) : part(left), red: over ? Math.max(6, part(over)) : 0, share: open ? Math.round(part(left)) : t && need && funded + need ? Math.round(funded / (funded + need) * 100) : 100 }
+  const planned = !plan.amount ? '' : need === plan.amount && !over ? 'all for planned payments' : `${money(plan.amount, cur)} planned`, state = over ? `Overspent by ${money(over, cur)}` : need ? `${money(need, cur)} needed${goal ? ` this month` : ''}` : goal ? (left >= goal ? 'Funded' : open ? `${money(left, cur)} of ${money(goal, cur)}` : `On track for ${monthLabel(dueMonth(t!, month))}`) : used && !left ? 'Fully spent' : used ? `Spent ${money(used, cur)} of ${money(funded, cur)}` : t ? 'Funded' : '', text = [state, planned].filter(Boolean).join(', ')
+  return { need, over, left, tone, plan, spare: spare(m.available, plan), text, goal: !!t, done: !!t && !need && !over && (!open || left >= goal), used: goal ? 0 : part(Math.min(used, funded)), solid: goal ? part(left) : part(left), red: over ? Math.max(6, part(over)) : 0, share: open ? Math.round(part(left)) : t && need && funded + need ? Math.round(funded / (funded + need) * 100) : 100 }
 }
 const GoalMark = ({ s }: { s: ReturnType<typeof status> }) => s.done ? <span className="goal done" title="Goal funded"><Icon name="check" /></span> : <span className={`goal ${s.tone}`} title={`Goal: ${s.text}`} style={{ background: `conic-gradient(currentColor ${s.share}%, transparent 0)` }} />
 
 export function Budget({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   const s = useStore(), wide = useWide(), b = s.budget(month), r = monthResult(b, month), cur = b.currency, [closed, setClosed] = useState<Set<string>>(new Set())
-  const [dialog, setDialog] = useState<Dialog>(null), [selected, setSelected] = useState<string | null>(null), [filter, setFilter] = useState<Filter>('all'), [filters, setFilters] = useState(false), [q, setQ] = useState('')
+  const [dialog, setDialog] = useState<Dialog>(null), [selected, setSelected] = useState<string | null>(null), [filter, setFilter] = useState<Filter>('all'), [menu, setMenu] = useState(false), [q, setQ] = useState(''), more = useRef<HTMLDivElement>(null)
+  useAway(more, menu, () => setMenu(false))
   const close = () => setDialog(null), all = orderedCategories(s.data), info = new Map(all.flatMap(g => g.cats).map(c => [c.id, status(c, r.cats.get(c.id) ?? EMPTY, month)]))
   const passes = (c: Category, f: Filter) => { const x = info.get(c.id)!; return f === 'all' || (f === 'needs' ? x.need > 0 : f === 'overspent' ? x.over > 0 : f === 'available' ? x.left > 0 : x.goal) }
   const count = (f: Filter) => [...info.keys()].filter(id => passes(s.data.category.get(id)!, f)).length
   const groups = all.map(g => ({ ...g, cats: g.cats.filter(c => passes(c, filter) && c.name.toLowerCase().includes(q.trim().toLowerCase())) })).filter(g => g.cats.length || (filter === 'all' && !q))
   const needing = count('needs'), over = count('overspent'), current = selected ? s.data.category.get(selected) : null, chosen = current && !current.deleted ? current : null
   const pick = (id: string) => (wide ? setSelected(id === selected ? null : id) : setDialog({ type: 'category', id }))
-  const chips = <div className="filters" role="group" aria-label="Filter">{([['all', 'All'], ['needs', 'Needs money'], ['overspent', 'Overspent'], ['available', 'Available'], ['goals', 'Goals']] as [Filter, string][]).map(([f, label]) => <button key={f} aria-pressed={f === filter} onClick={() => setFilter(f)}>{label}{f !== 'all' && <small>{count(f)}</small>}</button>)}</div>
+  const names: [Filter, string][] = [['all', wide ? 'All' : 'All categories'], ['needs', 'Needs money'], ['overspent', 'Overspent'], ['available', 'Available'], ['goals', wide ? 'Goals' : 'With goals']]
+  const chips = <div className="filters" role="group" aria-label="Filter">{names.map(([f, label]) => <button key={f} aria-pressed={f === filter} onClick={() => setFilter(f)}>{label}{f !== 'all' && <small>{count(f)}</small>}</button>)}</div>
   const target = dialog && 'id' in dialog ? s.data.category.get(dialog.id) : undefined
   return (
     <div className="split-view">
-      <main className="budget">
+      <main className="budget" style={{ '--avail': Math.max(6, ...groups.flatMap(g => g.cats).map(c => room(money(r.cats.get(c.id)?.available ?? 0, cur)))) } as CSSProperties}>
         <div className="budget-top">
           <div className="month"><button className="icon-button" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button>
-            <h1><button onClick={() => setDialog({ type: 'month' })}>{monthLabel(month)}</button></h1><button className="icon-button" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button></div>
+            <h1><button onClick={() => setDialog({ type: 'month' })}>{monthLabel(month)}</button></h1><button className="icon-button" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button>
+            {!wide && <div className="more" ref={more}><button className={`icon-button ${menu || filter !== 'all' ? 'on' : ''}`} aria-label="Adjust and filter" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="dots" /></button>
+              {menu && <div className="more-menu" role="menu"><button role="menuitem" onClick={() => { setMenu(false); setDialog({ type: 'adjust' }) }}><Icon name="edit" />Adjust budget</button><h4>Show</h4>
+                {names.map(([f, label]) => <button key={f} role="menuitemradio" aria-checked={f === filter} onClick={() => { setMenu(false); setFilter(f) }}>{label}{f !== 'all' && <small>{count(f)}</small>}{f === filter && <Icon name="check" />}</button>)}</div>}</div>}</div>
           <div className={`ready ${r.ready < 0 ? 'red' : r.ready ? 'open' : 'done'}`}>
-            <button className="ready-main" onClick={() => setDialog({ type: 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready === 0 && <Icon name="check" />}{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}<Icon name="info" /></span></button>
+            <button className="ready-main" onClick={() => setDialog({ type: 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready === 0 && <Icon name="check" />}{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}{wide && <Icon name="info" />}</span></button>
             {r.ready !== 0 && <button className="cover" onClick={() => setDialog({ type: r.ready < 0 ? 'cover' : 'ready' })}>{r.ready < 0 ? 'Cover' : 'Budget'}</button>}
             {over > 0 && <button className="ready-line red" onClick={() => setFilter('overspent')}><Icon name="alert" />{over} {over === 1 ? 'category' : 'categories'} overspent<Icon name="right" /></button>}
-            {needing > over && <button className="ready-line" onClick={() => setFilter('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}
+            {wide && needing > over && <button className="ready-line" onClick={() => setFilter('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}
           </div>
         </div>
         {monthNote(s.data, month) && <button className="month-note" onClick={() => (wide ? setSelected(null) : setDialog({ type: 'overview' }))}><Icon name="note" /><span>{monthNote(s.data, month)}</span></button>}
-        <div className="toolbar">
-          {wide ? <><label className="search"><Icon name="search" /><input id="budget-search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>{chips}</> : <>
-            <button className="tool" aria-label="Month overview" onClick={() => setDialog({ type: 'overview' })}><Icon name="pie" /></button>
-            <button className="tool" aria-label="Undo" disabled={!s.past.length} onClick={() => s.undo()}><Icon name="undo" /></button><button className="tool" aria-label="Redo" disabled={!s.future.length} onClick={() => s.redo()}><Icon name="redo" /></button><span className="gap" />
-            <button className={`tool ${filter !== 'all' ? 'on' : ''}`} aria-label="Filter" aria-expanded={filters} onClick={() => { setFilters(!filters); setFilter('all') }}><Icon name="filter" /></button></>}
-          <button className="tool text" onClick={() => setDialog({ type: 'edit' })}><Icon name="edit" />Edit</button>
-        </div>
-        {!wide && (filters || filter !== 'all') && chips}
+        {wide && <div className="toolbar"><label className="search"><Icon name="search" /><input id="budget-search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>{chips}<button className="tool text" onClick={() => setDialog({ type: 'edit' })}><Icon name="edit" />Edit</button></div>}
+        {!wide && filter !== 'all' && <button className="active-filter" aria-label="Show all categories" onClick={() => setFilter('all')}>{names.find(x => x[0] === filter)![1]} {count(filter)}<Icon name="close" /></button>}
         {b.missing.length > 0 && <p className="note bad">No exchange rate for {b.missing.join(', ')}. These amounts are left out of the totals.</p>}
         {all.length > 0 && !groups.length && <p className="empty">No category matches.</p>}
         <div className="columns" aria-hidden="true"><span>Category</span><span>Budgeted</span><span className="wide">Activity</span><span>Available</span></div>
@@ -73,7 +75,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
                 const m = r.cats.get(c.id) ?? EMPTY, x = info.get(c.id)!
                 return (
                   <div className={`row ${c.id === selected && wide ? 'selected' : ''}`} key={c.id}>
-                    <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{x.goal && <GoalMark s={x} />}{c.note && <span className="has-note" title={c.note}><Icon name="note" /></span>}<small className={`wide ${x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}`}>{x.text}</small></span></button>
+                    <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{wide && x.goal && <GoalMark s={x} />}{wide && c.note && <span className="has-note" title={c.note}><Icon name="note" /></span>}<small className={`wide ${x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}`}>{x.text}</small></span></button>
                     <BudgetCell id={c.id} name={c.name} value={m.assigned} currency={cur} month={month} wide={wide} />
                     <span className={`num wide ${m.activity ? '' : 'zero'}`}>{money(m.activity, cur)}</span>
                     <button className="available" aria-label={`Move money, ${c.name}`} onClick={() => setDialog({ type: 'move', id: c.id })}><span className={`pill num ${x.tone}`}>{money(m.available, cur)}</span></button>
@@ -90,7 +92,8 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
       {dialog?.type === 'category' && target && <Sheet title={target.name} onClose={close}><CategoryDetails c={target} month={month} onMove={() => setDialog({ type: 'move', id: target.id })} onBudgeted={() => setDialog({ type: 'budgeted', id: target.id })} /></Sheet>}
       {dialog?.type === 'budgeted' && target && <BudgetedSheet c={target} month={month} onClose={close} onMove={() => setDialog({ type: 'move', id: target.id })} onDetails={() => setDialog({ type: 'category', id: target.id })} />}
       {dialog?.type === 'move' && target && <MoveSheet c={target} month={month} onClose={close} />}
-      {dialog?.type === 'overview' && <Sheet title={monthLabel(month)} onClose={close}><MonthOverview month={month} r={r} onPick={id => setDialog({ type: 'category', id })} /></Sheet>}
+      {dialog?.type === 'overview' && <Sheet title={monthLabel(month)} onClose={close}><MonthOverview month={month} r={r} auto={false} onPick={id => setDialog({ type: 'category', id })} /></Sheet>}
+      {dialog?.type === 'adjust' && <Sheet title="Adjust budget" sub={monthLabel(month)} onClose={close}><h3>Auto-budget</h3><AutoBudget month={month} /><h3>More</h3><ul className="card"><li><button onClick={() => setDialog({ type: 'edit' })}><Icon name="edit" /><span className="name">Categories and groups<small>Add, rename, sort, delete</small></span><Icon name="right" /></button></li><li><button onClick={() => setDialog({ type: 'overview' })}><Icon name="note" /><span className="name">Month overview<small>Totals, goals, note</small></span><Icon name="right" /></button></li></ul></Sheet>}
       {dialog?.type === 'ready' && <ReadySheet month={month} r={r} onClose={close} />}
       {dialog?.type === 'cover' && <CoverSheet month={month} r={r} onClose={close} />}
       {dialog?.type === 'edit' && <CategoriesSheet onClose={close} />}
@@ -99,10 +102,12 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
   )
 }
 
+// Width of an amount in digits
+const room = (v: string) => [...v].reduce((n, x) => n + (/\d/.test(x) ? 1 : /[a-z]/i.test(x) ? 0.9 : 0.5), 0.4)
 // Amount that is edited directly in the table. Enter and the arrow keys move between rows.
 // On phones typed digits are cents. The field starts empty with the present amount in light print, which stays when nothing is typed.
 function BudgetCell({ id, name, value, currency, month, wide }: { id: string; name: string; value: number; currency: string; month: string; wide: boolean }) {
-  const [text, setText] = useState<string | null>(null), input = useRef<HTMLInputElement>(null), shown = money(value, currency), room = (v: string) => [...v].reduce((n, x) => n + (/\d/.test(x) ? 1 : /[a-z]/i.test(x) ? 0.9 : 0.5), 0.4)
+  const [text, setText] = useState<string | null>(null), input = useRef<HTMLInputElement>(null), shown = money(value, currency)
   useLayoutEffect(() => { const el = input.current; if (!wide && text && el && el === document.activeElement) el.setSelectionRange(text.length, text.length) }, [text])
   // A tap elsewhere ends the entry, also where iOS leaves the field active
   useEffect(() => {
@@ -149,6 +154,7 @@ function MoveSheet({ c, month, onClose }: { c: Category; month: string; onClose:
   // Categories that lack money receive, others give
   const [into, setInto] = useState(x.over > 0 || x.need > 0), [other, setOther] = useState(r.ready > 0 || !into ? 'ready' : ''), [amount, setAmount] = useState<number | null>(x.over || x.need || null), sign = into ? 1 : -1, v = amount ?? 0
   const options = orderedCategories(s.data).map(g => ({ ...g, cats: g.cats.filter(k => k.id !== c.id && (!into || (r.cats.get(k.id)?.available ?? 0) > 0)) })).filter(g => g.cats.length), from = other === 'ready' ? r.ready : r.cats.get(other)?.available ?? 0
+  const plans = plannedFor(s.data, b, month, s.rates), kept = (id: string) => plans.get(id)?.amount ?? 0
   const move = () => {
     const w = [setAssigned(month, c.id, m.assigned + sign * v, cur)]
     if (other !== 'ready') w.push(setAssigned(month, other, (r.cats.get(other)?.assigned ?? 0) - sign * v, cur))
@@ -158,7 +164,7 @@ function MoveSheet({ c, month, onClose }: { c: Category; month: string; onClose:
     <Sheet title={into ? `Add money to ${c.name}` : `Move money from ${c.name}`} onClose={onClose}>
       <div className="segments" role="group" aria-label="Direction"><button aria-pressed={into} onClick={() => setInto(true)}>Add</button><button aria-pressed={!into} onClick={() => setInto(false)}>Take away</button></div>
       <Field label="Amount"><AmountInput id="move-amount" big value={amount} currency={cur} onChange={setAmount} /></Field>
-      <Field label={into ? 'From' : 'To'}><select id="move-other" value={other} onChange={e => setOther(e.target.value)}><option value="">Select</option><option value="ready">Ready to budget ({money(r.ready, cur)})</option>{options.map(({ group, cats }) => <optgroup key={group.id} label={group.name}>{cats.map(k => <option key={k.id} value={k.id}>{k.name} ({money(r.cats.get(k.id)?.available ?? 0, cur)})</option>)}</optgroup>)}</select></Field>
+      <Field label={into ? 'From' : 'To'}><select id="move-other" value={other} onChange={e => setOther(e.target.value)}><option value="">Select</option><option value="ready">Ready to budget ({money(r.ready, cur)})</option>{options.map(({ group, cats }) => <optgroup key={group.id} label={group.name}>{cats.map(k => <option key={k.id} value={k.id}>{k.name} ({money(r.cats.get(k.id)?.available ?? 0, cur)}{into && kept(k.id) > 0 ? `, ${money(kept(k.id), cur)} planned` : ''})</option>)}</optgroup>)}</select></Field>
       {other && v > 0 && <dl className="changes"><Diff label={c.name} from={m.available} to={m.available + sign * v} c={cur} /><Diff label={other === 'ready' ? 'Ready to budget' : s.data.category.get(other)?.name ?? ''} from={from} to={from - sign * v} c={cur} /></dl>}
       <button className="primary" data-missing="Enter an amount and select a category." disabled={!other || v <= 0} onClick={move}>Move{v > 0 ? ` ${money(v, cur)}` : ''}</button>
     </Sheet>
@@ -177,14 +183,14 @@ function AutoBudget({ month, only }: { month: string; only?: string }) {
   </>
 }
 
-function MonthOverview({ month, r, onPick }: { month: string; r: MonthResult; onPick: (id: string) => void }) {
+function MonthOverview({ month, r, onPick, auto = true }: { auto?: boolean; month: string; r: MonthResult; onPick: (id: string) => void }) {
   const s = useStore(), b = s.budget(addMonths(month, 1)), cur = b.currency, sum = (k: 'carry' | 'assigned' | 'activity' | 'available') => [...r.cats.values()].reduce((n, m) => n + m[k], 0), cats = orderedCategories(s.data).flatMap(g => g.cats), next = monthResult(b, addMonths(month, 1)), ahead = [...next.cats.values()].reduce((n, m) => n + m.assigned, 0)
   const needs = cats.map(c => ({ c, x: status(c, r.cats.get(c.id) ?? EMPTY, month) })).filter(n => n.x.need > 0)
   return <>
     <Section title="Note" key={month}><NoteBox id="month-note" label={`Note for ${monthLabel(month)}`} value={monthNote(s.data, month)} onSave={v => s.write([setMonthNote(month, v)])} /></Section>
     <Section title="Month breakdown"><dl><div><dt>Carried over</dt><dd><Money v={sum('carry')} c={cur} /></dd></div><div><dt>Budgeted</dt><dd><Money v={sum('assigned')} c={cur} /></dd></div><div><dt>Activity</dt><dd className="num">{money(sum('activity'), cur)}</dd></div><div className="sum"><dt>Available</dt><dd><Money v={sum('available')} c={cur} /></dd></div></dl></Section>
-    <Section title="Auto-budget"><AutoBudget month={month} /></Section>
-    <Section title="Goals" value={<span className="num hint">{needs.length ? `${money(needs.reduce((n, x) => n + x.x.need, 0), cur)} needed` : 'Covered'}</span>}>{needs.length ? <ul className="needs">{needs.map(({ c, x }) => <li key={c.id}><button onClick={() => onPick(c.id)}><span>{c.name}</span><span className="num yellow">{money(x.need, cur)}</span></button></li>)}</ul> : <p className="empty">All goals of this month are covered.</p>}</Section>
+    {auto && <Section title="Auto-budget"><AutoBudget month={month} /></Section>}
+    <Section title="Goals and planned payments" value={<span className="num hint">{needs.length ? `${money(needs.reduce((n, x) => n + x.x.need, 0), cur)} needed` : 'Covered'}</span>}>{needs.length ? <ul className="needs">{needs.map(({ c, x }) => <li key={c.id}><button onClick={() => onPick(c.id)}><span>{c.name}</span><span className="num yellow">{money(x.need, cur)}</span></button></li>)}</ul> : <p className="empty">All goals and planned payments of this month are covered.</p>}</Section>
     <Section title={`Next month, ${monthLabel(addMonths(month, 1))}`} open={false}><dl><div><dt>Already budgeted</dt><dd><Money v={ahead} c={cur} /></dd></div></dl></Section>
   </>
 }
@@ -207,10 +213,10 @@ function ReadySheet({ month, r, onClose }: { month: string; r: MonthResult; onCl
 
 // Takes money back from categories until nothing is overbudgeted
 function CoverSheet({ month, r, onClose }: { month: string; r: MonthResult; onClose: () => void }) {
-  const s = useStore(), ui = useUi(), cur = s.budget(month).currency, missing = Math.max(0, -r.ready), rows = orderedCategories(s.data).flatMap(g => g.cats).map(c => ({ c, m: r.cats.get(c.id) ?? EMPTY })).filter(x => x.m.available > 0).sort((a, b) => b.m.available - a.m.available)
-  const take = (id: string, m: CategoryMonth) => { const v = Math.min(m.available, missing); ui.toast(`${money(v, cur)} taken back`, s.write([setAssigned(month, id, m.assigned - v, cur)])); if (v === missing) onClose() }
+  const s = useStore(), ui = useUi(), b = s.budget(month), cur = b.currency, plans = plannedFor(s.data, b, month, s.rates), missing = Math.max(0, -r.ready), rows = orderedCategories(s.data).flatMap(g => g.cats).map(c => { const m = r.cats.get(c.id) ?? EMPTY, p = plans.get(c.id) ?? NONE; return { c, m, free: spare(m.available, p), kept: Math.min(m.available, p.amount + p.held) } }).filter(x => x.m.available > 0).sort((x, y) => y.free - x.free)
+  const take = (id: string, m: CategoryMonth, free: number) => { const v = Math.min(free, missing); ui.toast(`${money(v, cur)} taken back`, s.write([setAssigned(month, id, m.assigned - v, cur)])); if (v === missing) onClose() }
   return <Sheet title="Cover the shortfall" sub="Take money back from categories with money left" onClose={onClose}><div className="entry"><b className={`num ${missing ? 'neg' : ''}`}>{money(-missing, cur)}</b></div>
-    <ul className="card fund">{rows.map(({ c, m }) => <li key={c.id}><span className="name">{c.name}<small className="num">{money(m.available, cur)} available</small></span><button className="give num" disabled={!missing} onClick={() => take(c.id, m)}>Take {money(Math.min(m.available, missing || m.available), cur)}</button></li>)}</ul></Sheet>
+    <ul className="card fund">{rows.map(({ c, m, free, kept }) => <li key={c.id}><span className="name">{c.name}<small className="num">{money(m.available, cur)} available{kept > 0 && `, ${money(kept, cur)} needed for planned payments`}</small></span>{free > 0 && <button className="give num" disabled={!missing} onClick={() => take(c.id, m, free)}>Take {money(Math.min(free, missing || free), cur)}</button>}</li>)}</ul></Sheet>
 }
 
 function MonthSheet({ month, onPick, onClose }: { month: string; onPick: (m: string) => void; onClose: () => void }) {
@@ -226,8 +232,9 @@ function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month:
   return <>
     <div className="total"><span>Available</span><span className={`pill num ${x.tone}`}>{money(m.available, cur)}</span></div>
     {(x.need > 0 || x.over > 0) && <div className={`callout ${x.tone}`}><span>{x.text}</span><button onClick={() => (r.ready > 0 ? s.write([setAssigned(month, c.id, m.assigned + Math.min(x.need, r.ready), cur)]) : onMove())}>{r.ready > 0 ? `Budget ${money(Math.min(x.need, r.ready), cur)}` : 'Cover'}</button></div>}
-    <dl><div><dt>Carried over</dt><dd><Money v={m.carry} c={cur} /></dd></div><div><dt>Budgeted</dt><dd>{onBudgeted ? <button className="link num" onClick={onBudgeted}>{money(m.assigned, cur)}<Icon name="edit" /></button> : <Money v={m.assigned} c={cur} />}</dd></div><div><dt>Activity</dt><dd className="num">{money(m.activity, cur)}</dd></div></dl>
+    <dl><div><dt>Carried over</dt><dd><Money v={m.carry} c={cur} /></dd></div><div><dt>Budgeted</dt><dd>{onBudgeted ? <button className="link num" onClick={onBudgeted}>{money(m.assigned, cur)}<Icon name="edit" /></button> : <Money v={m.assigned} c={cur} />}</dd></div><div><dt>Activity</dt><dd className="num">{money(m.activity, cur)}</dd></div>{x.plan.amount > 0 && <div><dt>Planned</dt><dd className="num">{money(-x.plan.amount, cur)}</dd></div>}</dl>
     <button className="plain" onClick={onMove}><Icon name="swap" />Move money</button>
+    {x.plan.list.length > 0 && <Section title={`Planned in ${monthLabel(month)}`}><ul className="mini">{x.plan.list.map(p => <li key={p.s.id + p.date}><span>{p.s.payee || (p.s.toAccountId ? `Transfer to ${s.data.account.get(p.s.toAccountId)!.name}` : 'Planned')}<small>{dateLabel(p.date)}, {REPEAT[p.s.every].toLowerCase()}</small></span><span className="num">{money(-p.amount, cur)}</span></li>)}</ul></Section>}
     <Section title="Goal">{target ? <TargetForm c={c} month={month} onDone={() => setTarget(false)} /> : <button className="plain" onClick={() => setTarget(true)}>{c.target ? describe(c.target, month) : 'Add a goal'}<Icon name={c.target ? 'edit' : 'plus'} /></button>}</Section>
     <Section title="Note"><NoteBox id="category-note" label={`Note for ${c.name}`} value={c.note ?? ''} onSave={note => s.write([{ kind: 'category', id: c.id, patch: { note } }])} /></Section>
     <Section title="Auto-budget" open={false}><AutoBudget month={month} only={c.id} /></Section>

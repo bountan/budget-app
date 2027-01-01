@@ -2,7 +2,7 @@
 // Run after the build: node tests/features.ts [path to Chrome]
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { choose, connect, device, finish, iso } from './device.ts'
+import { choose, connect, device, finish, iso, edit } from './device.ts'
 
 const shot = (d: { p: any }, name: string) => d.p.screenshot({ path: `/tmp/s/f-${name}.png` })
 const a = await device(), p = a.p, save = '.sheet footer .primary'
@@ -11,7 +11,7 @@ const cents = (v: string) => Number(v).toFixed(2)
 const account = async (name: string, cur: string, start: string, kind = 'cash') => { await p.click('main >> text=Add account'); await p.fill('#account-name', name); await p.selectOption('#account-currency', cur); await p.selectOption('#account-kind', kind); await p.fill('#account-start', cents(start)); await p.click('text=Save account') }
 await p.click('text=Start with an empty budget')
 await a.tab('Accounts'); await account('Main', 'DKK', '5000'); await account('Swiss', 'CHF', '1000'); await account('Second', 'DKK', '100'); await account('Car loan', 'DKK', '-100000', 'tracking')
-await a.tab('Budget'); await p.click('.toolbar >> text=Edit')
+await a.tab('Budget'); await edit(p)
 const add = async (label: string, name: string) => { await p.fill(`[aria-label="${label}"]`, name); await p.press(`[aria-label="${label}"]`, 'Enter') }
 await add('Add group', 'Daily'); await add('Add to Daily', 'Food'); await add('Add to Daily', 'Home'); await add('Add group', 'Later'); await add('Add to Later', 'Travel')
 // Order by dragging and by keyboard
@@ -21,8 +21,8 @@ await drag('Food', 'Travel', true); assert.equal(await names(), 'Daily,Home,Late
 await drag('Later', 'Daily', false); assert.equal(await names(), 'Later,Travel,Food,Daily,Home')
 await p.focus('[aria-label="Move Food"]'); await p.keyboard.press('ArrowUp'); assert.equal(await names(), 'Later,Food,Travel,Daily,Home'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); assert.equal(await names(), 'Later,Travel,Daily,Food,Home'); await a.close()
 // Notes
-await p.click('.row .name >> text=Food'); await p.fill('#category-note', 'Without restaurants'); await a.close(); await p.waitForSelector('.has-note')
-await p.click('[aria-label="Month overview"]'); await p.fill('#month-note', 'Holiday month'); await a.close(); await p.waitForSelector('.month-note >> text=Holiday month'); await shot(a, 'notes')
+await p.click('.row .name >> text=Food'); await p.fill('#category-note', 'Without restaurants'); await a.close(); await p.waitForSelector('.sheet', { state: 'detached' }); assert.equal(await p.locator('.has-note').count(), 0)
+await p.click('.more > button'); await p.click('text=Adjust budget'); await p.click('text=Month overview'); await p.fill('#month-note', 'Holiday month'); await a.close(); await p.waitForSelector('.month-note >> text=Holiday month'); await shot(a, 'notes')
 // Photo of a receipt
 const picture = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, 3000, 2000); g.fillStyle = '#222'; g.font = '300px sans-serif'; g.fillText('Receipt', 300, 900); return c.toDataURL('image/png').split(',')[1] }), 'base64')
 const entry = async (amount: string, payee: string, more?: () => Promise<unknown>) => { await p.click('.fab'); await p.selectOption('#account', { label: 'Main (DKK)' }); await p.selectOption('#currency', 'DKK'); await p.fill('#amount', cents(amount)); await p.fill('#payee', payee); await more?.(); await p.click(save) }
