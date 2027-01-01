@@ -95,7 +95,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   )
 }
 
-const REPORTS = { worth: ['Net worth', 'wallet'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], fixed: ['Fixed costs', 'repeat'], changed: ['What changed', 'delta'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], goals: ['Goal progress', 'target'], age: ['Money age', 'clock'] } as const
+const REPORTS = { worth: ['Net worth', 'layers'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], fixed: ['Fixed costs', 'repeat'], changed: ['What changed', 'delta'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], goals: ['Goal progress', 'target'], age: ['Money age', 'clock'] } as const
 type Report = keyof typeof REPORTS
 const VIEWS: [string, string, string][] = [['radial', 'Radial', 'radial'], ['ring', 'Ring', 'ring'], ['bars', 'Bars', 'hbars'], ['tiles', 'Tiles', 'grid']], WORTH_VIEWS: [string, string, string][] = [['columns', 'Bars', 'chart'], ['line', 'Line', 'trend']]
 const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
