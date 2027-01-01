@@ -30,7 +30,7 @@ function ReviewActions({ t, open, onOpen }: { t: Tx; open: boolean; onOpen: () =
   }
   return <div className="tx-acts">
     {t.review && <button className="approve" onClick={approve}><Icon name="check" /><span>Approve</span></button>}
-    <button title="Edit" aria-label="Edit" onClick={onOpen}><Icon name="edit" /><span>Edit</span></button>
+    <button title="Edit" aria-label="Edit" onClick={onOpen}><Icon name="gear" /><span>Edit</span></button>
     {matched ? <button title="Separate" aria-label="Separate" onClick={() => ui.toast('Entries separated', s.write(separate(t)))}><Icon name="split" /><span>Separate</span></button>
       : t.review && <button title="Reject" aria-label="Reject" onClick={() => ui.toast('Transaction rejected', s.write(deleteTx(d, t)), 'deleted')}><Icon name="close" /><span>Reject</span></button>}</div>
 }

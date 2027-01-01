@@ -32,7 +32,6 @@ export const SIGNS: Record<string, string> = {
   down: 'M4 8.5l8 8 8-8',
   up: 'M4 15.5l8-8 8 8',
   search: 'M3.5 10.5a7 7 0 1 0 14 0a7 7 0 1 0 -14 0ZM15.5 15.5 21 21',
-  edit: 'M4 20l1-5L16.5 3.5l4 4L9 19Z',
   tick: 'M4 4h16v16H4ZM8 12l3 3 5.5-6',
   gear: 'M3 7.5h18M3 16.5h18M8 4v7M16 13v7',
   menu: 'M3.5 6h17M3.5 12h17M3.5 18h17',
@@ -52,6 +51,6 @@ export const SIGNS: Record<string, string> = {
 }
 // Center of the green circle behind the signs of sections, fields and reports
 export const CROWNS: Record<string, [number, number]> = {
-  gear: [14.5, 9.5], alert: [15.3, 8.7],
+  gear: [14.5, 9.5], check: [14.6, 9.2], alert: [15.3, 8.7],
   budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7],
 }
