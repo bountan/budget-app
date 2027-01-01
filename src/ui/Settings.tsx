@@ -29,7 +29,7 @@ declare const __BUILT__: string
 export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank' | 'budgets' | 'tags'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-export function Settings({ onClose, start = 'main' }: { onClose: () => void; start?: Page }) {
+export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () => void; onAccount: () => void; start?: Page }) {
   const s = useStore(), sv = useServices(), b = s.budget(), [mode, setMode] = useState(appearance()), [look, setLook] = useState(scheme()), [page, setPage] = useState<Page>(start), used = [...new Set(live(s.data.account).map(a => a.currency))].filter(c => c !== b.currency), sync = sv?.sync.state
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
@@ -49,6 +49,7 @@ export function Settings({ onClose, start = 'main' }: { onClose: () => void; sta
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
         {sv && link('budgets', 'Budgets', `Open: ${sv.backend.list.name(sv.backend.id)}`)}
+        <li><button onClick={onAccount}><span className="name">Add account</span><Icon name="right" /></button></li>
         {sync && link('sync', 'Sync', !sync.on ? 'Off. Data exists on this device only.' : sync.busy ? 'Running' : sync.offline ? 'Offline. Changes are stored on this device.' : sync.error || (sync.at ? `Last ${new Date(sync.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'On'))}
         {sv && link('bank', 'Bank connection', bankLabel(sv))}
         {sv && link('icon', 'App icon', ICONS.find(i => i.id === icon())!.name)}

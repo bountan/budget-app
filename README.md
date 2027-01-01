@@ -82,7 +82,7 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - If a purchase in a foreign currency was booked at a different rate, the booked amount can be entered.
 - After a change of the budget currency, earlier budgeted amounts are converted at the rate of the first day of their month.
 - Money age: first-in first-out, average of the last ten outflows.
-- Recurring and planned transactions, including transfers, splits and foreign currencies, appear in the calendar. They are entered on their date, marked for review, when the app is opened. Foreign amounts use the rate of that date. Without a rate from the last six days, the entry waits until rates have been updated.
+- Recurring and planned transactions, including transfers, splits and foreign currencies, appear under "Planned" at the top of the transaction list. They are entered on their date, marked for review, when the app is opened. Foreign amounts use the rate of that date. Without a rate from the last six days, the entry waits until rates have been updated.
 - A balance check compares the entries up to today with the balance shown by the bank. A difference is entered as "Balance adjustment" in the selected category.
 - Loan plan: monthly interest on the remaining debt, constant rate and payment. The interest itself is entered with a button, not automatically.
 
