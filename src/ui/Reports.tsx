@@ -99,11 +99,9 @@ const REPORTS = { worth: ['Net worth', 'layers'], flow: ['Cash flow', 'swap'], t
 type Report = keyof typeof REPORTS
 const VIEWS: [string, string, string][] = [['radial', 'Radial', 'radial'], ['ring', 'Ring', 'ring'], ['bars', 'Bars', 'hbars'], ['tiles', 'Tiles', 'grid']], WORTH_VIEWS: [string, string, string][] = [['columns', 'Bars', 'chart'], ['line', 'Line', 'trend']]
 const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
-// Tiles carry their names, so parts after the seventh use softer versions of the same colors
-const shade = (i: number) => (i < 7 ? color(i) : `color-mix(in srgb,var(--s${i % 7 + 1}) ${i < 14 ? 48 : 28}%,var(--card))`)
-
-// Parts of a bar after the seventh use lighter and darker versions of the same colors
-const DEPTHS = ['55%,var(--card)', '60%,var(--ink)', '30%,var(--card)', '35%,var(--ink)'], tint = (i: number) => (i < 7 ? color(i) : `color-mix(in srgb,var(--s${i % 7 + 1}) ${DEPTHS[(Math.floor(i / 7) - 1) % 4]})`)
+// Further parts use the same colors in other depths: light ones darker, dark ones lighter, so that none comes close to the background
+const LIGHT = [1, 2, 4, 6], DEPTHS = { light: [64, 42, 82], dark: [62, 40, 82] }, light = (i: number) => LIGHT.includes(i % 7)
+const tint = (i: number) => (i < 7 ? color(i) : `color-mix(in srgb,var(--s${i % 7 + 1}) ${DEPTHS[light(i) ? 'light' : 'dark'][(Math.floor(i / 7) - 1) % 3]}%,${light(i) ? '#2e3740' : '#fff'})`)
 
 type By = 'category' | 'group'
 // label names the figure, table holds the months and list the parts. flat: the list stands for the chart on the page of the report.
@@ -149,12 +147,12 @@ function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; vi
     const e = document.elementFromPoint(cx, cy)?.closest<HTMLElement>('[data-part]')
     if (e && ref.current!.contains(e)) setAt(Number(e.dataset.part))
   })
-  const paint = (i: number) => (list[i].id === 'rest' ? 'var(--other)' : view === 'tiles' ? shade(i) : color(i)), plates = view === 'tiles' ? tiles(list.map(k => k.amount), 0, 0, 100, 100, w / h) : []
+  const paint = (i: number) => (list[i].id === 'rest' ? 'var(--other)' : view === 'tiles' ? tint(i) : color(i)), plates = view === 'tiles' ? tiles(list.map(k => k.amount), 0, 0, 100, 100, w / h) : []
   // The note stands on the part it describes
   const spot = at === null || !list[at] ? null : view === 'tiles' ? [(plates[at].x + plates[at].w / 2) / 100 * w, (plates[at].y + plates[at].h / 2) / 100 * h] : view === 'bars' ? null : point(x, y, (inner + slices[at].r) / 2, (slices[at].a + slices[at].z) / 2), left = spot && Math.min(Math.max(spot[0], 90), w - 90)
   return <><div className={`chart shares-chart ${fill ? 'fill' : ''}`} ref={ref} onPointerDownCapture={() => setAt(null)} onPointerLeave={e => { if (e.pointerType !== 'touch') setAt(null) }}>
     {view === 'bars' ? <div className="hbars">{list.map((k, i) => <div key={k.id} {...hover(i)}><i style={{ width: `${k.amount / most * 100}%`, background: color(i) }} /><span>{k.name}, {part(k)}</span></div>)}</div>
-      : view === 'tiles' ? <div className="tiles" style={{ height: h }}>{plates.map(t => <div key={t.i} style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }} {...hover(t.i)}><span className={list[t.i].id === 'rest' ? 'rest' : t.i < 7 ? `on-s${t.i + 1}` : ''} style={{ background: paint(t.i) }}>{t.w * w > 5200 && t.h * h > 4000 && <><b>{list[t.i].name}</b><small>{part(list[t.i])}</small></>}</span></div>)}</div>
+      : view === 'tiles' ? <div className="tiles" style={{ height: h }}>{plates.map(t => <div key={t.i} style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }} {...hover(t.i)}><span className={list[t.i].id === 'rest' ? 'rest' : t.i < 7 ? `on-s${t.i + 1}` : t.i > 13 && t.i < 21 && light(t.i) ? 'deep' : ''} style={{ background: paint(t.i) }}>{t.w * w > 5200 && t.h * h > 4000 && <><b>{list[t.i].name}</b><small>{part(list[t.i])}</small></>}</span></div>)}</div>
         : <svg width={w} height={h} role="img" aria-label={list.map(k => `${k.name} ${part(k)}`).join(', ')}>{slices.map(({ k, i, a, z, r }) => {
           const mid = (a + z) / 2, right = mid <= 0.5, [x1, y1] = point(x, y, r + 5, mid), [x2, y2] = point(x, y, R + 12, mid), x3 = x2 + (right ? 12 : -12)
           return <g key={k.id} {...hover(i)}><path d={sector(x, y, inner, r, a, z, list.length > 1 ? 3 : 0)} fill={color(i)} opacity={at === null || at === i ? 1 : 0.55} />{named && z - a > 0.03 && <><path d={`M${x1} ${y1}L${x2} ${y2}H${x3}`} className="lead" /><text x={x3 + (right ? 6 : -6)} y={y2} textAnchor={right ? 'start' : 'end'}><tspan className="strong">{k.name.length > 20 ? `${k.name.slice(0, 19)}...` : k.name}</tspan><tspan x={x3 + (right ? 6 : -6)} dy="1.25em">{part(k)}</tspan></text></>}</g> })}{view === 'ring' && R > 60 && <text x={x} y={y + 6} textAnchor="middle" className="strong" style={{ fontSize: Math.min(20, R / 6.2) }}>{money(total, cur)}</text>}</svg>}
@@ -171,7 +169,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
   const part = hidden && (hidden.categories.size || hidden.accounts.size) ? { ...b, flows: b.flows.filter(f => !hidden.categories.has(f.categoryId ?? '') && !hidden.accounts.has(f.tx.accountId)) } : b
   // Months with a value and its change, or its distance to the average
   const monthly = (name: string, values: (number | null)[], show: (v: number) => string, mode: 'change' | 'average' | '' = '', average = 0) => <div className={`monthly ${mode ? 'three' : ''}`}><p><span>Month</span><span>{name}</span>{mode && <span>{mode === 'change' ? 'Monthly change' : 'Compared to average'}</span>}</p><ul>{months.map((m, i) => ({ m, v: values[i], p: mode === 'average' ? average : i ? values[i - 1] : null })).filter(x => x.v !== null && x.v !== undefined).reverse().map(({ m, v, p }) => <li key={m}><span>{monthLabel(m)}</span><b className="num">{show(v!)}</b>{mode && <small className={`num ${mode === 'average' || p === null || p === undefined || v === p ? '' : v! < p ? 'red' : 'green'}`}>{p === null || p === undefined ? '' : `${plus(v! - p, show)}${mode === 'change' && p > 0 && v !== p ? ` (${((v! - p) / p * 100).toFixed(1)}%)` : ''}`}</small>}</li>)}</ul></div>
-  const signed = (name: string, minus: string, values: (number | null)[]): Series[] => [{ name, color: 'var(--in)', values: values.map(x => (x && x > 0 ? x : 0)) }, { name: minus, color: 'var(--out)', values: values.map(x => (x && x < 0 ? x : 0)) }]
+  const signed = (name: string, minus: string, values: (number | null)[]): Series[] => [{ name, color: 'var(--plus)', values: values.map(x => (x && x > 0 ? x : 0)) }, { name: minus, color: 'var(--minus)', values: values.map(x => (x && x < 0 ? x : 0)) }]
   switch (report) {
     case 'worth': {
       const data = hidden?.accounts.size ? { ...s.data, account: new Map([...s.data.account].filter(([id]) => !hidden.accounts.has(id))) } : s.data, w = netWorth(data, b, s.rates, months).map(x => (x.month < b.first ? null : x)), v = w.map(x => x?.net ?? null), l = w.at(-1) ?? { net: 0, assets: 0, debts: 0 }, start = v.find(x => x !== null) ?? 0, change = l.net - start
@@ -181,8 +179,8 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'flow': {
       const left = total('income') - total('spending')
-      return { title: 'Cash flow', figure: plus(left), sub: period, tone: left < 0 ? 'red' : 'green', stats: [['Total inflow', tip(total('income')), '', 'var(--in)'], ['Total outflow', tip(total('spending')), '', 'var(--out)'], ['Average inflow', tip(Math.round(total('income') / per))], ['Average outflow', tip(Math.round(total('spending') / per))]], table: monthly('Net', known(f => f.income - f.spending), tip),
-        chart: { ...base, bars: [{ name: 'Outflow', color: 'var(--out)', values: flow.map(f => -f.spending) }, { name: 'Inflow', color: 'var(--in)', values: flow.map(f => f.income) }], lines: [{ name: 'Net', color: 'var(--ink)', values: known(f => f.income - f.spending) }] } }
+      return { title: 'Cash flow', figure: plus(left), sub: period, tone: left < 0 ? 'red' : 'green', stats: [['Total inflow', tip(total('income')), '', 'var(--plus)'], ['Total outflow', tip(total('spending')), '', 'var(--minus)'], ['Average inflow', tip(Math.round(total('income') / per))], ['Average outflow', tip(Math.round(total('spending') / per))]], table: monthly('Net', known(f => f.income - f.spending), tip),
+        chart: { ...base, bars: [{ name: 'Outflow', color: 'var(--minus)', values: flow.map(f => -f.spending) }, { name: 'Inflow', color: 'var(--plus)', values: flow.map(f => f.income) }], lines: [{ name: 'Net', color: 'var(--ink)', values: known(f => f.income - f.spending) }] } }
     }
     case 'trends': {
       const own = focus ? { ...part, flows: part.flows.filter(f => focus.ids.has(f.categoryId && s.data.category.has(f.categoryId) ? f.categoryId : '')) } : part, level = focus?.by ?? by
@@ -213,7 +211,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     case 'category': {
       const r = spending(s.data, part, from, months.at(-1)!, by), good = r.filter(x => x.amount > 0), sum = good.reduce((n, x) => n + x.amount, 0), shown = VIEWS.some(v => v[0] === view) ? view : 'radial'
       return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, side: shown !== 'bars', flat: shown === 'bars', empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? (fill, names) => <Shares rows={good} view={shown} cur={cur} fill={fill} names={names} /> : undefined,
-        stats: good.length ? [[by === 'group' ? 'Top category group' : 'Top category', good[0].name], ['Share', `${Math.round(good[0].amount / sum * 100)}%`]] : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? shade : color) }
+        stats: good.length ? [[by === 'group' ? 'Top category group' : 'Top category', good[0].name], ['Share', `${Math.round(good[0].amount / sum * 100)}%`]] : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? tint : color) }
     }
     case 'payee': case 'income': {
       const income = report === 'income', r = byPayee(b, from, until, income ? 'income' : 'spending')
