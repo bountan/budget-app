@@ -14,7 +14,7 @@ import { budgetTables, toWorkbook } from '../core/workbook'
 import { isZip, unzip } from '../core/zip'
 import { loadPlan, loadPlans } from '../data/ynabapi'
 import { Change, newId, newTxId } from '../data/store'
-import { SCHEMES, appearance, scheme, setAppearance, setScheme } from './theme'
+import { SCHEMES, SIDES, appearance, scheme, setAppearance, setScheme, sideOf } from './theme'
 import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
 import { BankPage, bankLabel } from './Bank'
 import { BudgetsPage } from './Budgets'
@@ -46,6 +46,8 @@ export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () =
       <div className="field"><span>Appearance</span><Segments label="Appearance" value={mode} onChange={m => { setMode(m); setAppearance(m) }} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
       <div className="field"><span>Color scheme</span><div className="swatches" role="group" aria-label="Color scheme">{SCHEMES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.color === color} style={{ background: color }} onClick={() => pick({ color })}>{look.color === color && <Icon name="check" />}</button>)}
         <label className={`swatch-own ${SCHEMES.some(x => x[1] === look.color) ? '' : 'on'}`} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value })} /></label></div></div>
+      <div className="field"><span>Sidebar</span><div className="swatches" role="group" aria-label="Sidebar color"><button className="none" aria-label="No color" title="No color" aria-pressed={!look.side} onClick={() => pick({ side: undefined })}>{!look.side && <Icon name="check" />}</button>{SIDES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.side === color} style={{ background: color, color: sideOf(color, false).text === 'light' ? '#111' : '#fff' }} onClick={() => pick({ side: color })}>{look.side === color && <Icon name="check" />}</button>)}
+        <label className={`swatch-own ${!look.side || SIDES.some(x => x[1] === look.side) ? '' : 'on'}`} style={!look.side || SIDES.some(x => x[1] === look.side) ? undefined : { background: look.side }} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own sidebar color" value={look.side ?? SIDES[0][1]} onChange={e => pick({ side: e.target.value })} /></label></div></div>
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>
       <ul className="card">
         {sv && link('budgets', 'Budgets', `Open: ${sv.backend.list.name(sv.backend.id)}`)}
