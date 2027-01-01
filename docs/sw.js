@@ -1,5 +1,5 @@
 // Offline copy of the app files. Requests to other hosts are not touched.
-const CACHE = 'budget-app-894965431fc5', FILES = ["./","./assets/index-Br-Nr4_A.js","./assets/figtree-extra-wght-normal-sHE8hrTp.woff2","./assets/figtree-latin-ext-wght-normal-BIPWKNyR.woff2","./assets/figtree-latin-wght-normal-BotCrtXF.woff2","./assets/index-BSWMJBV4.css","./manifest.webmanifest","./icons/evo-arch-round-autumn-180.png"]
+const CACHE = 'budget-app-7fbc2792b081', FILES = ["./","./assets/index-DnmVSgxe.js","./assets/figtree-extra-wght-normal-sHE8hrTp.woff2","./assets/figtree-latin-ext-wght-normal-BIPWKNyR.woff2","./assets/figtree-latin-wght-normal-BotCrtXF.woff2","./assets/index-CihCI_0j.css","./manifest.webmanifest","./icons/evo-arch-round-autumn-180.png"]
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())))
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('budget-app-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', e => {
