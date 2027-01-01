@@ -13,6 +13,13 @@ await p.mouse.move(200, 400); await p.mouse.wheel(0, 9000); await p.waitForTimeo
 assert.ok(await p.evaluate(() => document.querySelector('.view')!.scrollTop) > 300); assert.equal(await p.evaluate(() => scrollY + document.documentElement.scrollHeight - innerHeight), 0)
 const bar = await box('.tabs'), last = await box('.row >> nth=-1'), fab = await box('.fab')
 assert.equal(bar.y + bar.height, 780); assert.ok(last.y + last.height <= fab.y, `${last.y + last.height} ${fab.y}`); await p.screenshot({ path: '/tmp/s/phone-bar.png' })
+// The button for a new transaction fills the width and touches the bar. Columns share one edge within a group.
+assert.deepEqual([fab.x, fab.width, fab.y + fab.height], [0, 390, bar.y]); assert.equal(new Set(await p.locator('.group').first().locator('.head .num:not(.wide):nth-child(2), .row .cell').evaluateAll((l: any[]) => l.map(e => Math.round(e.getBoundingClientRect().right)))).size, 1)
+// In the category editor the handle stands last, and hide and delete need a tap on the dots first
+await edit(p); const entry = p.locator('.edit-row', { hasText: '' }).nth(3), name = await entry.locator('input').inputValue(); assert.equal(await p.locator('.edit-row >> text=Hide').count(), 0); assert.equal(await entry.evaluate((e: any) => e.lastElementChild.className), 'handle')
+await entry.locator('[aria-label^="Options"]').tap(); await p.screenshot({ path: '/tmp/s/phone-editor.png' }); await p.locator('.sheet h2').tap(); assert.equal(await p.locator('.edit-row >> text=Hide').count(), 0)
+await entry.locator('[aria-label^="Options"]').tap(); await entry.locator('text=Hide').tap(); await entry.locator('text=Hidden').waitFor(); await a.close(); assert.equal(await p.locator('.budget .row', { hasText: new RegExp(`${name}$`, 'm') }).count(), 0)
+await edit(p); await entry.locator('[aria-label^="Options"]').tap(); await entry.locator('text=Show').tap(); await a.close()
 // With a height that iOS did not restore, bar and dialogs still end at the real lower edge
 await p.evaluate(() => { document.documentElement.style.setProperty('--full', '848px'); document.documentElement.style.setProperty('--short', '68px') })
 assert.equal((b => b.y + b.height)(await box('.tabs')), 848); await p.click('.fab'); assert.equal((b => b.y + b.height)(await box('.veil')), 848)
