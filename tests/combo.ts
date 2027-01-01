@@ -15,6 +15,17 @@ await Promise.all([false, true].map(async wide => {
     await p.evaluate(() => { const v = window.visualViewport!; Object.defineProperty(v, 'height', { configurable: true, get: () => 450 }); v.dispatchEvent(new Event('resize')) })
     const box = await p.locator('.combo-list').boundingBox(), field = await p.locator('#category').boundingBox(); assert.ok(box!.y + box!.height <= 400 && box!.height >= 132 && field!.y < box!.y, JSON.stringify([box, field])); await shot('keyboard')
     await p.evaluate(() => { const v = window.visualViewport! as any; delete v.height; v.dispatchEvent(new Event('resize')) })
+    await p.click('.page h2'); await p.waitForTimeout(350)
+    // iOS also moves the page up and can scroll the form. Title, field and list still stay in the visible area.
+    const keyboard = (top: number, height: number) => p.evaluate(([top, height]) => { const v = window.visualViewport! as any; if (height) { Object.defineProperty(v, 'height', { configurable: true, get: () => height }); Object.defineProperty(v, 'offsetTop', { configurable: true, get: () => top }) } else { delete v.height; delete v.offsetTop } v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('scroll')) }, [top, height])
+    for (const id of ['payee', 'category', 'memo']) for (const top of [0, 120, 300]) {
+      await p.click(`#${id}`); await keyboard(top, 450); await p.evaluate(() => { document.querySelector('.page .body')!.scrollTop = 9999 }); await p.waitForTimeout(750)
+      const f = (await p.locator(`#${id}`).boundingBox())!, h = (await p.locator('.page h2').boundingBox())!, l = id === 'category' ? (await p.locator('.combo-list').boundingBox())! : f
+      assert.ok(h.y >= top && f.y >= h.y + h.height && l.y >= f.y && l.y + l.height <= top + 450 - 56, JSON.stringify([id, top, h, f, l])); if (top === 120) await shot(`keyboard-${id}`)
+      await p.click('.page h2'); await keyboard(0, 0); await p.waitForTimeout(300)
+      assert.deepEqual(await p.evaluate(() => { const s = document.querySelector('.page')!.getBoundingClientRect(); return [s.top, innerHeight - s.bottom, document.querySelector('.page .body')!.scrollTop] }).then(x => [x[0], x[1]]), [0, 0])
+    }
+    await p.click('#category')
   }
   // Typing filters without regard to accents, the best match comes first. Equal names carry their group.
   await p.fill('#category', 'cafe'); assert.deepEqual(await p.locator(`${list} span`).allInnerTexts(), ['Café visits']); await p.fill('#category', 'fo'); assert.deepEqual(await p.locator(`${list} span`).allInnerTexts(), ['Food', 'Fast food']); await shot('typed'); await p.fill('#category', 'other'); assert.deepEqual(await p.locator(`${list} small`).allInnerTexts(), ['Living', 'Free time'])

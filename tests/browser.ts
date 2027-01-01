@@ -33,9 +33,9 @@ await b.tab('Settings'); await b.p.click('.sheet >> text=Sync'); await b.p.waitF
 await a.tab('Settings'); await a.p.click('.sheet >> text=Sync'); await a.p.click('text=Sync now'); await a.p.waitForTimeout(700); await a.close(); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=Kiosk')
 // Imported rows wait for review, also on the second device
 await b.p.click('.banner'); await b.p.click('.tx-acts [aria-label=Edit] >> nth=0'); await b.p.click('#category'); await b.p.locator('.combo-list [role=option] button').nth(1).click(); await b.p.click('.sheet footer .primary')
-// A monthly payment planned for tomorrow appears in the calendar
+// A monthly payment planned for tomorrow appears under Planned
 await a.p.click('.fab'); await a.p.fill('#amount', '2000'); await a.p.fill('#payee', 'Phone plan'); await a.p.fill('#date', iso(-1)); await a.p.selectOption('#repeat', 'month'); await a.p.click('.sheet footer .primary')
-await a.tab('Calendar'); await a.p.waitForSelector('.planned >> text=Phone plan')
+await a.tab('Transactions'); await a.p.click('.plans > button'); await a.p.waitForSelector('.planned >> text=Phone plan')
 // The form starts with the last account and the last currency of that account
 await a.p.click('.fab'); await a.p.selectOption('#currency', 'DKK'); await a.p.fill('#amount', '3000'); await a.p.fill('#payee', 'Train'); await a.p.click('.sheet footer .primary')
 await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK'); assert.match(await a.p.innerText('#account option:checked'), /Swiss/); await a.close()

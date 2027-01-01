@@ -22,3 +22,27 @@ export function watchViewport() {
 }
 // Phones scroll inside the view, wide screens scroll the page
 export const toTop = () => { document.querySelector('.view')?.scrollTo(0, 0); scrollTo(0, 0) }
+
+// iOS lays the keyboard over the page and moves the page up, so that the upper part leaves the screen.
+// A page-sized form instead takes exactly the area that stays visible, and the active field is moved into it.
+export function followKeyboard(veil: HTMLElement, body: HTMLElement) {
+  const view = window.visualViewport
+  if (!view) return () => {}
+  const fit = () => {
+    const open = Math.max(innerHeight, document.documentElement.clientHeight) - view.height > KEYBOARD && matchMedia('(max-width:999px)').matches, s = veil.style
+    veil.classList.toggle('keys', open)
+    s.top = open ? `${view.offsetTop}px` : ''; s.height = open ? `${view.height}px` : ''; s.bottom = open ? 'auto' : ''
+    const field = document.activeElement
+    if (!open || !field || !body.contains(field) || field.getAttribute('aria-controls') && body.querySelector('.combo-list')) return
+    const f = field.getBoundingClientRect(), b = body.getBoundingClientRect()
+    if (f.top < b.top + 24) body.scrollTop -= b.top + 24 - f.top; else if (f.bottom > b.bottom - BAR) body.scrollTop += f.bottom - b.bottom + BAR
+  }
+  // iOS can scroll to the field once more after the keyboard has opened. A touch by the user ends the correction.
+  let late: number[] = []
+  const stop = () => { late.forEach(clearTimeout); late = [] }, enter = () => { stop(); late = [120, 400, 700].map(ms => window.setTimeout(fit, ms)) }
+  body.addEventListener('focusin', enter); body.addEventListener('touchstart', stop, { passive: true })
+  fit(); view.addEventListener('resize', fit); view.addEventListener('scroll', fit)
+  return () => { stop(); body.removeEventListener('focusin', enter); body.removeEventListener('touchstart', stop); view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit) }
+}
+// Height of the bar with arrows and checkmark that iOS shows above the keyboard
+export const BAR = 64
