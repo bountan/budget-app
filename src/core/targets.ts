@@ -24,9 +24,13 @@ export function targetGap(t: Target | null | undefined, m: CategoryMonth, month:
   if (due < month) return 0
   return Math.max(0, Math.ceil(Math.max(0, amount - m.carry) / (monthDiff(month, due) + 1)) - m.assigned)
 }
+export const isMuted = (c: Category, month: string) => !!c.target && !!c.muted?.includes(month)
+// Months without a goal after the given one is added or taken out
+export const toggleMuted = (c: Category, month: string) => (c.muted?.includes(month) ? c.muted.filter(m => m !== month) : [...(c.muted ?? []), month].sort())
+// A muted goal needs nothing, planned payments and overspending still count.
 // The larger need counts: the goal, or the planned payments that the available money does not cover
 export const underfunded = (c: Category, m: CategoryMonth, month: string, currency: string, rates: Rates, now: string, planned: Planned = NONE) =>
-  Math.max(targetGap(c.target, m, month, currency, rates, now), planned.amount ? planned.amount + planned.held - m.available : 0, -m.available, 0)
+  Math.max(targetGap(isMuted(c, month) ? null : c.target, m, month, currency, rates, now), planned.amount ? planned.amount + planned.held - m.available : 0, -m.available, 0)
 
 export type AutoOption = 'underfunded' | 'assignedLast' | 'spentLast' | 'avgAssigned' | 'avgSpent' | 'reset'
 export const AUTO_LABELS: Record<AutoOption, string> = {

@@ -6,7 +6,7 @@ import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../cor
 import { NONE, plannedFor, spare } from '../core/planned'
 import { REPEAT } from '../core/schedule'
 import { calculate, editable, money, pressCents, symbol, plain, typeCents } from '../core/money'
-import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, orderedCategories, underfunded } from '../core/targets'
+import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, isMuted, orderedCategories, toggleMuted, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
 import { useAway } from './glide'
@@ -18,16 +18,16 @@ type Dialog = { type: 'category' | 'budgeted' | 'move'; id: string } | { type: '
 
 // Everything a row shows about one category in one month
 function status(c: Category, m: CategoryMonth, month: string) {
-  const b = store.budget(month), cur = b.currency, plan = plannedFor(store.data, b, month, store.rates).get(c.id) ?? NONE, need = underfunded(c, m, month, cur, store.rates, b.today, plan), t = c.target, funded = Math.max(0, m.carry + m.assigned), used = Math.max(0, -m.activity), over = Math.max(0, -m.available), left = Math.max(0, m.available)
+  const b = store.budget(month), cur = b.currency, plan = plannedFor(store.data, b, month, store.rates).get(c.id) ?? NONE, need = underfunded(c, m, month, cur, store.rates, b.today, plan), t = c.target, funded = Math.max(0, m.carry + m.assigned), used = Math.max(0, -m.activity), muted = isMuted(c, month), over = Math.max(0, -m.available), left = Math.max(0, m.available)
   const goal = t?.type === 'bydate' ? convert(t.amount, t.currency, cur, b.today, store.rates) : 0
   // Dated goals are measured against the whole amount, other bars against the money of this month
   const open = !!goal && !t!.due // Amount to reach without a date
   const total = goal ? Math.max(goal, funded) : Math.max(funded + (over ? 0 : need), used, 1), part = (v: number) => Math.min(100, v / total * 100)
+  // line is the text of the table, where the red amount already shows overspending
   const tone = over ? 'red' : need ? 'yellow' : left ? 'green' : 'grey'
-  const planned = !plan.amount ? '' : need === plan.amount && !over ? 'all for planned payments' : `${money(plan.amount, cur)} planned`, state = over ? `Overspent by ${money(over, cur)}` : need ? `${money(need, cur)} needed${goal ? ` this month` : ''}` : goal ? (left >= goal ? 'Funded' : open ? `${money(left, cur)} of ${money(goal, cur)}` : `On track for ${monthLabel(dueMonth(t!, month))}`) : used && !left ? 'Fully spent' : used ? `Spent ${money(used, cur)} of ${money(funded, cur)}` : t ? 'Funded' : '', text = [state, planned].filter(Boolean).join(', ')
-  return { need, over, left, tone, plan, spare: spare(m.available, plan), text, goal: !!t, done: !!t && !need && !over && (!open || left >= goal), used: goal ? 0 : part(Math.min(used, funded)), solid: goal ? part(left) : part(left), red: over ? Math.max(6, part(over)) : 0, share: open ? Math.round(part(left)) : t && need && funded + need ? Math.round(funded / (funded + need) * 100) : 100 }
+  const planned = !plan.amount ? '' : need === plan.amount && !over ? 'all for planned payments' : `${money(plan.amount, cur)} planned`, state = over ? `Overspent by ${money(over, cur)}` : need ? `${money(need, cur)} needed${goal ? ` this month` : ''}` : muted ? 'Goal muted' : goal ? (left >= goal ? 'Funded' : open ? `${money(left, cur)} of ${money(goal, cur)}` : `On track for ${monthLabel(dueMonth(t!, month))}`) : used && !left ? 'Fully spent' : used ? `Spent ${money(used, cur)} of ${money(funded, cur)}` : t ? 'Funded' : '', text = [state, planned].filter(Boolean).join(', ')
+  return { need, over, muted, left, tone, plan, spare: spare(m.available, plan), text, line: over ? planned : text, goal: !!t, used: goal ? 0 : part(Math.min(used, funded)), solid: goal ? part(left) : part(left), red: over ? Math.max(6, part(over)) : 0 }
 }
-const GoalMark = ({ s }: { s: ReturnType<typeof status> }) => s.done ? <span className="goal done" title="Goal funded"><Icon name="check" /></span> : <span className={`goal ${s.tone}`} title={`Goal: ${s.text}`} style={{ background: `conic-gradient(currentColor ${s.share}%, transparent 0)` }} />
 
 export function Budget({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   const s = useStore(), wide = useWide(), b = s.budget(month), r = monthResult(b, month), cur = b.currency, [closed, setClosed] = useState<Set<string>>(new Set())
@@ -52,7 +52,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
               {menu && <div className="more-menu" role="menu"><button role="menuitem" onClick={() => { setMenu(false); setDialog({ type: 'adjust' }) }}><Icon name="edit" />Adjust budget</button><h4>Show</h4>
                 {names.map(([f, label]) => <button key={f} role="menuitemradio" aria-checked={f === filter} onClick={() => { setMenu(false); setFilter(f) }}>{label}{f !== 'all' && <small>{count(f)}</small>}{f === filter && <Icon name="check" />}</button>)}</div>}</div>}</div>
           <div className={`ready ${r.ready < 0 ? 'red' : r.ready ? 'open' : 'done'}`}>
-            <button className="ready-main" onClick={() => setDialog({ type: 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready === 0 && <Icon name="check" />}{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}{wide && <Icon name="info" />}</span></button>
+            <button className="ready-main" onClick={() => setDialog({ type: 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}{wide && <Icon name="info" />}</span></button>
             {r.ready !== 0 && <button className="cover" onClick={() => setDialog({ type: r.ready < 0 ? 'cover' : 'ready' })}>{r.ready < 0 ? 'Cover' : 'Budget'}</button>}
             {over > 0 && <button className="ready-line red" onClick={() => setFilter('overspent')}><Icon name="alert" />{over} {over === 1 ? 'category' : 'categories'} overspent<Icon name="right" /></button>}
             {wide && needing > over && <button className="ready-line" onClick={() => setFilter('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}
@@ -75,11 +75,11 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
                 const m = r.cats.get(c.id) ?? EMPTY, x = info.get(c.id)!
                 return (
                   <div className={`row ${c.id === selected && wide ? 'selected' : ''}`} key={c.id}>
-                    <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{wide && x.goal && <GoalMark s={x} />}{wide && c.note && <span className="has-note" title={c.note}><Icon name="note" /></span>}<small className={`wide ${x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}`}>{x.text}</small></span></button>
+                    <button className="name" onClick={() => pick(c.id)}><span className="title-line"><span className="label">{c.name}</span>{wide && c.note && <span className="has-note" title={c.note}><Icon name="note" /></span>}<small className={`wide ${x.tone === 'yellow' ? x.tone : ''}`}>{x.line}</small></span></button>
                     <BudgetCell id={c.id} name={c.name} value={m.assigned} currency={cur} month={month} wide={wide} />
                     <span className={`num wide ${m.activity ? '' : 'zero'}`}>{money(m.activity, cur)}</span>
                     <button className="available" aria-label={`Move money, ${c.name}`} onClick={() => setDialog({ type: 'move', id: c.id })}><span className={`pill num ${x.tone}`}>{money(m.available, cur)}</span></button>
-                    <button className="progress" tabIndex={-1} aria-hidden="true" onClick={() => pick(c.id)}><span className={`track ${x.tone}`}>{x.used > 0 && <i className="used" style={{ width: `${x.used}%` }} />}{x.solid > 0 && <i className="left" style={{ width: `${x.solid}%` }} />}{x.red > 0 && <i className="over" style={{ width: `${x.red}%` }} />}</span>{x.text && <small className={x.tone === 'yellow' || x.tone === 'red' ? x.tone : ''}>{x.text}</small>}</button>
+                    <button className="progress" tabIndex={-1} aria-hidden="true" onClick={() => pick(c.id)}><span className={`track ${x.tone}`}>{x.used > 0 && <i className="used" style={{ width: `${x.used}%` }} />}{x.solid > 0 && <i className="left" style={{ width: `${x.solid}%` }} />}{x.red > 0 && <i className="over" style={{ width: `${x.red}%` }} />}</span>{x.line && <small className={x.tone === 'yellow' ? x.tone : ''}>{x.line}</small>}</button>
                   </div>
                 )
               })}
@@ -235,7 +235,8 @@ function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month:
     <dl><div><dt>Carried over</dt><dd><Money v={m.carry} c={cur} /></dd></div><div><dt>Budgeted</dt><dd>{onBudgeted ? <button className="link num" onClick={onBudgeted}>{money(m.assigned, cur)}<Icon name="edit" /></button> : <Money v={m.assigned} c={cur} />}</dd></div><div><dt>Activity</dt><dd className="num">{money(m.activity, cur)}</dd></div>{x.plan.amount > 0 && <div><dt>Planned</dt><dd className="num">{money(-x.plan.amount, cur)}</dd></div>}</dl>
     <button className="plain" onClick={onMove}><Icon name="swap" />Move money</button>
     {x.plan.list.length > 0 && <Section title={`Planned in ${monthLabel(month)}`}><ul className="mini">{x.plan.list.map(p => <li key={p.s.id + p.date}><span>{p.s.payee || (p.s.toAccountId ? `Transfer to ${s.data.account.get(p.s.toAccountId)!.name}` : 'Planned')}<small>{dateLabel(p.date)}, {REPEAT[p.s.every].toLowerCase()}</small></span><span className="num">{money(-p.amount, cur)}</span></li>)}</ul></Section>}
-    <Section title="Goal">{target ? <TargetForm c={c} month={month} onDone={() => setTarget(false)} /> : <button className="plain" onClick={() => setTarget(true)}>{c.target ? describe(c.target, month) : 'Add a goal'}<Icon name={c.target ? 'edit' : 'plus'} /></button>}</Section>
+    <Section title="Goal">{target ? <TargetForm c={c} month={month} onDone={() => setTarget(false)} /> : <button className="plain" onClick={() => setTarget(true)}>{c.target ? describe(c.target, month) : 'Add a goal'}<Icon name={c.target ? 'edit' : 'plus'} /></button>}
+      {!target && c.target && (x.muted || c.target.type !== 'bydate' || c.target.due) && <button className="plain" aria-pressed={x.muted} onClick={() => s.write([{ kind: 'category', id: c.id, patch: { muted: toggleMuted(c, month) } }])}>{x.muted ? `Unmute for ${monthLabel(month)}` : `Mute for ${monthLabel(month)}`}</button>}</Section>
     <Section title="Note"><NoteBox id="category-note" label={`Note for ${c.name}`} value={c.note ?? ''} onSave={note => s.write([{ kind: 'category', id: c.id, patch: { note } }])} /></Section>
     <Section title="Auto-budget" open={false}><AutoBudget month={month} only={c.id} /></Section>
     <Section title="Spending, six months"><div className="spark" role="img" aria-label={past.map((p, i) => `${monthLabel(p)}: ${money(spent[i], cur)}`).join(', ')}>{past.map((p, i) => <span key={p} title={`${monthLabel(p)}: ${money(spent[i], cur)}`}><i style={{ height: `${spent[i] / top * 78}%` }} className={p === month ? 'now' : ''} /><small>{MONTHS[Number(p.slice(5)) - 1]}</small></span>)}</div></Section>

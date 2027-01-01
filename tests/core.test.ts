@@ -7,7 +7,7 @@ import { calculate, money, parseAmount, pressCents, typeCents } from '../src/cor
 import { ageOfMoney, balanceHistory, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
 import { dates, dueChanges, continued, planOf, repeatId } from '../src/core/schedule'
 import { plannedFor, spare } from '../src/core/planned'
-import { autoAssign, targetGap } from '../src/core/targets'
+import { autoAssign, isMuted, targetGap, toggleMuted } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
 import { readYnab } from '../src/core/ynab'
 import { unzip } from '../src/core/zip'
@@ -106,6 +106,15 @@ describe('targets and auto-assign', () => {
     // A goal and planned payments overlap, the larger need counts
     d.category.get('c').target = { type: 'monthly', amount: 1100, currency: 'DKK' }; expect(autoAssign('underfunded', d, b, '2026-01', rates).changes.get('c')).toBe(1200)
     d.category.get('c').target.amount = 1500; expect(autoAssign('underfunded', d, b, '2026-01', rates).changes.get('c')).toBe(1500)
+  })
+  it('asks for no goal money in a muted month only', () => {
+    const d = build([...base, tx('i', '2026-01-02', 5000, INCOME), tx('x', '2026-01-03', -200, 'c')]), c = d.category.get('c'), total = (m: string) => autoAssign('underfunded', d, computeBudget(d, rates, '2026-01-15', '2026-02'), m, rates, new Set(['c'])).total
+    c.target = { type: 'monthly', amount: 700, currency: 'DKK' }; expect([total('2026-01'), total('2026-02')]).toEqual([700, 700])
+    // Overspending still counts
+    c.muted = toggleMuted(c, '2026-01'); expect(isMuted(c, '2026-01')).toBe(true); expect([total('2026-01'), total('2026-02')]).toEqual([200, 700])
+    c.muted = toggleMuted(c, '2026-01'); expect(c.muted).toEqual([]); expect(total('2026-01')).toBe(700)
+    // Planned payments still count
+    c.muted = ['2026-02']; d.schedule.set('p', { id: 'p', accountId: 'a', payee: 'p', every: 'once', amount: -300, start: '2026-02-20', categoryId: 'c' } as any); expect(total('2026-02')).toBe(300)
   })
   it('averages from the first used month', () => {
     const d = build([...base, as('2026-02', 'c', 900), as('2026-03', 'c', 300), tx('x', '2026-03-02', -500, 'c')]), b = computeBudget(d, rates, '2026-04-10')

@@ -29,7 +29,11 @@ export interface Target {
   // Repeat interval in months for by-date targets, 0 for one-time
   every?: number
 }
-export interface Category { id: string; name: string; groupId: string; sort: number; hidden?: boolean; target?: Target | null; note?: string; deleted?: boolean }
+export interface Category {
+  id: string; name: string; groupId: string; sort: number; hidden?: boolean; target?: Target | null; note?: string; deleted?: boolean
+  // Months YYYY-MM in which the goal asks for no money
+  muted?: string[] | null
+}
 export interface Split { categoryId: string | null; amount: number; memo?: string }
 export interface Tx {
   id: string; accountId: string; date: string; amount: number; payee: string; memo?: string
