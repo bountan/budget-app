@@ -1,5 +1,5 @@
 // Shared interface elements.
-import { Fragment, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { CSSProperties, Fragment, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { digits, editable, money, parseAmount, symbol, typeCents } from '../core/money'
 import { Data, INCOME, live } from '../core/types'
@@ -82,7 +82,7 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   useEffect(() => { if (value !== typed.current) { typed.current = value; setText(show(value)) } }, [value, currency])
   const commit = () => { const v = parseAmount(text, currency); if (onCommit && v !== null && v !== value) onCommit(v); else if (v === null && onCommit) setText(show(value)) }
   return (
-    <span className={`amount ${big ? 'big' : ''}`}><i>{symbol(currency)}</i>
+    <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/\d/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current) input.current?.focus() }}><i>{symbol(currency)}</i>
       <input id={id} aria-label={label} ref={input} inputMode={cents ? 'numeric' : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => e.target.select()}
         onChange={e => type(e.target.value, (e.nativeEvent as InputEvent).inputType)}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && onCommit) (e.target as HTMLElement).blur() }} />
@@ -103,6 +103,7 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
   const found = !open ? [] : q ? options.map(o => ({ o, r: rank(o) })).filter(x => x.r < 4).sort((x, y) => x.r - y.r).map(x => x.o) : options, same = free && found.length === 1 && found[0].name === text
   const fits = same ? [] : free ? found.slice(0, SHOWN) : found, mark = at >= 0 ? at : !free && q && fits.length ? 0 : -1, shown = open && (fits.length > 0 || (!free && !!q))
   const close = () => { setOpen(false); setTyped(null); setAt(-1) }
+  // The field is inside a label. Safari would focus it again after a choice because the chosen entry no longer exists, so the click must not reach the label.
   // A choice by tap or click ends the entry and closes the keyboard. After a choice by key the next Enter saves the form.
   const pick = (o: Option, keys = false) => { flushSync(() => { onChange(o.id); close() }); if (free) onDone?.(o.name); if (!wide || !keys) input.current?.blur() }
   const leave = () => {
@@ -112,6 +113,8 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
   }
   const key = (e: ReactKeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!shown) setOpen(true); else if (fits.length) setAt((mark + (e.key === 'ArrowDown' ? 1 : mark < 0 ? 0 : -1) + fits.length) % fits.length) }
+    // On phones Enter always ends the entry: with the marked name, otherwise with the text as typed
+    else if (e.key === 'Enter' && !wide) { e.preventDefault(); if (shown && fits[mark] && (at >= 0 || q)) pick(fits[mark], true); else input.current?.blur() }
     else if (e.key === 'Enter' && shown && (fits[mark] || !free) && (at >= 0 || q)) { e.preventDefault(); if (fits[mark]) pick(fits[mark], true) }
     else if (e.key === 'Tab' && shown && fits[mark] && (at >= 0 || !free)) pick(fits[mark], true)
     else if (e.key === 'Escape' && shown) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close() }
@@ -123,18 +126,19 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     // The bar that iOS shows above the keyboard can lie over the visible area
     const fit = () => { const end = !view ? innerHeight : view.offsetTop + view.height - (innerHeight - view.height > 120 ? 56 : 0); ul.style.maxHeight = `${Math.min(340, Math.max(132, end - el.getBoundingClientRect().bottom - 12))}px` }
     const body = el.closest<HTMLElement>('.sheet .body'), narrow = !!body && !matchMedia('(min-width:1000px)').matches, place = () => { if (narrow) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 30; fit(); if (body || wide) ul.scrollIntoView({ block: 'nearest' }) }
-    // Free space below the form lets a field near its end move up as well
+    // Free space below the form lets a field near its end move up as well. After the entry the form returns to its position.
+    const start = body?.scrollTop ?? 0
     if (narrow) body.style.paddingBottom = '60vh'
     place(); view?.addEventListener('resize', place); view?.addEventListener('scroll', fit)
     const now = ul.querySelector<HTMLElement>('[aria-current]'); if (now) ul.scrollTop = now.offsetTop - ul.clientHeight / 2
-    return () => { view?.removeEventListener('resize', place); view?.removeEventListener('scroll', fit); if (narrow) setTimeout(() => { if (!body.querySelector('.combo-list')) body.style.paddingBottom = '' }, 250) }
+    return () => { view?.removeEventListener('resize', place); view?.removeEventListener('scroll', fit); if (narrow) setTimeout(() => { if (body.querySelector('.combo-list')) return; body.style.paddingBottom = ''; if (!body.contains(document.activeElement)) body.scrollTop = start }, 250) }
   }, [shown])
   useEffect(() => { if (at >= 0) list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); else if (q && list.current) list.current.scrollTop = 0 }, [at, q])
   return <span className="combo"><input id={id} ref={input} role="combobox" aria-label={label} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={placeholder} size={Math.max(8, (text || placeholder || '').length + 1)} value={text} onKeyDown={key}
     onFocus={e => { setOpen(true); if (!free) e.target.select() }} onClick={() => setOpen(true)} onBlur={leave} onChange={e => { setOpen(true); setAt(-1); setTyped(e.target.value); if (free) onChange(e.target.value) }} />
     {shown && <ul className="combo-list" id={`${id}-list`} role="listbox" ref={list} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
       {fits.map((o, i) => <Fragment key={o.id}>{!q && o.group && o.group !== fits[i - 1]?.group && <li className="combo-group" role="presentation">{o.group}</li>}
-        <li role="option" aria-selected={i === mark} aria-current={!free && o.id === value ? true : undefined}><button type="button" tabIndex={-1} onClick={() => pick(o)}><span>{o.name}</span>{q && o.group && <small>{o.group}</small>}</button></li></Fragment>)}
+        <li role="option" aria-selected={i === mark} aria-current={!free && o.id === value ? true : undefined}><button type="button" tabIndex={-1} onClick={e => { e.preventDefault(); pick(o) }}><span>{o.name}</span>{q && o.group && <small>{o.group}</small>}</button></li></Fragment>)}
       {!fits.length && <li className="combo-group">Nothing found</li>}</ul>}</span>
 }
 export function CategorySelect({ data, value, onChange, id, income = true, label }: { data: Data; value: string | null; onChange: (v: string | null) => void; id: string; income?: boolean; label?: string }) {

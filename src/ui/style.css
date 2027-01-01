@@ -243,3 +243,6 @@ input::-webkit-date-and-time-value{text-align:left}
 /* An open list is not cut off by the row around it */
 .txs:has(.combo-list),.card:has(.combo-list),.tx:has(.combo-list),.tx:has(.combo-list) *{overflow:visible}.tx .combo-list{overflow-y:auto;white-space:normal}
 .chart text{-webkit-user-select:none;user-select:none}
+/* Entry form on phones: amount at the right end of its field, lower row for the type */
+@media(max-width:999px){.amount-row .amount{justify-content:flex-end}.amount-row .amount.big input:not([type=checkbox]):not([type=search]):not(.cell){flex:0 1 auto;width:calc(var(--len)*1ch + 15px);text-align:right}.amount-row~.rate-line{margin-left:auto;margin-right:113px;max-width:calc(100% - 113px);text-align:right}.mode button{min-height:26px;font-size:14px}}
+.combo>input{color:var(--ink)}.combo>input::placeholder{color:var(--dim)}

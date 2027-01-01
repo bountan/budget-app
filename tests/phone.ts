@@ -21,6 +21,9 @@ await p.evaluate(() => document.documentElement.removeAttribute('style'))
 await p.selectOption('#currency', 'DKK'); await p.click('#amount'); const seen: string[] = []; for (const k of ['3', '0', '0', 'Backspace', 'Backspace', 'Backspace', '3', '5', '8', '0']) { await p.keyboard.press(k); seen.push(await amount()) }
 assert.deepEqual(seen, ['0.03', '0.30', '3.00', '0.30', '0.03', '', '0.03', '0.35', '3.58', '35.80'])
 await p.selectOption('#currency', 'CHF'); assert.equal(await p.innerText('.rate-line'), 'kr.\u00a0286.40, 1 CHF = 8.0000 DKK'); assert.equal(await p.locator('text=bank may').count(), 0); await p.screenshot({ path: '/tmp/s/phone-amount.png' })
+// The amount ends at the right side of its field, and a tap beside it starts the entry
+assert.ok(await p.evaluate(() => { const b = document.querySelector('.amount.big')!, i = b.querySelector('input')!; return b.getBoundingClientRect().right - i.getBoundingClientRect().right < 3 && getComputedStyle(i).textAlign === 'right' && i.scrollWidth <= i.clientWidth + 1 }))
+await p.locator('.amount.big').tap({ position: { x: 20, y: 20 } }); assert.equal(await p.evaluate(() => document.activeElement!.id), 'amount')
 // The currency label never reaches into the amount
 for (const c of ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD']) { await p.selectOption('#currency', c); assert.ok(await p.evaluate(() => { const i = document.querySelector('.amount.big i')!, r = document.createRange(); r.selectNodeContents(i); return r.getBoundingClientRect().right + 4 <= i.nextElementSibling!.getBoundingClientRect().left }), c) }
 await p.selectOption('#currency', 'CHF')
