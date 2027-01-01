@@ -32,7 +32,9 @@ export function Keypad() {
       const area = field.closest<HTMLElement>('.sheet>.body,.view'), pad = box.current
       if (!area || !pad) return
       const f = (field.closest('.row') ?? field).getBoundingClientRect(), a = area.getBoundingClientRect(), end = Math.min(a.bottom, pad.getBoundingClientRect().top) - 10
-      if (f.bottom > end) area.scrollTop += f.bottom - end; else if (f.top < a.top + 10) area.scrollTop -= a.top + 10 - f.top
+      // The frozen parts of the budget list cover its upper end
+      const top = a.top + 10 + (field.closest('.budget') ? [document.querySelector('.ready-bar'), field.closest('.group')?.querySelector('.head')].reduce((n, e) => n + (e?.getBoundingClientRect().height ?? 0), 0) : 0)
+      if (f.bottom > end) area.scrollTop += f.bottom - end; else if (f.top < top) area.scrollTop -= top - f.top
     }
     // The second run follows the keyboard of iOS when it closes at the same moment
     show(); const late = setTimeout(show, 400)
