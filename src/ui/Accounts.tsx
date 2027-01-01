@@ -6,7 +6,7 @@ import { monthlyInterest, repay } from '../core/loan'
 import { bankBalance } from '../core/bank'
 import { CurrencyChange, changeCurrency, covered, firstDate } from '../core/currency'
 import { MAIN, currencyLabel, digits, money, plain } from '../core/money'
-import { Account, AccountKind, INCOME, Tx, bySort, live } from '../core/types'
+import { Account, AccountKind, INCOME, Schedule, Tx, bySort, live } from '../core/types'
 import { Change, deleteAccount, newId, newTxId } from '../data/store'
 import { Chart } from './Reports'
 import { AmountInput, CategorySelect, Field, Icon, Money, Segments, Sheet, useServices, useStore, useUi } from './kit'
@@ -14,7 +14,7 @@ import { TxList } from './Transactions'
 
 const KIND: Record<AccountKind, string> = { cash: 'Cash', credit: 'Credit', tracking: 'Tracking' }
 
-export function Accounts({ open, setOpen, onTx, onImport }: { open: string | null; setOpen: (id: string | null) => void; onTx: (t: Tx) => void; onImport?: (accountId: string) => void }) {
+export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s: Schedule) => void; open: string | null; setOpen: (id: string | null) => void; onTx: (t: Tx) => void; onImport?: (accountId: string) => void }) {
   const s = useStore(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), [dialog, setDialog] = useState<'check' | 'loan' | null>(null), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
   const value = (x: Account) => convert(b.balances.get(x.id) ?? 0, x.currency, b.currency, today(), s.rates)
   if (a && !a.deleted) {
@@ -24,7 +24,7 @@ export function Accounts({ open, setOpen, onTx, onImport }: { open: string | nul
         <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1></div>
         <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, checked on ${dateLabel(a.checked.date)}` : ''}</small></div></div>
         <div className="toolbar wrap"><button className="tool text" onClick={() => setDialog('check')}><Icon name="tick" />Check balance</button>{(a.loan || (a.kind === 'tracking' && total < 0)) && <button className="tool text" onClick={() => setDialog('loan')}><Icon name="trend" />Loan plan</button>}{onImport && <button className="tool text" onClick={() => onImport(a.id)}><Icon name="note" />Import bank file</button>}<button className="tool text" onClick={() => setEdit(a)}><Icon name="edit" />Edit account</button></div>
-        <TxList accountId={a.id} onOpen={onTx} />
+        <TxList accountId={a.id} onOpen={onTx} onPlan={onPlan} />
         {edit && <AccountSheet account={a} onClose={() => setEdit(null)} />}
         {dialog === 'check' && <CheckSheet account={a} onTx={t => { setDialog(null); onTx(t) }} onClose={() => setDialog(null)} />}
         {dialog === 'loan' && <LoanSheet account={a} debt={Math.max(0, -total)} onClose={() => setDialog(null)} />}

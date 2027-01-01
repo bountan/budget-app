@@ -15,13 +15,13 @@ import { Reports } from './Reports'
 import { Page, Settings } from './Settings'
 import { TxList, TxSheet, useReview } from './Transactions'
 import { toTop } from './viewport'
-import { Field, Icon, UiContext, useServices, useStore } from './kit'
+import { Field, Icon, UiContext, useServices, useStore, useWide } from './kit'
 
 type Tab = 'budget' | 'calendar' | 'transactions' | 'overview' | 'reports' | 'accounts'
 const TABS: [Tab, string, string][] = [['budget', 'Budget', 'leaf-budget'], ['calendar', 'Calendar', 'leaf-calendar'], ['transactions', 'All transactions', 'leaf-transactions'], ['overview', 'Overview', 'leaf-overview'], ['reports', 'Reports', 'leaf-reports']]
 
 export function App({ approval, notice }: { approval?: Approval | null; notice?: string }) {
-  const s = useStore(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
+  const s = useStore(), wide = useWide(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] | (() => void) } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[] | (() => void)) => { setToast({ text, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   useEffect(() => { if (notice) show(notice) }, [notice])
@@ -53,12 +53,12 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
         <nav className={`rail ${menu ? 'open' : ''}`} aria-label="Main">
           {services && <button className="budget-switch" aria-label={`Budgets, open: ${services.backend.list.name(services.backend.id)}`} onClick={() => { setMenu(false); setSettings('budgets') }}><b>{services.backend.list.name(services.backend.id)}</b><Icon name="updown" /></button>}
           <button className="find" onClick={() => { setMenu(false); setSearch(true) }}><Icon name="search" />Quick actions<kbd>{/Mac|iP/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'}</kbd></button>
-          <div className="rail-main">{[TABS.slice(0, 3), TABS.slice(3)].map((part, i) => <div key={i}>{part.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>)}
-            {services && <div><button onClick={() => { setMenu(false); setSettings('bank') }}><Icon name="leaf-bank" />Bank sync</button></div>}</div>
-          <div className="rail-accounts"><div className="rail-head"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button><button aria-label="New account" title="New account" onClick={() => { setMenu(false); setFresh(true) }}><Icon name="plus" /></button><button aria-label="Account list" title="Account list" onClick={() => go('accounts')}><Icon name="lines" /></button></div>
-            {sections.filter(x => x[1].length).map(([title, list]) => <div key={title}><button className="rail-group" aria-expanded={!folded.includes(title)} onClick={() => fold(title)}><Icon name={folded.includes(title) ? 'right' : 'down'} /><span>{title}{title === 'Closed' ? ` (${list.length})` : ''}</span><span className="num">{money(value(list), b.currency)}</span></button>{!folded.includes(title) && list.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>)}</div>
-          <div className="rail-end"><button aria-label="Undo" title="Undo" disabled={!s.past.length} onClick={() => s.undo()}><Icon name="undo" /></button><button aria-label="Redo" title="Redo" disabled={!s.future.length} onClick={() => s.redo()}><Icon name="redo" /></button><span className="gap" /><button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button></div>
-          {services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}
+          <div className="rail-main">{[TABS.slice(0, 3), TABS.slice(3)].map(x => x.filter(t => wide || t[0] !== 'calendar')).map((part, i) => <div key={i}>{part.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>)}
+            {!wide && <div><button aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => go('accounts')}><Icon name="leaf-bank" />Accounts</button></div>}</div>
+          {wide && <div className="rail-accounts"><div className="rail-head"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button><button aria-label="New account" title="New account" onClick={() => { setMenu(false); setFresh(true) }}><Icon name="plus" /></button><button aria-label="Account list" title="Account list" onClick={() => go('accounts')}><Icon name="lines" /></button></div>
+            {sections.filter(x => x[1].length).map(([title, list]) => <div key={title}><button className="rail-group" aria-expanded={!folded.includes(title)} onClick={() => fold(title)}><Icon name={folded.includes(title) ? 'right' : 'down'} /><span>{title}{title === 'Closed' ? ` (${list.length})` : ''}</span><span className="num">{money(value(list), b.currency)}</span></button>{!folded.includes(title) && list.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>)}</div>}
+          <div className="rail-end"><button aria-label="Undo" title="Undo" disabled={!s.past.length} onClick={() => s.undo()}><Icon name="undo" /></button><button aria-label="Redo" title="Redo" disabled={!s.future.length} onClick={() => s.redo()}><Icon name="redo" /></button><span className="gap" />{services && !wide && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}<button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button></div>
+          {services && wide && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}
         </nav>
         <div className="view">
           {waiting > 0 && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
@@ -67,8 +67,8 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
           {services && !s.data.settings.has('main') && <Welcome onOpen={setSettings} />}
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
           {tab === 'calendar' && <Calendar onTx={setTx} onPlan={setPlan} />}
-          {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} /></main>}
-          {tab === 'accounts' && <Accounts open={account} setOpen={id => { setAccount(id); toTop() }} onTx={setTx} onImport={setBank} />}
+          {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} onPlan={setPlan} /></main>}
+          {tab === 'accounts' && <Accounts open={account} setOpen={id => { setAccount(id); toTop() }} onTx={setTx} onPlan={setPlan} onImport={setBank} />}
           {(tab === 'overview' || tab === 'reports') && <Reports overview={tab === 'overview'} onReport={() => go('reports')} onBudget={() => { setMonth(monthOf(today())); go('budget') }} />}
           {s.preview && <p className="sample">Preview with invented data and sample exchange rates. Changes are lost on reload.</p>}
         </div>
@@ -81,7 +81,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
       {bank && s.data.account.get(bank) && <ImportSheet account={s.data.account.get(bank)!} onClose={() => setBank(null)} />}
       {settings && <Settings start={settings} onClose={() => setSettings(null)} />}
       {back && services && <BankReturn approval={back} onDone={open => { setBack(null); if (open) setSettings('bank') }} />}
-      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'wallet', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...(services?.backend.list.items() ?? []).filter(x => x.id !== services!.backend.id).map(x => ({ label: `Open budget ${x.name}`, icon: 'layers', run: () => { services!.budgets.open(x.id) } })), ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
+      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.filter(t => wide || t[0] !== 'calendar').map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'leaf-bank', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...(services?.backend.list.items() ?? []).filter(x => x.id !== services!.backend.id).map(x => ({ label: `Open budget ${x.name}`, icon: 'layers', run: () => { services!.budgets.open(x.id) } })), ...all.map(a => ({ label: a.name, icon: 'wallet', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
       <div className="toast-area" role="status">{toast && <div className="toast">{toast.text}{toast.undo && <button onClick={() => { const u = toast.undo!; if (typeof u === 'function') u(); else store.past.at(-1) === u ? store.undo() : store.write(u); setToast(null) }}>Undo</button>}</div>}</div>
     </UiContext.Provider>
   )
@@ -91,7 +91,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
 function SyncLine({ onClick }: { onClick: () => void }) {
   useStore()
   const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text] = !st.on ? ['off', 'Sync is off'] : st.offline ? ['off', open ? 'Offline, changes are stored here' : 'Offline'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed'] : st.busy ? ['wait', 'Syncing'] : open ? ['wait', 'Upload in a few seconds'] : ['ok', 'All changes synced']
-  return <button className={`sync-line ${tone}`} title={st.error || undefined} onClick={onClick}><i />{text}</button>
+  return <button className={`sync-line ${tone}`} title={st.error || undefined} onClick={onClick}><i /><span>{text}</span></button>
 }
 
 // Quick actions: sections, accounts and recent transactions by name

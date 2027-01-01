@@ -3,10 +3,10 @@ import { allTags, commonTags, hasTag, isWord, joinMemo, splitMemo } from '../cor
 import { MemoField, TagField } from './Tags'
 import { CSSProperties, Fragment, MouseEvent, useMemo, useRef, useState } from 'react'
 import { budgetValue, convert, monthResult } from '../core/budget'
-import { dateLabel, monthOf, today } from '../core/dates'
+import { addDays, dateLabel, monthOf, today } from '../core/dates'
 import { CURRENCIES, MAIN, digits, money } from '../core/money'
 import { CsvStyle, toCsv } from '../core/export'
-import { REPEAT, bookedAmount, continued, dueChanges, planOf, repeatId, scaleSplits } from '../core/schedule'
+import { REPEAT, bookedAmount, continued, dueChanges, planOf, repeatId, scaleSplits, upcoming } from '../core/schedule'
 import { separate } from '../core/bank'
 import { Pair, bankName, findDuplicates, mergePair, renameChanges, sameName } from '../core/payee'
 import { Data, INCOME, Repeat, Schedule, Split, Tx, bySort, live } from '../core/types'
@@ -66,7 +66,20 @@ export function TxRow({ t, onOpen, accountName = true, picked, onPick, reviewing
 const describeTx = (d: Data, t: Tx) => isTransfer(d, t) ? { title: `Transfer ${t.amount < 0 ? 'to' : 'from'} ${d.account.get(d.tx.get(t.transferId!)!.accountId)?.name ?? ''}`, sub: t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
   : { title: t.payee, sub: t.categoryId === INCOME ? 'Ready to budget' : t.splits?.length ? `Split: ${t.splits.map(p => (p.categoryId ? d.category.get(p.categoryId)?.name : null) ?? 'without category').join(', ')}` : t.categoryId ? d.category.get(t.categoryId)?.name ?? '' : '' }
 
-export function TxList({ accountId, review, setReview, onOpen }: { accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
+// Planned transaction. In the calendar its date is the heading above, elsewhere it stands in the row.
+export function PlannedRow({ s: p, date, onOpen }: { s: Schedule; date?: string; onOpen: (s: Schedule) => void }) {
+  const d = useStore().data, a = d.account.get(p.accountId)!
+  return <div className="tx planned"><button className="tx-main" onClick={() => onOpen(p)}><span className="payee">{p.toAccountId ? `Transfer to ${d.account.get(p.toAccountId)!.name}` : p.payee}</span><span className={`num amount-cell ${p.amount > 0 ? 'plus' : ''}`}>{money(p.amount, p.currency ?? a.currency)}</span><span className="meta"><span className="what"><Icon name="repeat" /><span>{date && `${dateLabel(date)}, `}{date ? REPEAT[p.every].toLowerCase() : REPEAT[p.every]}</span>{!!p.splits?.length && <span className="chip">Split</span>}{p.categoryId && <span className="chip">{p.categoryId === INCOME ? 'Ready to budget' : d.category.get(p.categoryId)?.name}</span>}</span></span><span className="acc">{a.name}</span></button></div>
+}
+
+// Every plan once with its next date, folded until it is opened
+function Plans({ accountId, onOpen }: { accountId?: string; onOpen: (s: Schedule) => void }) {
+  const d = useStore().data, [open, setOpen] = useState(false), seen = new Set<string>(), last = live(d.schedule).reduce((m, p) => (p.start > m ? p.start : m), addDays(today(), 370))
+  const list = upcoming(d, '0000', last).filter(({ s }) => (!accountId || s.accountId === accountId || s.toAccountId === accountId) && !seen.has(s.id) && seen.add(s.id))
+  return list.length > 0 && <section className="plans"><button aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'down' : 'right'} /><b>Planned</b><small>{list.length}</small><span>Next on {dateLabel(list[0].date)}</span></button>{open && list.map(x => <PlannedRow key={x.s.id} s={x.s} date={x.date} onOpen={onOpen} />)}</section>
+}
+
+export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPlan?: (s: Schedule) => void; accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
   const s = useStore(), ui = useUi(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), [compare, setCompare] = useState(false), [tag, setTag] = useState(''), last = useRef(''), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
   const own = live(d.tx).filter(t => d.account.get(t.accountId) && !d.account.get(t.accountId)!.deleted && (!accountId || t.accountId === accountId)), ids = new Set(waiting.list.map(t => t.id))
   const tags = allTags(d), at = tags.some(x => x.name === tag) ? tag : '', list = own.filter(t => (!review || ids.has(t.id)) && (!at || hasTag(t, at))).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${(t.tags ?? []).map(x => `#${x}`).join(' ')} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
@@ -95,6 +108,7 @@ export function TxList({ accountId, review, setReview, onOpen }: { accountId?: s
         {review && ready.length > 0 && !picked && <button className="tool text" onClick={() => ui.toast(`${ready.length} ${ready.length === 1 ? 'transaction' : 'transactions'} approved`, s.write(bulkApprove(ready).changes))}><Icon name="check" />Approve all {ready.length}</button>}
         {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
+      {onPlan && !wide && !review && !t0 && !at && !picked && <Plans accountId={accountId} onOpen={onPlan} />}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
       <div className={`txs ${picked ? 'picking' : ''} ${review && !picked ? 'reviewing' : ''}`} style={widths}>{list.length > 0 && <div className={`tx-heads ${accountId ? 'single' : ''}`} aria-hidden="true"><span>Payee</span><span>Category</span>{!accountId && <span>Account</span>}<span>Memo</span><span>Amount</span></div>}{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} reviewing={review && !picked} open={waiting.open.has(t.id)} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
@@ -252,7 +266,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
           <div className="chips"><button onClick={() => setSplits([...splits, { categoryId: null, amount: rest > 0 ? rest : null }])}>Add part</button><button onClick={() => setSplits(null)}>Remove split</button></div></div>
       ) : <button className="plain" onClick={() => setSplits([{ categoryId: cat, amount: native }, { categoryId: null, amount: null }])}><Icon name="split" />Split across categories</button>)}
       <Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
-      <Field icon="repeat" label="Repeat"><select id="repeat" disabled={!!source} value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{!tx && date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}{source && ', change in the calendar'}</option>)}</select></Field>
+      <Field icon="repeat" label="Repeat"><select id="repeat" disabled={!!source} value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{!tx && date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}{source && ', change in the planned entry'}</option>)}</select></Field>
       <Field icon="note" label="Memo"><MemoField id="memo" value={text} onChange={setText} /></Field>
       {odd.length > 0 && <Field icon="tag" label="Tags"><span className="tag-field">{odd.map(t => <button type="button" className="tag" key={t} aria-label={`Remove tag ${t}`} onClick={() => setOdd(odd.filter(x => x !== t))}>#{t}<Icon name="close" /></button>)}</span></Field>}
       {services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}

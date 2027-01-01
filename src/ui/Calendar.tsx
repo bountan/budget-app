@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { convert } from '../core/budget'
 import { addDays, addMonths, dayNumber, daysInMonth, monthLabel, monthOf, today } from '../core/dates'
 import { money, plain } from '../core/money'
-import { REPEAT, upcoming } from '../core/schedule'
-import { INCOME, Schedule, Tx, live } from '../core/types'
+import { upcoming } from '../core/schedule'
+import { Schedule, Tx, live } from '../core/types'
 import { isTransfer } from '../data/store'
 import { Icon, useStore, useWide, SideHandle } from './kit'
-import { TxRow, longDate } from './Transactions'
+import { PlannedRow, TxRow, longDate } from './Transactions'
 
 export function Calendar({ onTx, onPlan }: { onTx: (t: Tx) => void; onPlan: (s: Schedule) => void }) {
   const s = useStore(), now = today(), [day, setDay] = useState(now), [open, setOpen] = useState(false), wide = useWide(), full = wide || open, b = s.budget(), month = monthOf(day), cur = b.currency
@@ -26,7 +26,7 @@ export function Calendar({ onTx, onPlan }: { onTx: (t: Tx) => void; onPlan: (s: 
         const list = txs.filter(t => t.date === d), todo = plans.filter(p => p.date === d), total = todo.reduce((n, p) => n + value(p), 0), gap = dayNumber(d) - dayNumber(now), title = monthOf(d) !== shown ? ((shown = monthOf(d)), <h2>{monthLabel(d)}</h2>) : null
         return <div key={d}>{title}<section className={d === now ? 'now' : ''}><h3><span>{longDate(d)}<small>{gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : gap > 1 ? `in ${gap} days` : ''}</small></span>{total !== 0 && <span className="num">{money(total, cur)}</span>}</h3>
           {!list.length && !todo.length && <p className="empty">No transactions.</p>}{list.map(t => <TxRow key={t.id} t={t} onOpen={onTx} />)}
-          {todo.map(p => { const a = s.data.account.get(p.s.accountId)!; return <div className="tx planned" key={p.s.id}><button className="tx-main" onClick={() => onPlan(p.s)}><span className="payee">{called(p.s)}</span><span className={`num amount-cell ${p.s.amount > 0 ? 'plus' : ''}`}>{money(p.s.amount, unit(p.s))}</span><span className="meta"><span className="what"><Icon name="repeat" /><span>{REPEAT[p.s.every]}</span>{!!p.s.splits?.length && <span className="chip">Split</span>}{p.s.categoryId && <span className="chip">{p.s.categoryId === INCOME ? 'Ready to budget' : s.data.category.get(p.s.categoryId)?.name}</span>}</span></span><span className="acc">{a.name}</span></button></div> })}</section></div>
+          {todo.map(p => <PlannedRow key={p.s.id} s={p.s} onOpen={onPlan} />)}</section></div>
       })}</div>
   const hint = !live(s.data.schedule).length && <p className="empty">No planned transactions.</p>
   const names = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(d => <small key={d}>{d}</small>), mark = (d: string) => `${d === now ? 'now' : ''} ${monthOf(d) === month ? '' : 'other'}`

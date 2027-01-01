@@ -31,7 +31,7 @@ await entry('70', 'Shop two'); await entry('30', 'Shop three')
 // Planned transfer between currencies and planned foreign entry
 await p.click('.fab'); await p.selectOption('#account', { label: 'Main (DKK)' }); await p.click('.mode >> text=Transfer'); await p.fill('#amount', '800.00'); await p.selectOption('#account-to', { label: 'Swiss (CHF)' }); await p.selectOption('#repeat', 'month'); await shot(a, 'transfer'); await p.click(save)
 await p.click('.fab'); await p.selectOption('#account', { label: 'Main (DKK)' }); await p.selectOption('#currency', 'CHF'); await p.fill('#amount', '10.00'); await p.fill('#payee', 'Swiss magazine'); await p.fill('#date', iso(-3)); await p.selectOption('#repeat', 'month'); await p.click(save)
-await a.tab('Calendar'); await p.waitForSelector('.planned >> text=Swiss magazine'); await p.waitForSelector('.planned >> text=Transfer to Swiss'); await shot(a, 'calendar')
+await a.tab('Transactions'); await p.click('.plans > button'); await p.waitForSelector('.planned >> text=Swiss magazine'); await p.waitForSelector('.planned >> text=Transfer to Swiss'); await shot(a, 'calendar')
 await p.click('.planned >> text=Swiss magazine'); assert.equal(await p.inputValue('#amount'), '10.00'); assert.equal(await p.inputValue('#currency'), 'CHF'); await a.close()
 await a.tab('Accounts'); assert.match(await p.innerText('main'), /Swiss\s+CHF\s+SFr\.\s1100\.00/)
 // Balance check: the difference is found and entered

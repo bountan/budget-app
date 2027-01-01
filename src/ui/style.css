@@ -257,3 +257,6 @@ input::-webkit-date-and-time-value{text-align:left}
 /* Actions inside the entry form have the colors of the fields around them */
 .rows>.plain,.rows .photo-row .plain{color:var(--ink);font-weight:400}.rows .plain>.icon{color:var(--dim)}
 @media(max-width:999px){.rows>.plain,.rows .photo-row .plain{gap:15px}}
+/* Menu on phones: the state of the sync is a dot beside the settings and has a text only when something is open or wrong */
+@media(max-width:999px){.rail-main{flex:1;align-content:start;overflow-y:auto}.rail .rail-end .sync-line{width:auto;min-width:42px;flex:0 1 auto;min-height:46px!important}.rail-end .gap{flex:1}.rail-end .sync-line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-end .sync-line.ok span{position:absolute;width:1px;height:1px;clip-path:inset(50%)}}
+.plans{margin-bottom:10px}.plans>button{padding:0 16px;display:flex;align-items:center;gap:8px;width:100%;min-height:46px;text-align:left}.plans>button small{color:var(--dim)}.plans>button span{margin-left:auto;color:var(--dim);font-size:14px}
