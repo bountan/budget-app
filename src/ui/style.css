@@ -242,3 +242,4 @@ input::-webkit-date-and-time-value{text-align:left}
 .rows .combo>input:not([type=checkbox]):not([type=search]):not(.cell){border:0;background-color:transparent;padding-left:0;min-height:32px;border-radius:4px}
 /* An open list is not cut off by the row around it */
 .txs:has(.combo-list),.card:has(.combo-list),.tx:has(.combo-list),.tx:has(.combo-list) *{overflow:visible}.tx .combo-list{overflow-y:auto;white-space:normal}
+.chart text{-webkit-user-select:none;user-select:none}

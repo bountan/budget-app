@@ -7,6 +7,7 @@ import { Account, Data, INCOME, live } from './types'
 export interface SpendingRow { id: string; name: string; amount: number }
 
 // Net spending per category or group in a month range. Refunds reduce spending.
+const nameOf = (data: Data, id: string, by: 'category' | 'group') => (id ? (by === 'group' ? data.group.get(id)?.name : data.category.get(id)?.name) ?? 'Unknown' : 'Without category')
 export function spending(data: Data, b: Budget, from: string, to: string, by: 'category' | 'group' = 'category'): SpendingRow[] {
   const sums = new Map<string, number>()
   for (const f of b.flows) {
@@ -14,8 +15,11 @@ export function spending(data: Data, b: Budget, from: string, to: string, by: 'c
     const c = f.categoryId ? data.category.get(f.categoryId) : undefined, id = c ? (by === 'group' ? c.groupId : c.id) : ''
     sums.set(id, (sums.get(id) ?? 0) - f.amount)
   }
-  const name = (id: string) => (id ? (by === 'group' ? data.group.get(id)?.name : data.category.get(id)?.name) ?? 'Unknown' : 'Without category')
-  return [...sums].filter(([, v]) => v !== 0).map(([id, amount]) => ({ id, name: name(id), amount })).sort((x, y) => y.amount - x.amount)
+  const name = (id: string) => nameOf(data, id, by), used = new Map<string, number>()
+  for (const id of sums.keys()) used.set(name(id), (used.get(name(id)) ?? 0) + 1)
+  // Categories with the same name are told apart by their group
+  const full = (id: string) => { const g = by === 'category' && used.get(name(id))! > 1 ? data.group.get(data.category.get(id)?.groupId ?? '')?.name : undefined; return g ? `${name(id)} (${g})` : name(id) }
+  return [...sums].filter(([, v]) => v !== 0).map(([id, amount]) => ({ id, name: full(id), amount })).sort((x, y) => y.amount - x.amount)
 }
 
 export function incomeVsSpending(b: Budget, months: string[]) {
@@ -67,12 +71,18 @@ export function ageOfMoney(b: Budget, months: string[]) {
   })
 }
 
-// Spending per month, split by category or group. The largest seven get their own series, the rest is combined.
-export function spendingTrend(data: Data, b: Budget, months: string[], by: 'category' | 'group') {
-  const rows = spending(data, b, months[0], months.at(-1)!, by), top = rows.filter(r => r.amount > 0).slice(0, 7), perMonth = months.map(m => new Map(spending(data, b, m, m, by).map(r => [r.id, r.amount])))
-  const series = top.map(r => ({ ...r, values: perMonth.map(p => Math.max(0, p.get(r.id) ?? 0)) })), named = new Set(top.map(r => r.id))
-  const other = perMonth.map(p => Math.max(0, [...p].reduce((n, [id, v]) => n + (named.has(id) ? 0 : v), 0)))
-  return { rows, total: rows.reduce((n, r) => n + r.amount, 0), series, other }
+// Spending per month, split by category or group. Parts below one percent are combined unless they are among the largest seven or all are wanted.
+// Refunds count with their size, so a part whose refunds equal its payments is not lost. Months in which refunds prevail are negative.
+export function spendingTrend(data: Data, b: Budget, months: string[], by: 'category' | 'group', all = false) {
+  const perMonth = months.map(m => new Map(spending(data, b, m, m, by).map(r => [r.id, r.amount]))), rows = spending(data, b, months[0], months.at(-1)!, by), size = new Map<string, number>()
+  for (const p of perMonth) for (const [id, v] of p) size.set(id, (size.get(id) ?? 0) + Math.abs(v))
+  // Parts with a sum of zero are missing in the rows of the whole period
+  for (const id of size.keys()) if (!rows.some(r => r.id === id)) rows.push({ id, name: nameOf(data, id, by), amount: 0 })
+  rows.sort((x, y) => y.amount - x.amount)
+  const order = [...size].sort((x, y) => y[1] - x[1]), whole = order.reduce((n, [, v]) => n + v, 0), large = order.filter(([, v], i) => all || i < 7 || v >= whole * 0.01)
+  // A single small part needs no combined name
+  const named = new Set((order.length - large.length === 1 ? order : large).map(([id]) => id)), series = rows.filter(r => named.has(r.id)).map(r => ({ ...r, values: perMonth.map(p => p.get(r.id) ?? 0) }))
+  return { rows, total: rows.reduce((n, r) => n + r.amount, 0), series, other: perMonth.map(p => [...p].reduce((n, [id, v]) => n + (named.has(id) ? 0 : v), 0)) }
 }
 
 // Income or spending per payee

@@ -116,7 +116,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 
 ## Overview and reports
 
-- The overview shows three key figures and widgets. Widgets can be added, moved, resized and removed.
+- The overview shows three key figures and widgets. Widgets can be added, moved, resized and removed. Every device has its own layout.
 - Reports cover 6, 12 or 24 months or all dates. The arrows move the period. Spending trends, spending by category and net worth can be limited to categories or accounts.
 - "Runway" is the money in the budget accounts (without tracking accounts) divided by the average spending of the up to twelve full months before. The curve shows it for the end of each month up to the present one.
 

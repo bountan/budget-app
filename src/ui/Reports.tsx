@@ -8,7 +8,7 @@ import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, net
 import { byTag } from '../core/tags'
 import { INCOME, Widget, bySort, live } from '../core/types'
 import { Store, newId } from '../data/store'
-import { Field, Icon, Segments, Sheet, useStore, useUi } from './kit'
+import { Field, Icon, Segments, Sheet, useServices, useStore, useUi } from './kit'
 
 const range = (m: string[]) => (m.length > 1 ? `${short(m[0])} - ${short(m.at(-1)!)}` : m.map(short).join(''))
 const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`
@@ -36,10 +36,12 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   const side = (i: number, s: 1 | -1) => bars.reduce((n, b) => { const v = Math.max(0, s * (b.values[i] ?? 0)); return n + v }, 0), dots = lines.flatMap(l => l.values).filter((v): v is number => v !== null)
   const ticks = scale(Math.min(0, ...dots, ...months.map((_, i) => -side(i, -1))), Math.max(0, ...dots, ...months.map((_, i) => side(i, 1))), fill && tall < 170 ? 3 : fill || w < 620 ? 4 : 6), min = ticks[0], max = ticks.at(-1)!
   const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.max(...labels.map(l => l.length)) * (small ? 6.4 : 6.9) + 22, top = 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
-  const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2 : 3.5) : band < 40 ? 4 : 6.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill, sections = bars.length > 0
+  const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2.5 : 4.2) : band < 40 ? 5 : 7.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill, sections = bars.length > 0
+  // Height of the circle with the total: the top of the bar for parts of a whole, otherwise the value itself. Refunds lie below zero.
+  const level = (i: number) => { const v = lines[0]?.values[i] ?? null; return !share || v === null ? v : side(i, 1) || side(i, -1) ? side(i, 1) : null }
   // Position of a part of a bar with x as its center. k is the index of the series and -1 the total. Values below zero are stacked downwards.
   const box = (i: number, k: number) => {
-    if (k < 0) return { x: cx(i), top: y(lines[0].values[i]!), width: 0, height: 0 }
+    if (k < 0) return { x: cx(i), top: y(level(i)!), width: 0, height: 0 }
     const v = bars[k].values[i] ?? 0, from = bars.slice(0, k).reduce((n, b) => { const u = b.values[i] ?? 0; return u * v > 0 ? n + u : n }, 0), a = y(from), z = y(from + v)
     return { x: cx(i), top: Math.min(a, z), width: thick, height: Math.abs(a - z) }
   }
@@ -47,13 +49,13 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   const find = (e: { clientX: number; clientY: number }) => {
     const r = ref.current!.querySelector('svg')!.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, i = Math.floor((px - left) / band)
     if (i < 0 || i >= months.length) return null
-    if (single && lines[0].values[i] !== null && Math.hypot(px - cx(i), py - y(lines[0].values[i]!)) < radius + 3) return { i, k: -1 }
+    if (single && level(i) !== null && Math.hypot(px - cx(i), py - y(level(i)!)) < radius + 3) return { i, k: -1 }
     const near = bars.map((_, k) => { const b = box(i, k), dx = Math.max(0, Math.abs(px - b.x) - b.width / 2), dy = Math.max(0, Math.abs(py - b.top - b.height / 2) - Math.max(b.height / 2, 3)); return { k, h: b.height, d: dx + dy, ok: b.height >= 0.4 && dx <= Math.max(3, 9 - b.width / 2) && dy < 6 } }).filter(b => b.ok).sort((p, q) => p.d - q.d || p.h - q.h)[0]
     return near ? { i, k: near.k } : null
   }
   const can = (p: typeof part) => !!onPick && !!p && p.k >= 0 && bars[p.k]?.id !== undefined, sum = (i: number) => bars.reduce((n, b) => n + Math.max(0, b.values[i] ?? 0), 0)
   // With a finger the first tap shows the note and a second tap on the same part selects it
-  const armed = useRef(false), hit = part && part.i < months.length && (part.k < 0 ? single && lines[0].values[part.i] !== null : bars[part.k]) ? { ...part, ...box(part.i, part.k), series: part.k < 0 ? null : bars[part.k] } : null, note = hit && Math.min(Math.max(hit.x, 90), w - 90)
+  const armed = useRef(false), hit = part && part.i < months.length && (part.k < 0 ? single && level(part.i) !== null : bars[part.k]) ? { ...part, ...box(part.i, part.k), series: part.k < 0 ? null : bars[part.k] } : null, note = hit && Math.min(Math.max(hit.x, 90), w - 90)
   // A single line has a note at its point, several lines have one list per month
   const point = at !== null && single && !sections && at < months.length && lines[0].values[at] !== null ? { x: cx(at), top: y(lines[0].values[at]!) } : null
   useGlide(ref, (clientX, clientY) => {
@@ -72,17 +74,17 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
       <svg width={w} height={h} role="img" aria-label={`${[...new Set(series.map(s => s.name))].join(', ')} by month`} {...pointer} style={can(part) ? { cursor: 'pointer' } : undefined}>
         {ticks.map((t, i) => <g key={t}><line x1={left - 9} x2={left - 1} y1={y(t)} y2={y(t)} className="tick" /><text x={left - 14} y={y(t) + 4} textAnchor="end">{labels[i]}</text></g>)}
         <line x1={left} x2={w} y1={y(0)} y2={y(0)} className="zero" />
-        {months.map((m, i) => <g key={m}>{bars.map((s, k) => { const b = box(i, k); return b.height < 0.4 ? null : <rect key={s.name} x={b.x - b.width / 2} y={b.top} width={b.width} height={Math.max(1, b.height)} fill={s.color} className="part" /> })}</g>)}
+        {months.map((m, i) => <g key={m}>{bars.map((s, k) => { const b = box(i, k); return b.height < 0.4 ? null : <rect key={k} x={b.x - b.width / 2} y={b.top} width={b.width} height={Math.max(1, b.height)} fill={s.color} className="part" /> })}</g>)}
         {hit?.series && !bare && <rect x={hit.x - hit.width / 2 - 3} y={hit.top} width={hit.width + 6} height={Math.max(2, hit.height)} fill={hit.series.color} className="lit" />}
         {reference !== undefined && <g><line x1={left} x2={w} y1={y(reference)} y2={y(reference)} className="reference" /><text x={w - 2} y={y(reference) - 6} textAnchor="end">Average</text></g>}
-        {lines.map(s => { const p = s.values.map((v, i) => (v === null ? null : [cx(i), y(v)] as const)).filter(q => q !== null); 
+        {lines.map(s => { const p = s.values.map((v, i) => { const u = single ? level(i) : v; return u === null ? null : [cx(i), y(u)] as const }).filter(q => q !== null); 
           if (area) { const d = curve(p); return p.length > 1 ? <g key={s.name}><defs><linearGradient id={shade} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity=".28" /><stop offset="1" stopColor={s.color} stopOpacity=".03" /></linearGradient></defs><path d={`${d}L${p.at(-1)![0]} ${y(0)}L${p[0][0]} ${y(0)}Z`} fill={`url(#${shade})`} /><path d={d} fill="none" stroke={s.color} strokeWidth={2.4} strokeLinejoin="round" />{at !== null && s.values[at] !== null && <circle cx={cx(at)} cy={y(s.values[at]!)} r={5} fill="var(--card)" stroke={s.color} strokeWidth={2.4} />}</g> : <circle key={s.name} cx={p[0]?.[0]} cy={p[0]?.[1]} r={4} fill={s.color} /> }
           return <g key={s.name}>{p.length > 1 && !sections && <path d={`M${p.map(q => q.join(' ')).join('L')}`} fill="none" stroke={single ? 'var(--dim)' : s.color} strokeWidth={single ? 1.4 : 2} strokeLinejoin="round" />}{p.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={single ? radius + ((hit && !hit.series && hit.x === q[0]) || (at !== null && cx(at) === q[0]) ? 1.5 : 0) : Math.min(3.5, radius)} fill="var(--card)" stroke={single ? 'var(--ink)' : s.color} strokeWidth={single && !small ? 3 : 2} />)}</g> })}
         {months.map((m, i) => <g key={m}><line x1={cx(i)} x2={cx(i)} y1={h - bottom + 1} y2={h - bottom + 7} className="tick" />{(months.length - 1 - i) % every === 0 && <text x={Math.min(cx(i), w - 21)} y={h - 6} textAnchor="middle">{short(m)}</text>}</g>)}
         {!sections && months.map((m, i) => <rect key={m} x={left + band * i} y={0} width={band} height={h} fill="transparent" onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)} />)}
       </svg>
-      {legend && <ul className="legend">{(bars.length ? [...bars].reverse() : lines).map(s => <li key={s.name}>{onPick && s.id !== undefined ? <button onClick={() => onPick(s.id!)}><i style={{ background: s.color }} />{s.name}</button> : <><i style={{ background: s.color }} />{s.name}</>}</li>)}</ul>}
-      {hit && <div className="tip part-tip" style={{ left: note!, top: hit.series ? hit.top + Math.min(hit.height / 2, 24) : hit.top - radius, '--x': `${hit.x - note!}px` } as CSSProperties}>{!bare && <span>{(hit.series ?? lines[0]).name}</span>}<b className="num">{tip(hit.series ? hit.series.values[hit.i]! : lines[0].values[hit.i]!)}</b><small>{hit.series && share ? `${(hit.series.values[hit.i]! / Math.max(1, sum(hit.i)) * 100).toFixed(1)}% of total` : monthLabel(months[hit.i])}</small></div>}
+      {legend && <ul className="legend">{(bars.length ? [...bars].reverse() : lines).map((s, i) => <li key={i}>{onPick && s.id !== undefined ? <button onClick={() => onPick(s.id!)}><i style={{ background: s.color }} />{s.name}</button> : <><i style={{ background: s.color }} />{s.name}</>}</li>)}</ul>}
+      {hit && <div className="tip part-tip" style={{ left: note!, top: hit.series ? hit.top + Math.min(hit.height / 2, 24) : hit.top - radius, '--x': `${hit.x - note!}px` } as CSSProperties}>{!bare && <span>{(hit.series ?? lines[0]).name}</span>}<b className="num">{tip(hit.series ? hit.series.values[hit.i]! : lines[0].values[hit.i]!)}</b><small>{hit.series && share ? (hit.series.values[hit.i]! < 0 ? 'Refunds' : `${(hit.series.values[hit.i]! / Math.max(1, sum(hit.i)) * 100).toFixed(1)}% of ${side(hit.i, -1) ? 'spending' : 'total'}`) : `${monthLabel(months[hit.i])}${share && side(hit.i, -1) ? `, less ${tip(side(hit.i, -1))} refunds` : ''}`}</small></div>}
       {point && <div className="tip part-tip" style={{ left: Math.min(Math.max(point.x, 70), w - 70), top: point.top - 5, '--x': `${point.x - Math.min(Math.max(point.x, 70), w - 70)}px` } as CSSProperties}><b className="num">{tip(lines[0].values[at!]!)}</b><small>{monthLabel(months[at!])}</small></div>}
       {at !== null && !single && at < months.length && <div className="tip" style={{ left: w < 230 ? w / 2 : Math.min(Math.max(cx(at), 110), w - 110) }}><b>{monthLabel(months[at])}</b>{series.filter(s => s.values[at] !== null && (lines.includes(s) || s.values[at] !== 0)).map(s => <span key={s.name}><i style={{ background: s.color }} />{s.name}<em className="num">{tip(s.values[at]!)}</em></span>)}</div>}
     </div>
@@ -96,11 +98,14 @@ const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
 // Tiles carry their names, so parts after the seventh use softer versions of the same colors
 const shade = (i: number) => (i < 7 ? color(i) : `color-mix(in srgb,var(--s${i % 7 + 1}) ${i < 14 ? 48 : 28}%,var(--card))`)
 
+// Parts of a bar after the seventh use lighter and darker versions of the same colors
+const DEPTHS = ['55%,var(--card)', '60%,var(--ink)', '30%,var(--card)', '35%,var(--ink)'], tint = (i: number) => (i < 7 ? color(i) : `color-mix(in srgb,var(--s${i % 7 + 1}) ${DEPTHS[(Math.floor(i / 7) - 1) % 4]})`)
+
 type By = 'category' | 'group'
 // label names the figure, table holds the months and list the parts. flat: the list stands for the chart on the page of the report.
 interface Content { title: string; label?: string; figure: string; sub: string; tone?: string; grouping?: boolean; monthly?: boolean; filters?: 'all' | 'accounts'; stats?: [string, string, string?, string?][]; chart?: ChartProps; graphic?: (fill: boolean, names?: boolean) => ReactNode; badge?: [string, string, string]; views?: [string, string, string][]; view?: string; side?: boolean; flat?: boolean; table?: ReactNode; list?: ReactNode; empty?: string; focus?: (id: string) => Focus }
 // Part of the spending shown on its own: a category group, a category or the combined rest
-interface Focus { name: string; ids: Set<string>; by: By; color?: string }
+interface Focus { name: string; ids: Set<string>; by: By; color?: string; all?: boolean }
 // Ids that are left out of a report
 interface Hidden { categories: Set<string>; accounts: Set<string> }
 
@@ -176,12 +181,12 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'trends': {
       const own = focus ? { ...part, flows: part.flows.filter(f => focus.ids.has(f.categoryId && s.data.category.has(f.categoryId) ? f.categoryId : '')) } : part, level = focus?.by ?? by
-      const t = spendingTrend(s.data, own, months, level), sums = incomeVsSpending(own, months).map(x => (x.month < b.first ? null : x.spending)), average = Math.round(t.total / per), only = t.rows.length === 1 && level === 'category'
-      const tone = (i: number) => (only && focus?.color) || color(i), ids = (id: string) => (level === 'category' || !id ? [id] : [...s.data.category.values()].filter(x => x.groupId === id).map(x => x.id))
+      const t = spendingTrend(s.data, own, months, level, focus?.all), sums = incomeVsSpending(own, months).map(x => (x.month < b.first ? null : x.spending)), average = Math.round(t.total / per), only = t.rows.length === 1 && level === 'category'
+      const tone = (i: number) => (only && focus?.color) || tint(i), ids = (id: string) => (level === 'category' || !id ? [id] : [...s.data.category.values()].filter(x => x.groupId === id).map(x => x.id))
       // The largest part lies on top of the stack, as in the legend
       const set: Series[] = [...t.series.map((x, i) => ({ id: only ? undefined : x.id, name: x.name, color: tone(i), values: x.values })), ...(t.rows.length > t.series.length ? [{ id: 'rest', name: 'All others', color: 'var(--other)', values: t.other }] : [])].reverse()
       return { title: 'Spending trends', label: 'Average monthly spending', figure: tip(average), sub: period, grouping: true, filters: 'all', stats: [['Total spending', tip(t.total)]], list: rows(by === 'group' ? 'Category groups' : 'Categories', t.rows, cur), chart: { ...base, share: true, bars: set, lines: [{ name: 'Total', color: 'var(--ink)', values: sums }] },
-        focus: id => { const at = t.series.findIndex(x => x.id === id); return id === 'rest' ? { name: 'All others', by: level, ids: new Set(t.rows.filter(x => !t.series.some(y => y.id === x.id)).flatMap(x => ids(x.id))) } : { name: t.series[at].name, by: 'category', ids: new Set(ids(id)), color: tone(at) } } }
+        focus: id => { const at = t.series.findIndex(x => x.id === id); return id === 'rest' ? { name: 'All others', by: level, all: true, ids: new Set(t.rows.filter(x => !t.series.some(y => y.id === x.id)).flatMap(x => ids(x.id))) } : { name: t.series[at].name, by: 'category', ids: new Set(ids(id)), color: tone(at) } } }
     }
     case 'category': {
       const r = spending(s.data, part, from, months.at(-1)!, by), good = r.filter(x => x.amount > 0), sum = good.reduce((n, x) => n + x.amount, 0), shown = VIEWS.some(v => v[0] === view) ? view : 'radial'
@@ -295,18 +300,24 @@ const PARTS: [Widget['part'], string][] = [['figure', 'Figure'], ['chart', 'Char
 // A figure in a widget of more than one row leaves room for the chart, so the chart is shown as well
 const partOf = (w: { part: Widget['part']; h: number }, c: Content) => (w.part === 'figure' && w.h > 1 && (c.chart || c.graphic) ? 'chart' : w.part)
 const SIZES = { figure: { w: 1, h: 1 }, chart: { w: 2, h: 3 }, list: { w: 1, h: 3 } }, MAX_H = 6, within = (v: number, max: number) => Math.min(max, Math.max(1, v))
-// Unknown entries can come from a newer version on another device
-const saved = (s: Store): Widget[] => (s.data.settings.get('main')?.dashboard ?? START.map((w, i) => ({ ...w, id: `start-${i}` }))).filter(w => w.report in REPORTS)
+const START_LIST: Widget[] = START.map((w, i) => ({ ...w, id: `start-${i}` })), spare = new Map<string, string>()
+// Every device has its own layout per budget. Without one, the layout from the time when all devices shared it applies.
+const layout = {
+  read: (key: string): Widget[] | null => { let t: string | null | undefined; try { t = localStorage.getItem(key) } catch { t = spare.get(key) } try { const l = JSON.parse(t ?? 'null'); return Array.isArray(l) ? l : null } catch { return null } },
+  write: (key: string, l: Widget[] | null) => { const t = JSON.stringify(l); try { localStorage.setItem(key, t) } catch { spare.set(key, t) } },
+}
+// Unknown entries can come from another version
+const saved = (s: Store, key: string): Widget[] => (layout.read(key) ?? s.data.settings.get('main')?.dashboard ?? START_LIST).filter(w => w.report in REPORTS)
 
 // Report parts in a grid. In edit mode they are dragged to a new place and resized at the corner.
 function Dashboard({ edit, adding, closeAdd, onOpen }: { edit: boolean; adding: boolean; closeAdd: () => void; onOpen: (r: Report, w: Widget) => void }) {
-  const s = useStore(), ui = useUi(), grid = useRef<HTMLDivElement>(null), [draft, setDraft] = useState<Widget[] | null>(null), [held, setHeld] = useState(''), [options, setOptions] = useState<string | null>(null), list = draft ?? saved(s), chosen = list.find(w => w.id === options), now = monthOf(today())
-  const save = (l: Widget[]) => { setDraft(null); return s.write([{ kind: 'settings', id: 'main', patch: { dashboard: l } }]) }, change = (id: string, p: Partial<Widget>) => save(saved(s).map(w => (w.id === id ? { ...w, ...p } : w)))
-  const shift = (id: string, by: number) => { const l = [...saved(s)], i = l.findIndex(w => w.id === id), to = i + by; if (to < 0 || to >= l.length) return; l.splice(to, 0, ...l.splice(i, 1)); save(l) }
+  const s = useStore(), ui = useUi(), key = `budget-dashboard-${useServices()?.backend.id ?? 'preview'}`, [, redraw] = useState(0), grid = useRef<HTMLDivElement>(null), [draft, setDraft] = useState<Widget[] | null>(null), [held, setHeld] = useState(''), [options, setOptions] = useState<string | null>(null), list = draft ?? saved(s, key), chosen = list.find(w => w.id === options), now = monthOf(today())
+  const save = (l: Widget[]) => { const before = layout.read(key), put = (x: Widget[] | null) => { layout.write(key, x); redraw(n => n + 1) }; setDraft(null); put(l); return () => put(before) }, change = (id: string, p: Partial<Widget>) => save(saved(s, key).map(w => (w.id === id ? { ...w, ...p } : w)))
+  const shift = (id: string, by: number) => { const l = [...saved(s, key)], i = l.findIndex(w => w.id === id), to = i + by; if (to < 0 || to >= l.length) return; l.splice(to, 0, ...l.splice(i, 1)); save(l) }
   // Follows the pointer until it is released, then stores the result once
   const follow = (e: ReactPointerEvent, id: string, step: (x: number, y: number, l: Widget[]) => Widget[]) => {
     e.preventDefault()
-    let l = saved(s), moved = false
+    let l = saved(s, key), moved = false
     const move = (m: PointerEvent) => { const n = step(m.clientX, m.clientY, l); if (n !== l) { l = n; moved = true; setDraft(n) } }, end = (m: PointerEvent) => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); setHeld(''); if (m.type === 'pointerup' && moved) save(l); else setDraft(null) }
     setHeld(id); addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end)
   }
@@ -340,9 +351,9 @@ function Dashboard({ edit, adding, closeAdd, onOpen }: { edit: boolean; adding: 
           {edit && <><i className="widget-drag" aria-hidden="true" onPointerDown={e => drag(e, w.id)} /><i className="widget-size" aria-hidden="true" onPointerDown={e => resize(e, w.id)} /></>}
         </section> })}</div>
       {!list.length && <p className="empty">No widgets.</p>}
-      {edit && <button className="plain center" onClick={() => ui.toast('Standard dashboard restored', s.write([{ kind: 'settings', id: 'main', patch: { dashboard: null } }]))}>Restore standard dashboard</button>}
-      {adding && <WidgetSheet onClose={closeAdd} onAdd={w => { save([...saved(s), { ...w, id: newId() }]); closeAdd() }} />}
-      {chosen && <WidgetSheet widget={chosen} onClose={() => setOptions(null)} onChange={p => change(chosen.id, p)} onShift={n => shift(chosen.id, n)} onRemove={() => { setOptions(null); ui.toast('Widget removed', save(saved(s).filter(w => w.id !== chosen.id))) }} />}
+      {edit && <button className="plain center" onClick={() => ui.toast('Standard dashboard restored', save(START_LIST))}>Restore standard dashboard</button>}
+      {adding && <WidgetSheet onClose={closeAdd} onAdd={w => { save([...saved(s, key), { ...w, id: newId() }]); closeAdd() }} />}
+      {chosen && <WidgetSheet widget={chosen} onClose={() => setOptions(null)} onChange={p => change(chosen.id, p)} onShift={n => shift(chosen.id, n)} onRemove={() => { setOptions(null); ui.toast('Widget removed', save(saved(s, key).filter(w => w.id !== chosen.id))) }} />}
     </>
   )
 }

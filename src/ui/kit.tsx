@@ -161,7 +161,7 @@ export const ServicesContext = createContext<Services | null>(null)
 export const useServices = () => useContext(ServicesContext)
 
 // Short message with an optional undo step
-export interface Ui { toast: (text: string, undo?: Change[]) => void }
+export interface Ui { toast: (text: string, undo?: Change[] | (() => void)) => void }
 export const UiContext = createContext<Ui>({ toast: () => {} })
 export const useUi = () => useContext(UiContext)
 
