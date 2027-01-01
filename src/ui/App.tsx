@@ -14,7 +14,8 @@ import { Reports } from './Reports'
 import { Page, Settings } from './Settings'
 import { TxList, TxSheet, useReview } from './Transactions'
 import { toTop } from './viewport'
-import { Field, Icon, UiContext, useServices, useStore, useWide } from './kit'
+import { Field, Icon, UiContext, useServices, useStore, useWide, touchPad } from './kit'
+import { Keypad } from './Keypad'
 
 type Tab = 'budget' | 'transactions' | 'overview' | 'reports' | 'accounts'
 const TABS: [Tab, string, string][] = [['budget', 'Budget', 'budget'], ['transactions', 'All transactions', 'transactions'], ['overview', 'Overview', 'overview'], ['reports', 'Reports', 'reports']]
@@ -79,6 +80,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
       {settings && <Settings start={settings} onClose={() => setSettings(null)} onAccount={() => { setSettings(null); setFresh(true) }} />}
       {back && services && <BankReturn approval={back} onDone={open => { setBack(null); if (open) setSettings('bank') }} />}
       {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'bank', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...(services?.backend.list.items() ?? []).filter(x => x.id !== services!.backend.id).map(x => ({ label: `Open budget ${x.name}`, icon: 'layers', run: () => { services!.budgets.open(x.id) } })), ...all.map(a => ({ label: a.name, icon: 'bank', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
+      {touchPad && !wide && <Keypad />}
       <div className="toast-area" role="status">{toast && <div className="toast">{toast.text}{toast.undo && <button onClick={() => { const u = toast.undo!; if (typeof u === 'function') u(); else store.past.at(-1) === u ? store.undo() : store.write(u); setToast(null) }}>Undo</button>}</div>}</div>
     </UiContext.Provider>
   )

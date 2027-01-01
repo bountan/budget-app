@@ -52,6 +52,14 @@ export const typeCents = (text: string, currency: string, deleting = false) => {
   const n = Number(text.replace(/\D/g, '').slice(0, 13)), sign = text.trim().startsWith('-') ? '-' : ''
   return !/\d/.test(text) || (deleting && !n) ? sign : sign + editable(n, currency)
 }
+// The same for sums such as 3.00+2.50. Only the last number changes, and a second sign replaces the first.
+export const typeSum = (text: string, currency: string, deleting = false) => {
+  const m = text.match(/^(.*\d[-+])[-+]*([^-+]*)$/)
+  return !m ? typeCents(text, currency, deleting) : m[2] || !/[-+]{2}$/.test(text) ? m[1] + (m[2] && typeCents(m[2], currency, deleting)) : m[1].slice(0, -1) + text.slice(-1)
+}
+export const isSum = (text: string) => /\d[-+]/.test(text)
+// Result of a sum. A sign at the end without a number is ignored.
+export const sumOf = (text: string, currency: string) => calculate(text.replace(/[-+]+$/, ''), currency)
 // Applies a keypad key to a calculation. Amounts are read as cents, numbers after * and / as typed.
 export const pressCents = (text: string, key: string, currency: string) => {
   const last = text.match(/[\d.]*$/)![0], before = text.slice(0, text.length - last.length), factor = /[*/]$/.test(before)

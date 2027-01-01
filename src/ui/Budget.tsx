@@ -5,12 +5,12 @@ import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { NONE, plannedFor, spare } from '../core/planned'
 import { REPEAT } from '../core/schedule'
-import { calculate, editable, money, pressCents, symbol, plain, typeCents } from '../core/money'
+import { calculate, editable, money, pressCents, symbol, plain, sumOf, typeSum } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, isMuted, orderedCategories, toggleMuted, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
 import { useAway } from './glide'
-import { AmountInput, CategorySelect, Field, Icon, Money, NoteBox, Sheet, useStore, useUi, useWide, SideHandle } from './kit'
+import { AmountInput, CategorySelect, Field, Icon, Money, NoteBox, Sheet, useStore, useUi, useWide, SideHandle, touchPad } from './kit'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type Filter = 'all' | 'needs' | 'overspent' | 'available' | 'goals'
@@ -112,11 +112,11 @@ function BudgetCell({ id, name, value, currency, month, wide }: { id: string; na
   // A tap elsewhere ends the entry, also where iOS leaves the field active
   useEffect(() => {
     if (wide || text === null) return
-    const up = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.('.cell')) input.current?.blur() }
+    const up = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.('.cell,.pad')) input.current?.blur() }
     document.addEventListener('pointerup', up)
     return () => document.removeEventListener('pointerup', up)
   }, [wide, text === null])
-  const save = () => { const v = text === null ? null : calculate(text, currency, value); if (v !== null && v !== value) store.write([setAssigned(month, id, v, currency)]); setText(null) }
+  const save = () => { const v = text === null ? null : wide ? calculate(text, currency, value) : sumOf(text, currency); if (v !== null && v !== value) store.write([setAssigned(month, id, v, currency)]); setText(null) }
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { setText(null); const el = e.currentTarget; setTimeout(() => el.blur()); return }
     const by = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -125,7 +125,7 @@ function BudgetCell({ id, name, value, currency, month, wide }: { id: string; na
     const cells = [...document.querySelectorAll<HTMLInputElement>('.cell')], next = cells[cells.indexOf(e.currentTarget) + by]
     if (next) next.focus(); else e.currentTarget.blur()
   }
-  if (!wide) return <input ref={input} className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} inputMode="numeric" enterKeyHint="next" autoComplete="off" style={{ width: `${Math.max(room(shown), room(text ?? ''))}ch` }} placeholder={shown} value={text ?? shown} onFocus={() => setText('')} onChange={e => setText(typeCents(e.target.value, currency, ((e.nativeEvent as InputEvent).inputType ?? '').startsWith('delete')))} onBlur={save} onKeyDown={key} />
+  if (!wide) return <input ref={input} className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} inputMode={touchPad ? 'none' : 'numeric'} enterKeyHint="next" autoComplete="off" style={{ width: `${Math.max(room(shown), room(text ?? ''))}ch` }} placeholder={shown} value={text ?? shown} onFocus={() => setText('')} onChange={e => { const t = e.target.value; setText(/^[-+]$/.test(t) ? editable(value, currency) + t : typeSum(t, currency, ((e.nativeEvent as InputEvent).inputType ?? '').startsWith('delete'))) }} onBlur={save} onKeyDown={key} />
   return <input className={`cell num ${value || text !== null ? '' : 'zero'}`} aria-label={`Budgeted for ${name}`} title="Sums such as 3100+200 are possible" value={text ?? money(value, currency)} onFocus={e => { const el = e.target, start = editable(value, currency); flushSync(() => setText(start)); el.select(); setTimeout(() => { if (el.value === start) el.select() }) }} onChange={e => setText(e.target.value)} onBlur={save} onKeyDown={key} />
 }
 

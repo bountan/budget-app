@@ -3,7 +3,7 @@ import { budgetValue, computeBudget, monthResult } from '../src/core/budget'
 import { addMonths, monthEnd, weekdayCount } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
-import { calculate, money, parseAmount, pressCents, typeCents } from '../src/core/money'
+import { calculate, money, parseAmount, pressCents, sumOf, typeCents, typeSum } from '../src/core/money'
 import { ageOfMoney, balanceHistory, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
 import { dates, dueChanges, continued, planOf, repeatId } from '../src/core/schedule'
 import { plannedFor, spare } from '../src/core/planned'
@@ -201,6 +201,8 @@ describe('planning and editing', () => {
   it('calculates in the amount keypad', () => { expect(calculate('3100+250', 'DKK')).toBe(335000); expect(calculate('2+3*4', 'DKK')).toBe(1400) })
   it('reads typed digits as cents', () => {
     expect(['3', '0.030', '0.300', '300', '-1250', '-', ''].map(x => typeCents(x, 'DKK'))).toEqual(['0.03', '0.30', '3.00', '3.00', '-12.50', '-', '']); expect(typeCents('300', 'JPY')).toBe('300')
+    expect(['300', '3.00+', '3.00+5', '3.00+0.050', '3.00+-', '3.00-+', '-3.00-2'].map(x => typeSum(x, 'DKK'))).toEqual(['3.00', '3.00+', '3.00+0.05', '3.00+0.50', '3.00-', '3.00+', '-3.00-0.02']); expect([typeSum('3.00+0.0', 'DKK', true), typeSum('3.0', 'DKK', true)]).toEqual(['3.00+', '0.30'])
+    expect(['3.00+0.50', '3.00-5.00', '3.00+', '4.00', '', '1.00+2.00-0.50'].map(x => sumOf(x, 'DKK'))).toEqual([350, -200, 300, 400, null, 250])
     expect([typeCents('3.0', 'DKK', true), typeCents('0.0', 'DKK', true)]).toEqual(['0.30', ''])
     const keys = (l: string) => [...l].reduce((x, k) => pressCents(x, k === '<' ? 'back' : k, 'DKK'), ''), sum = (x: string, l: string) => [...l].reduce((y, k) => pressCents(y, k, 'DKK'), x)
     expect(keys('30.0')).toBe('3.00'); expect(keys('300<')).toBe('0.30'); expect(keys('3<')).toBe('')
