@@ -13,7 +13,7 @@ import { CROWNS, SIGNS } from './signs'
 export const useStore = () => { useSyncExternalStore(store.subscribe, () => `${store.version}|${store.tick}`); return store }
 
 // The style sheet decides where the circle is visible
-export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{CROWNS[name] && <circle className="crown" cx={CROWNS[name][0]} cy={CROWNS[name][1]} r="9.6" />}<path d={SIGNS[name]} /></svg>
+export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{CROWNS[name] && <circle className="crown" cx={CROWNS[name][0]} cy={CROWNS[name][1]} r="9.6" />}<path d={SIGNS[name]} fill={name === 'dots' ? 'currentColor' : undefined} /></svg>
 
 // Bottom sheet on phones, centered dialog on wide screens
 // page fills the whole screen on phones, with Cancel in place of the cross

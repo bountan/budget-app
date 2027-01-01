@@ -39,12 +39,13 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
   const groups = all.map(g => ({ ...g, cats: g.cats.filter(c => passes(c, filter) && c.name.toLowerCase().includes(q.trim().toLowerCase())) })).filter(g => g.cats.length || (filter === 'all' && !q))
   const sumOfCats = (cats: Category[], k: 'assigned' | 'activity' | 'available') => money(cats.reduce((t, c) => t + (r.cats.get(c.id)?.[k] ?? 0), 0), cur)
   // Phones give all groups the same two amount columns. They fit every amount of the month, also those of collapsed groups. All digits have the same width, so one amount of each shape is enough.
-  const sizes = wide ? null : (['assigned', 'available'] as const).map(k => [...new Set(all.flatMap(g => g.cats).map(c => money(r.cats.get(c.id)?.[k] ?? 0, cur).replace(/\d/g, '0')))]), page = useRef<HTMLElement>(null), sizer = useRef<HTMLDivElement>(null)
+  const sizes = wide ? null : (['assigned', 'available'] as const).map(k => [...new Set(all.flatMap(g => g.cats).map(c => money(r.cats.get(c.id)?.[k] ?? 0, cur).replace(/\d/g, '0')))]), page = useRef<HTMLElement>(null), sizer = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = sizer.current
     if (!el) return
-    const fit = () => [...el.children].forEach((x, i) => page.current!.style.setProperty(`--col${i + 1}`, `${Math.ceil(x.getBoundingClientRect().width)}px`)), watch = new ResizeObserver(fit)
-    fit(); [...el.children].forEach(x => watch.observe(x))
+    // The header of a group freezes below the card, which is higher while it shows a notice
+    const fit = () => { [...el.children].forEach((x, i) => page.current!.style.setProperty(`--col${i + 1}`, `${Math.ceil(x.getBoundingClientRect().width)}px`)); page.current!.style.setProperty('--bar', `${bar.current!.getBoundingClientRect().height}px`) }, watch = new ResizeObserver(fit)
+    fit(); [...el.children, bar.current!].forEach(x => watch.observe(x))
     return () => watch.disconnect()
   }, [wide])
   // A group collapsed under its frozen header moves up to the edge, so that its header stays where it was tapped
@@ -69,13 +70,12 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
             {!wide && <div className="more" ref={more}><button className={`icon-button ${menu || filter !== 'all' ? 'on' : ''}`} aria-label="Adjust and filter" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="dots" /></button>
               {menu && <div className="more-menu" role="menu"><button role="menuitem" onClick={() => { setMenu(false); setDialog({ type: 'adjust' }) }}><Icon name="edit" />Adjust budget</button><h4>Show</h4>
                 {names.map(([f, label]) => <button key={f} role="menuitemradio" aria-checked={f === filter} onClick={() => { setMenu(false); setFilter(f) }}>{label}{f !== 'all' && <small>{count(f)}</small>}{f === filter && <Icon name="check" />}</button>)}</div>}</div>}</div>
-          <div className="ready-bar"><div className={`ready ${r.ready < 0 ? 'red' : r.ready ? 'open' : 'done'}`}>
-            <button className="ready-main" onClick={() => setDialog({ type: 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}{wide && <Icon name="info" />}</span></button>
-            {r.ready !== 0 && <button className="cover" onClick={() => setDialog({ type: r.ready < 0 ? 'cover' : 'ready' })}>{r.ready < 0 ? 'Cover' : 'Budget'}</button>}
-            {wide && notice}
+          <div className="ready-bar" ref={bar}><div className={`ready ${r.ready < 0 ? 'red' : r.ready ? 'open' : 'done'}`}>
+            <button className="ready-main" onClick={() => setDialog({ type: !wide && r.ready < 0 ? 'cover' : 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Nothing left to budget'}{wide && <Icon name="info" />}</span></button>
+            {wide && r.ready !== 0 && <button className="cover" onClick={() => setDialog({ type: r.ready < 0 ? 'cover' : 'ready' })}>{r.ready < 0 ? 'Cover' : 'Budget'}</button>}
+            {notice}
             {wide && needing > over && <button className="ready-line" onClick={() => setFilter('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}
           </div></div>
-          {!wide && notice}
         </div>
         {monthNote(s.data, month) && <button className="month-note" onClick={() => (wide ? setSelected(null) : setDialog({ type: 'overview' }))}><Icon name="note" /><span>{monthNote(s.data, month)}</span></button>}
         {wide && <div className="toolbar"><label className="search"><Icon name="search" /><input id="budget-search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>{chips}<button className="tool text" onClick={() => setDialog({ type: 'edit' })}><Icon name="edit" />Edit</button></div>}
