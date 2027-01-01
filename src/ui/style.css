@@ -254,3 +254,6 @@ input::-webkit-date-and-time-value{text-align:left}
 @media(min-width:620px) and (max-width:999px){.page .body,.page>footer{padding-left:calc(50% - 290px);padding-right:calc(50% - 290px)}}
 .rows select:disabled{opacity:1;color:var(--dim);background-image:none}
 @media(max-width:999px){.keys{box-shadow:0 0 0 100vmax var(--card)}.keys .page>footer{display:none}.keys .page .body{padding-bottom:80px}}
+/* Actions inside the entry form have the colors of the fields around them */
+.rows>.plain,.rows .photo-row .plain{color:var(--ink);font-weight:400}.rows .plain>.icon{color:var(--dim)}
+@media(max-width:999px){.rows>.plain,.rows .photo-row .plain{gap:15px}}
