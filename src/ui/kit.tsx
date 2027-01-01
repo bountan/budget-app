@@ -2,7 +2,7 @@
 import { CSSProperties, Fragment, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BAR, followKeyboard } from './viewport'
 import { flushSync } from 'react-dom'
-import { digits, editable, money, parseAmount, symbol, typeCents } from '../core/money'
+import { digits, editable, money, isSum, parseAmount, sumOf, symbol, typeSum } from '../core/money'
 import { Data, INCOME, live } from '../core/types'
 import { orderedCategories } from '../core/targets'
 import type { Backend } from '../data/backend'
@@ -65,6 +65,9 @@ export const Field = ({ label, children, hint, icon }: { label: string; children
 const wideQuery = matchMedia('(min-width: 1000px)')
 export const useWide = () => useSyncExternalStore(f => { wideQuery.addEventListener('change', f); return () => wideQuery.removeEventListener('change', f) }, () => wideQuery.matches)
 
+// Touch devices below the wide layout show the number keys of the app instead of a system keyboard
+export const touchPad = matchMedia('(pointer: coarse)').matches
+
 // Text input that reports a valid integer amount, or null while the text is not a number.
 // On phones the typed digits are cents. Pasted text is read as a normal amount.
 export function AmountInput({ value, currency, onChange, onCommit, id, big, label }: { value: number | null; currency: string; onChange?: (v: number | null) => void; onCommit?: (v: number) => void; id: string; big?: boolean; label?: string }) {
@@ -72,14 +75,15 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   // The cursor stays behind the last digit after the text was formatted
   useLayoutEffect(() => { const el = input.current; if (cents && el && el === document.activeElement && typed.current !== null) el.setSelectionRange(el.value.length, el.value.length) }, [text])
   const type = (raw: string, kind = '') => {
-    const pasted = kind.startsWith('insertFrom') ? parseAmount(raw, currency) : null, t = !cents ? raw : pasted !== null ? editable(pasted, currency) : typeCents(raw, currency, kind.startsWith('delete')), v = parseAmount(t, currency)
+    const pasted = kind.startsWith('insertFrom') ? parseAmount(raw, currency) : null, t = !cents ? raw : pasted !== null ? editable(pasted, currency) : typeSum(raw, currency, kind.startsWith('delete')), v = cents && isSum(t) ? sumOf(t, currency) : parseAmount(t, currency)
     setText(t); typed.current = v; onChange?.(v)
   }
   useEffect(() => { if (value !== typed.current) { typed.current = value; setText(show(value)) } }, [value, currency])
-  const commit = () => { const v = parseAmount(text, currency); if (onCommit && v !== null && v !== value) onCommit(v); else if (v === null && onCommit) setText(show(value)) }
+  // A sum is replaced by its result when the field is left
+  const commit = () => { const v = cents && isSum(text) ? sumOf(text, currency) : parseAmount(text, currency); if (cents && isSum(text)) setText(show(v)); if (onCommit && v !== null && v !== value) onCommit(v); else if (v === null && onCommit) setText(show(value)) }
   return (
-    <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/\d/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current) input.current?.focus() }}><i>{symbol(currency)}</i>
-      <input id={id} aria-label={label} ref={input} inputMode={cents ? 'numeric' : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => e.target.select()}
+    <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/[\d+-]/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current) input.current?.focus() }}><i>{symbol(currency)}</i>
+      <input id={id} aria-label={label} ref={input} inputMode={cents ? (touchPad ? 'none' : 'numeric') : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => e.target.select()}
         onChange={e => type(e.target.value, (e.nativeEvent as InputEvent).inputType)}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && onCommit) (e.target as HTMLElement).blur() }} />
     </span>
