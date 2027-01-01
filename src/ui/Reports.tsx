@@ -12,7 +12,7 @@ import { byTag } from '../core/tags'
 import { INCOME, Widget, bySort, live } from '../core/types'
 import { Store, newId } from '../data/store'
 import { AGAINST, Differences, Payments, Progress } from './Insights'
-import { Field, Icon, Segments, Sheet, useServices, useStore, useUi } from './kit'
+import { Field, Icon, Segments, Sheet, isWide, useServices, useStore, useUi, useWide } from './kit'
 
 const range = (m: string[]) => (m.length > 1 ? `${short(m[0])} - ${short(m.at(-1)!)}` : m.map(short).join(''))
 const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`
@@ -38,8 +38,10 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   const ref = useRef<HTMLDivElement>(null), shade = useId(), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null), [part, setPart] = useState<{ i: number; k: number } | null>(null), touch = useRef(false)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const side = (i: number, s: 1 | -1) => bars.reduce((n, b) => { const v = Math.max(0, s * (b.values[i] ?? 0)); return n + v }, 0), dots = lines.flatMap(l => l.values).filter((v): v is number => v !== null)
-  const ticks = scale(Math.min(0, ...dots, ...months.map((_, i) => -side(i, -1))), Math.max(0, ...dots, ...months.map((_, i) => side(i, 1))), fill && tall < 170 ? 3 : fill || w < 620 ? 4 : 6), min = ticks[0], max = ticks.at(-1)!
-  const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.max(...labels.map(l => l.length)) * (small ? 6.4 : 6.9) + 22, top = 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
+  const low = Math.min(0, ...dots, ...months.map((_, i) => -side(i, -1))), high = Math.max(0, ...dots, ...months.map((_, i) => side(i, 1))), steps = scale(low, high, fill && tall < 170 ? 3 : fill || w < 620 ? 4 : 6)
+  // On phones the chart ends with the highest and lowest value instead of the next step of the axis
+  const phone = !useWide(), inner = steps.filter(t => t >= low && t <= high), tight = phone && inner.length > 1, ticks = tight ? inner : steps, min = tight ? low : ticks[0], max = tight ? high : ticks.at(-1)!
+  const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.max(...labels.map(l => l.length)) * (small ? 6.4 : 6.9) + (phone ? 14 : 22), top = phone ? 8 : 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
   const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2.5 : 4.2) : band < 40 ? 5 : 7.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill, sections = bars.length > 0
   // Height of the circle with the total: the top of the bar for parts of a whole, otherwise the value itself. Refunds lie below zero.
   const level = (i: number) => { const v = lines[0]?.values[i] ?? null; return !share || v === null ? v : side(i, 1) || side(i, -1) ? side(i, 1) : null }
@@ -76,7 +78,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   return (
     <div className={`chart ${fill ? 'fill' : ''}`} ref={ref} onPointerLeave={e => { if (e.pointerType !== 'touch') { setAt(null); setPart(null) } }}>
       <svg width={w} height={h} role="img" aria-label={`${[...new Set(series.map(s => s.name))].join(', ')} by month`} {...pointer} style={can(part) ? { cursor: 'pointer' } : undefined}>
-        {ticks.map((t, i) => <g key={t}><line x1={left - 9} x2={left - 1} y1={y(t)} y2={y(t)} className="tick" /><text x={left - 14} y={y(t) + 4} textAnchor="end">{labels[i]}</text></g>)}
+        {ticks.map((t, i) => <g key={t}><line x1={left - (phone ? 5 : 9)} x2={left - 1} y1={y(t)} y2={y(t)} className="tick" /><text x={left - (phone ? 8 : 14)} y={y(t) + 4} textAnchor="end">{labels[i]}</text></g>)}
         <line x1={left} x2={w} y1={y(0)} y2={y(0)} className="zero" />
         {months.map((m, i) => <g key={m}>{bars.map((s, k) => { const b = box(i, k); return b.height < 0.4 ? null : <rect key={k} x={b.x - b.width / 2} y={b.top} width={b.width} height={Math.max(1, b.height)} fill={s.color} className="part" /> })}</g>)}
         {hit?.series && !bare && <rect x={hit.x - hit.width / 2 - 3} y={hit.top} width={hit.width + 6} height={Math.max(2, hit.height)} fill={hit.series.color} className="lit" />}
@@ -164,7 +166,8 @@ function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; vi
 // Figure, chart and tables of a report for the months up to the given one
 function content(s: Store, report: Report, span: number, month: string, by: By, until = monthOf(today()), hidden?: Hidden, view = '', focus?: Focus): Content {
   const b = s.budget(), cur = b.currency, now = monthOf(today()), months = span ? monthRange(addMonths(until, 1 - span), until) : monthRange(b.first < now ? b.first : now, now), from = months[0], active = months.filter(m => m >= b.first), tip = (v: number) => money(v, cur)
-  const base = { months, tip, axis: (v: number, compact: boolean) => { const u = v / 10 ** digits(cur), a = Math.abs(u), t = compact ? (a >= 10000 ? `${+(a / 1000).toFixed(1)}K` : String(+a.toFixed(1))) : plain(Math.abs(Math.round(v)), cur).replace(/\.0+$/, ''); return `${u < 0 ? '-' : ''}${symbol(cur)} ${t}` } }
+  // Axes on phones have no currency, which the figures above name already
+  const phone = !isWide(), base = { months, tip, axis: (v: number, compact: boolean) => { const u = v / 10 ** digits(cur), a = Math.abs(u), t = compact ? (a >= 10000 ? `${+(a / 1000).toFixed(1)}K` : String(+a.toFixed(1))) : plain(Math.abs(Math.round(v)), cur).replace(/\.0+$/, ''); return `${u < 0 ? '-' : ''}${phone ? '' : `${symbol(cur)} `}${t}` } }
   const period = `${monthLabel(from)} to ${monthLabel(months.at(-1)!)}`, flow = incomeVsSpending(b, months), known = (f: (x: typeof flow[0]) => number) => flow.map(x => (x.month < b.first ? null : f(x))), total = (k: 'income' | 'spending') => flow.reduce((n, f) => n + f[k], 0), per = Math.max(1, active.length), plus = (v: number, show = tip) => `${v > 0 ? '+' : ''}${show(v)}`
   const part = hidden && (hidden.categories.size || hidden.accounts.size) ? { ...b, flows: b.flows.filter(f => !hidden.categories.has(f.categoryId ?? '') && !hidden.accounts.has(f.tx.accountId)) } : b
   // Months with a value and its change, or its distance to the average
@@ -184,7 +187,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'trends': {
       const own = focus ? { ...part, flows: part.flows.filter(f => focus.ids.has(f.categoryId && s.data.category.has(f.categoryId) ? f.categoryId : '')) } : part, level = focus?.by ?? by
-      const t = spendingTrend(s.data, own, months, level, focus?.all), sums = incomeVsSpending(own, months).map(x => (x.month < b.first ? null : x.spending)), average = Math.round(t.total / per), only = t.rows.length === 1 && level === 'category'
+      const t = spendingTrend(s.data, own, months, level, focus?.all, phone ? 6 : 0), sums = incomeVsSpending(own, months).map(x => (x.month < b.first ? null : x.spending)), average = Math.round(t.total / per), only = t.rows.length === 1 && level === 'category'
       const tone = (i: number) => (only && focus?.color) || tint(i), ids = (id: string) => (level === 'category' || !id ? [id] : [...s.data.category.values()].filter(x => x.groupId === id).map(x => x.id))
       // The largest part lies on top of the stack, as in the legend
       const set: Series[] = [...t.series.map((x, i) => ({ id: only ? undefined : x.id, name: x.name, color: tone(i), values: x.values })), ...(t.rows.length > t.series.length ? [{ id: 'rest', name: 'All others', color: 'var(--other)', values: t.other }] : [])].reverse()

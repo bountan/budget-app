@@ -22,4 +22,8 @@ await p.mouse.move(places[3].x, places[3].y + 400); await shot('all')
 // The combined rest opens into its parts and contains no further rest
 await p.click('.legend >> text=All others'); await p.waitForSelector('.crumbs >> text=All others'); await p.waitForTimeout(250); const rest = await names(); assert.equal(rest.length, 9); assert.ok(!rest.includes('All others')); await shot('rest')
 await p.click('.legend >> text=Part 25'); await p.waitForSelector('.crumbs >> text=Part 25'); assert.equal(await p.locator('.crumbs button').count(), 2)
+// Phones name the six largest parts and combine the others, and the axis takes little space
+await p.setViewportSize({ width: 390, height: 797 }); await p.click('.crumbs button >> nth=0'); await p.waitForTimeout(300); const brief = await names(); assert.equal(brief.length, 7); assert.equal(brief.at(-1), 'All others')
+const edge = await p.evaluate(() => { const c = document.querySelector('.chart')!.getBoundingClientRect(), z = document.querySelector('.chart .zero')!.getBoundingClientRect(), tops = [...document.querySelectorAll('.chart svg circle')].map(e => e.getBoundingClientRect().y); return { left: z.x - c.x, top: Math.min(...tops) - c.y, wide: document.querySelector('.report')!.scrollWidth - document.querySelector('.report')!.clientWidth } }); assert.ok(edge.left < 55 && edge.top < 20 && edge.wide <= 0, JSON.stringify(edge)); await shot('phone')
+await p.click('.legend >> text=All others'); await p.waitForSelector('.crumbs >> text=All others'); await p.waitForTimeout(250); assert.ok(!(await names()).includes('All others'))
 await finish('Trend run')

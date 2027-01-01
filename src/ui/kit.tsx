@@ -63,6 +63,8 @@ export const Field = ({ label, children, hint, icon }: { label: string; children
 
 // Wide screens show details beside the content instead of in a sheet
 const wideQuery = matchMedia('(min-width: 1000px)')
+// The same as a single reading, for calculations outside of components
+export const isWide = () => wideQuery.matches
 export const useWide = () => useSyncExternalStore(f => { wideQuery.addEventListener('change', f); return () => wideQuery.removeEventListener('change', f) }, () => wideQuery.matches)
 
 // Touch devices below the wide layout show the number keys of the app instead of a system keyboard

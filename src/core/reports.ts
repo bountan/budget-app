@@ -75,14 +75,15 @@ export function ageOfMoney(b: Budget, months: string[]) {
 }
 
 // Spending per month, split by category or group. Parts below one percent are combined unless they are among the largest seven or all are wanted.
+// most limits the named parts to the largest ones, for small screens.
 // Refunds count with their size, so a part whose refunds equal its payments is not lost. Months in which refunds prevail are negative.
-export function spendingTrend(data: Data, b: Budget, months: string[], by: 'category' | 'group', all = false) {
+export function spendingTrend(data: Data, b: Budget, months: string[], by: 'category' | 'group', all = false, most = 0) {
   const perMonth = months.map(m => new Map(spending(data, b, m, m, by).map(r => [r.id, r.amount]))), rows = spending(data, b, months[0], months.at(-1)!, by), size = new Map<string, number>()
   for (const p of perMonth) for (const [id, v] of p) size.set(id, (size.get(id) ?? 0) + Math.abs(v))
   // Parts with a sum of zero are missing in the rows of the whole period
   for (const id of size.keys()) if (!rows.some(r => r.id === id)) rows.push({ id, name: nameOf(data, id, by), amount: 0 })
   rows.sort((x, y) => y.amount - x.amount)
-  const order = [...size].sort((x, y) => y[1] - x[1]), whole = order.reduce((n, [, v]) => n + v, 0), large = order.filter(([, v], i) => all || i < 7 || v >= whole * 0.01)
+  const order = [...size].sort((x, y) => y[1] - x[1]), whole = order.reduce((n, [, v]) => n + v, 0), large = order.filter(([, v], i) => all || (most ? i < most : i < 7 || v >= whole * 0.01))
   // A single small part needs no combined name
   const named = new Set((order.length - large.length === 1 ? order : large).map(([id]) => id)), series = rows.filter(r => named.has(r.id)).map(r => ({ ...r, values: perMonth.map(p => p.get(r.id) ?? 0) }))
   return { rows, total: rows.reduce((n, r) => n + r.amount, 0), series, other: perMonth.map(p => [...p].reduce((n, [id, v]) => n + (named.has(id) ? 0 : v), 0)) }
