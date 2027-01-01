@@ -94,6 +94,8 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
 // value is the id of an option, or with free any text, for which the options are suggestions.
 export interface Option { id: string; name: string; group?: string }
 const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim(), SHOWN = 80
+// Part of the screen height that stays visible above the keyboard, corrected by every opened keyboard
+let typing = .55
 export function Combo({ id, label, value, options, onChange, free, onDone, placeholder }: { id: string; label?: string; value: string; options: Option[]; onChange: (v: string) => void; free?: boolean; onDone?: (text: string) => void; placeholder?: string }) {
   // Text typed since the field was entered, null before the first change
   const [typed, setTyped] = useState<string | null>(null), [open, setOpen] = useState(false), [at, setAt] = useState(-1), input = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null), wide = useWide()
@@ -119,26 +121,32 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     else if (e.key === 'Tab' && shown && fits[mark] && (at >= 0 || !free)) pick(fits[mark], true)
     else if (e.key === 'Escape' && shown) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close() }
   }
-  // The list fits between the field and the keyboard. On phones the field moves to the top of the form first.
+  // The list takes the free space above or below the field, so that the form keeps its position
   useLayoutEffect(() => {
     const el = input.current, ul = list.current, view = window.visualViewport
     if (!shown || !el || !ul) return
-    // The bar that iOS shows above the keyboard can lie over the visible area
-    const fit = () => { const end = !view ? innerHeight : view.offsetTop + view.height - (Math.max(innerHeight, document.documentElement.clientHeight) - view.height > 120 ? BAR : 0); ul.style.maxHeight = `${Math.min(340, Math.max(132, end - el.getBoundingClientRect().bottom - 12))}px` }
-    const body = el.closest<HTMLElement>('.sheet .body'), narrow = !!body && !matchMedia('(min-width:1000px)').matches, place = () => { if (narrow) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 30; fit(); if (!body?.closest('.page') || !narrow) { if (body || wide) ul.scrollIntoView({ block: 'nearest' }) } }
-    // Free space below the form lets a field near its end move up as well. After the entry the form returns to its position.
-    const start = body?.scrollTop ?? 0
-    if (narrow) body.style.paddingBottom = '60vh'
+    const body = el.closest<HTMLElement>('.sheet .body'), narrow = !matchMedia('(min-width:1000px)').matches
+    // A short sheet would cut the list off. Without the list its content fits, so nothing in it can scroll away.
+    const sheet = body?.parentElement, short = narrow && !!body && !body.closest('.page') && (ul.style.display = 'none', body.scrollHeight <= body.clientHeight + 1)
+    ul.style.display = ''; if (short) sheet?.classList.add('spill')
+    const place = () => {
+      const full = Math.max(innerHeight, document.documentElement.clientHeight), keys = !!view && full - view.height > 120, f = el.getBoundingClientRect()
+      // The bar that iOS shows above the keyboard can lie over the visible area. Before the keyboard is open, its usual height counts, so that the list does not change sides.
+      let end = view ? view.offsetTop + view.height - (keys ? BAR : 0) : innerHeight
+      if (keys) typing = (view.height - BAR) / full; else if (narrow && touchPad) end = Math.max(f.bottom, full * typing)
+      const top = Math.max(view?.offsetTop ?? 0, short ? 0 : body?.getBoundingClientRect().top ?? 0), label = el.parentElement?.previousElementSibling?.getBoundingClientRect(), edge = label && label.top < f.top && label.bottom <= f.top + 8 ? label.top : f.top
+      const below = end - f.bottom - 12, above = edge - top - 12, up = narrow && below < Math.min(ul.scrollHeight, 220) && above > below
+      ul.style.bottom = up ? `${f.bottom - edge + 4}px` : ''; ul.style.top = up ? 'auto' : ''; ul.style.maxHeight = `${Math.min(340, Math.max(132, up ? above : below))}px`
+      if (wide) ul.scrollIntoView({ block: 'nearest' })
+    }
     place(); view?.addEventListener('resize', place); view?.addEventListener('scroll', place)
-    // iOS can scroll to the field once more after the keyboard has opened. A touch by the user ends the correction.
-    let touched = false
-    const touch = () => { touched = true }, late = [120, 400].map(ms => setTimeout(() => { if (!touched) place() }, ms))
-    document.addEventListener('touchstart', touch, { passive: true })
-    const now = ul.querySelector<HTMLElement>('[aria-current]'); if (now) ul.scrollTop = now.offsetTop - ul.clientHeight / 2
-    return () => { view?.removeEventListener('resize', place); view?.removeEventListener('scroll', place); late.forEach(clearTimeout); document.removeEventListener('touchstart', touch); if (narrow) setTimeout(() => { if (body.querySelector('.combo-list')) return; body.style.paddingBottom = ''; if (!body.contains(document.activeElement)) body.scrollTop = start }, 250) }
+    const late = [130, 410, 710].map(ms => setTimeout(place, ms)), now = ul.querySelector<HTMLElement>('[aria-current]'); if (now) ul.scrollTop = now.offsetTop - ul.clientHeight / 2
+    return () => { sheet?.classList.remove('spill'); view?.removeEventListener('resize', place); view?.removeEventListener('scroll', place); late.forEach(clearTimeout) }
   }, [shown])
   useEffect(() => { if (at >= 0) list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); else if (q && list.current) list.current.scrollTop = 0 }, [at, q])
   return <span className="combo"><input id={id} ref={input} role="combobox" aria-label={label} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={placeholder} size={Math.max(8, (text || placeholder || '').length + 1)} value={text} onKeyDown={key}
+    // Focus without scrolling keeps iOS from moving the full-screen form
+    onMouseDown={e => { const el = e.currentTarget; if (touchPad && el.closest('.page') && document.activeElement !== el) { e.preventDefault(); el.focus({ preventScroll: true }) } }}
     onFocus={e => { setOpen(true); if (!free) e.target.select() }} onClick={() => setOpen(true)} onBlur={leave} onChange={e => { setOpen(true); setAt(-1); setTyped(e.target.value); if (free) onChange(e.target.value) }} />
     {shown && <ul className="combo-list" id={`${id}-list`} role="listbox" ref={list} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
       {fits.map((o, i) => <Fragment key={o.id}>{!q && o.group && o.group !== fits[i - 1]?.group && <li className="combo-group" role="presentation">{o.group}</li>}

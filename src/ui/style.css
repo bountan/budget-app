@@ -282,3 +282,8 @@ input::-webkit-date-and-time-value{text-align:left}
 .tools{align-items:center}.tools small{color:var(--dim);font-size:13px}.tools button{padding:0 7px}.tools .red{color:var(--red-ink)}.edit-row .handle{width:40px}
 /* Lower edge on phones: the button for a new transaction lies on the bar, and the bar reaches into the area of the home indicator */
 @media(max-width:999px){.fab{position:static;flex:none;justify-content:center;width:100%;height:46px;border-radius:0;box-shadow:none}.tabs{padding-bottom:max(0px,env(safe-area-inset-bottom) - 18px);border-top:0}.tabs button{height:48px}.tabs .badge{top:28px}.view{padding-bottom:28px}.view+.tabs{border-top:1px solid var(--line)}.toast-area{bottom:calc(106px + max(0px,env(safe-area-inset-bottom) - 18px) - var(--short,0px))}}
+
+/* A short sheet does not cut off an open list */
+.sheet.spill,.sheet.spill>.body{overflow:visible}
+/* The settings stand apart from the sections */
+.rail-main .apart{margin-top:14px}

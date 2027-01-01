@@ -14,11 +14,14 @@ function press(el: HTMLInputElement, key: string) {
 export function Keypad() {
   const [field, setField] = useState<HTMLInputElement | null>(null), box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const look = () => setTimeout(() => setField(isAmount(document.activeElement) ? document.activeElement : null))
+    // While a button is pressed the keypad stays, otherwise the button would move away before the click is complete
+    let held = false
+    const look = () => setTimeout(() => { if (isAmount(document.activeElement)) setField(document.activeElement); else if (!held) setField(null) })
+    const down = () => { held = true }, free = () => { held = false; look() }
     // iOS leaves a field active after a tap on an empty place
     const up = (e: PointerEvent) => { const t = e.target as HTMLElement; if (isAmount(document.activeElement) && !t.closest?.('.pad,.amount,label,button,input,select,textarea')) document.activeElement.blur() }
-    look(); document.addEventListener('focusin', look); document.addEventListener('focusout', look); document.addEventListener('pointerup', up)
-    return () => { document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); document.removeEventListener('pointerup', up) }
+    look(); document.addEventListener('mousedown', down, true); document.addEventListener('mouseup', free, true); document.addEventListener('focusin', look); document.addEventListener('focusout', look); document.addEventListener('pointerup', up)
+    return () => { document.removeEventListener('mousedown', down, true); document.removeEventListener('mouseup', free, true); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); document.removeEventListener('pointerup', up) }
   }, [])
   // The page ends above the keys, and the active field is moved into the visible part
   useLayoutEffect(() => {
