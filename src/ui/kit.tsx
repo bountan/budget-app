@@ -72,7 +72,8 @@ export const touchPad = matchMedia('(pointer: coarse)').matches
 
 // Text input that reports a valid integer amount, or null while the text is not a number.
 // On phones the typed digits are cents. Pasted text is read as a normal amount.
-export function AmountInput({ value, currency, onChange, onCommit, id, big, label }: { value: number | null; currency: string; onChange?: (v: number | null) => void; onCommit?: (v: number) => void; id: string; big?: boolean; label?: string }) {
+// lead stands before the number in place of the currency sign.
+export function AmountInput({ value, currency, onChange, onCommit, id, big, label, lead }: { lead?: ReactNode; value: number | null; currency: string; onChange?: (v: number | null) => void; onCommit?: (v: number) => void; id: string; big?: boolean; label?: string }) {
   const show = (v: number | null) => (v === null ? '' : editable(v, currency)), [text, setText] = useState(show(value)), typed = useRef(value), cents = !useWide(), input = useRef<HTMLInputElement>(null)
   // The cursor stays behind the last digit after the text was formatted
   useLayoutEffect(() => { const el = input.current; if (cents && el && el === document.activeElement && typed.current !== null) el.setSelectionRange(el.value.length, el.value.length) }, [text])
@@ -84,7 +85,7 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   // A sum is replaced by its result when the field is left
   const commit = () => { const v = cents && isSum(text) ? sumOf(text, currency) : parseAmount(text, currency); if (cents && isSum(text)) setText(show(v)); if (onCommit && v !== null && v !== value) onCommit(v); else if (v === null && onCommit) setText(show(value)) }
   return (
-    <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/[\d+-]/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current) input.current?.focus() }}><i>{symbol(currency)}</i>
+    <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/[\d+-]/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current && (e.target as HTMLElement).tagName !== 'SELECT') input.current?.focus() }}>{lead ?? <i>{symbol(currency)}</i>}
       <input id={id} aria-label={label} ref={input} inputMode={cents ? (touchPad ? 'none' : 'numeric') : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => e.target.select()}
         onChange={e => type(e.target.value, (e.nativeEvent as InputEvent).inputType)}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && onCommit) (e.target as HTMLElement).blur() }} />

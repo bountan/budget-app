@@ -4,7 +4,8 @@ import { shrink } from '../data/photos'
 import { Icon, Sheet, useServices } from './kit'
 
 export interface Photo { id: string; data?: string }
-export function PhotoField({ photos, onChange, newId }: { photos: Photo[]; onChange: (p: Photo[]) => void; newId: () => string }) {
+// short names the button "Photo", for the row of options on phones
+export function PhotoField({ photos, onChange, newId, short }: { short?: boolean; photos: Photo[]; onChange: (p: Photo[]) => void; newId: () => string }) {
   const [open, setOpen] = useState<Photo | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const add = async (files: File[]) => {
     setError(''); setBusy(true)
@@ -13,7 +14,7 @@ export function PhotoField({ photos, onChange, newId }: { photos: Photo[]; onCha
     setBusy(false); if (out.length) onChange([...photos, ...out])
   }
   return <div className="photos"><span className="photo-row">{photos.map((p, i) => <button type="button" key={p.id} aria-label={`Open photo ${i + 1}`} onClick={() => setOpen(p)}><Picture p={p} /></button>)}
-    <label className="plain"><Icon name="camera" />{busy ? 'Preparing' : photos.length ? 'Add' : 'Add receipt photo'}<input id="photo" type="file" accept="image/*" multiple onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; add(f) }} /></label></span>
+    <label className="plain"><Icon name="camera" />{busy ? 'Preparing' : short ? 'Photo' : photos.length ? 'Add' : 'Add receipt photo'}<input id="photo" type="file" accept="image/*" multiple onChange={e => { const f = [...e.target.files ?? []]; e.target.value = ''; add(f) }} /></label></span>
     {error && <p className="note bad">{error}</p>}
     {open && <Sheet title="Receipt" onClose={() => setOpen(null)}><Picture p={open} large /><button className="danger" onClick={() => { onChange(photos.filter(p => p.id !== open.id)); setOpen(null) }}>Remove photo</button></Sheet>}
   </div>
