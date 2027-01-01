@@ -22,7 +22,8 @@ const PATHS: Record<string, string> = {
 export const Icon = ({ name }: { name: string }) => <svg className={name in LEAVES ? 'icon leaf' : 'icon'} viewBox="0 0 24 24" aria-hidden="true">{LEAVES[name] ?? <path d={PATHS[name]} />}</svg>
 
 // Bottom sheet on phones, centered dialog on wide screens
-export function Sheet({ title, onClose, children, action, foot, sub, small }: { title: string; small?: boolean; sub?: string; onClose: () => void; children: ReactNode; action?: ReactNode; foot?: ReactNode }) {
+// page fills the whole screen on phones, with Cancel in place of the cross
+export function Sheet({ title, onClose, children, action, foot, sub, small, page }: { title: string; small?: boolean; page?: boolean; sub?: string; onClose: () => void; children: ReactNode; action?: ReactNode; foot?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose), [missing, setMissing] = useState('')
   close.current = onClose
   useEffect(() => {
@@ -53,8 +54,8 @@ export function Sheet({ title, onClose, children, action, foot, sub, small }: { 
   }, [])
   return (
     <div className="veil" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className={`sheet ${small ? 'small' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
-        <i className="grip" aria-hidden="true" /><header><div><h2>{title}</h2>{sub && <small>{sub}</small>}</div>{action}<button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
+      <div className={`sheet ${small ? 'small' : ''} ${page ? 'page' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+        <header><div><h2>{title}</h2>{sub && <small>{sub}</small>}</div>{action}<button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" />{page && <span>Cancel</span>}</button></header>
         <div className="body" onInput={() => missing && setMissing('')}>{children}{missing && <p className="note bad" role="alert">{missing}</p>}</div>
         {foot && <footer>{foot}</footer>}
       </div>

@@ -227,7 +227,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
     onClose()
   }
   return (
-    <Sheet title={plan ? 'Edit planned transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose} foot={<button className="primary" onClick={save}>{planned ? 'Save plan' : tx?.review ? 'Save and approve' : 'Save'}</button>}>
+    <Sheet page title={plan ? 'Edit planned transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose} foot={<button className="primary" onClick={save}>{planned ? 'Save plan' : tx?.review ? 'Save and approve' : 'Save'}</button>}>
       <div className={`mode ${mode}`}><Segments label="Type" value={mode} onChange={m => { setMode(m); setOther(null); if (m === 'transfer') setCur(own); else if (mode === 'transfer') setCur(tx ? own : usual(acc)); if (m === 'in' && !tx && !cat) setCat(INCOME); if (m === 'out' && cat === INCOME) setCat(null) }} options={[['out', '- Outflow'], ['in', '+ Inflow'], ['transfer', 'Transfer']]} /></div>
       <div className={`amount-row ${mode}`}><AmountInput id="amount" label="Amount" big value={amount} currency={cur} onChange={v => { setAmount(v); setBooked(null); setReceived(null) }} />
         {mode !== 'transfer' && <select id="currency" aria-label="Currency" value={other === null ? cur : 'other'} onChange={e => { if (e.target.value === 'other') setOther(''); else { setOther(null); setCurrency(e.target.value) } }}>{[...new Set([...MAIN, own, ...(other === null ? [cur] : [])])].map(c => <option key={c}>{c}</option>)}<option value="other">Other</option></select>}</div>
