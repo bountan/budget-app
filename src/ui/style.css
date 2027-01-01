@@ -253,3 +253,4 @@ input::-webkit-date-and-time-value{text-align:left}
 .page .body{flex:1;padding-top:12px;gap:10px}.page>footer{padding:10px 14px calc(8px + env(safe-area-inset-bottom))}.page .rows .field{padding:4px 0 1px}.page .rows .plain{min-height:42px}.page .danger{min-height:38px}}
 @media(min-width:620px) and (max-width:999px){.page .body,.page>footer{padding-left:calc(50% - 290px);padding-right:calc(50% - 290px)}}
 .rows select:disabled{opacity:1;color:var(--dim);background-image:none}
+@media(max-width:999px){.keys{box-shadow:0 0 0 100vmax var(--card)}.keys .page>footer{display:none}.keys .page .body{padding-bottom:80px}}

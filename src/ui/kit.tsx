@@ -1,5 +1,6 @@
 // Shared interface elements.
 import { CSSProperties, Fragment, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { BAR, followKeyboard } from './viewport'
 import { flushSync } from 'react-dom'
 import { digits, editable, money, parseAmount, symbol, typeCents } from '../core/money'
 import { Data, INCOME, live } from '../core/types'
@@ -29,6 +30,7 @@ export function Sheet({ title, onClose, children, action, foot, sub, small, page
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null, ring = !!before?.matches(':focus-visible'), el = ref.current!
     el.focus()
+    const release = page ? followKeyboard(el.parentElement!, el.querySelector<HTMLElement>(':scope > .body')!) : null
     // Enter in a field triggers the main button. Forms submit by themselves.
     const enter = (e: KeyboardEvent) => {
       const field = e.target as HTMLInputElement
@@ -50,7 +52,7 @@ export function Sheet({ title, onClose, children, action, foot, sub, small, page
       if (e.shiftKey && (a === f[0] || a === el)) { e.preventDefault(); f.at(-1)?.focus() } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0]?.focus() }
     }
     document.addEventListener('keydown', key)
-    return () => { document.removeEventListener('keydown', key); if (!before?.isConnected) return; if (!ring) { before.dataset.quiet = ''; before.addEventListener('blur', () => delete before.dataset.quiet, { once: true }) } before.focus?.() }
+    return () => { release?.(); document.removeEventListener('keydown', key); if (!before?.isConnected) return; if (!ring) { before.dataset.quiet = ''; before.addEventListener('blur', () => delete before.dataset.quiet, { once: true }) } before.focus?.() }
   }, [])
   return (
     <div className="veil" onClick={e => e.target === e.currentTarget && onClose()}>
@@ -125,14 +127,18 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     const el = input.current, ul = list.current, view = window.visualViewport
     if (!shown || !el || !ul) return
     // The bar that iOS shows above the keyboard can lie over the visible area
-    const fit = () => { const end = !view ? innerHeight : view.offsetTop + view.height - (innerHeight - view.height > 120 ? 56 : 0); ul.style.maxHeight = `${Math.min(340, Math.max(132, end - el.getBoundingClientRect().bottom - 12))}px` }
-    const body = el.closest<HTMLElement>('.sheet .body'), narrow = !!body && !matchMedia('(min-width:1000px)').matches, place = () => { if (narrow) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 30; fit(); if (body || wide) ul.scrollIntoView({ block: 'nearest' }) }
+    const fit = () => { const end = !view ? innerHeight : view.offsetTop + view.height - (Math.max(innerHeight, document.documentElement.clientHeight) - view.height > 120 ? BAR : 0); ul.style.maxHeight = `${Math.min(340, Math.max(132, end - el.getBoundingClientRect().bottom - 12))}px` }
+    const body = el.closest<HTMLElement>('.sheet .body'), narrow = !!body && !matchMedia('(min-width:1000px)').matches, place = () => { if (narrow) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 30; fit(); if (!body?.closest('.page') || !narrow) { if (body || wide) ul.scrollIntoView({ block: 'nearest' }) } }
     // Free space below the form lets a field near its end move up as well. After the entry the form returns to its position.
     const start = body?.scrollTop ?? 0
     if (narrow) body.style.paddingBottom = '60vh'
-    place(); view?.addEventListener('resize', place); view?.addEventListener('scroll', fit)
+    place(); view?.addEventListener('resize', place); view?.addEventListener('scroll', place)
+    // iOS can scroll to the field once more after the keyboard has opened. A touch by the user ends the correction.
+    let touched = false
+    const touch = () => { touched = true }, late = [120, 400].map(ms => setTimeout(() => { if (!touched) place() }, ms))
+    document.addEventListener('touchstart', touch, { passive: true })
     const now = ul.querySelector<HTMLElement>('[aria-current]'); if (now) ul.scrollTop = now.offsetTop - ul.clientHeight / 2
-    return () => { view?.removeEventListener('resize', place); view?.removeEventListener('scroll', fit); if (narrow) setTimeout(() => { if (body.querySelector('.combo-list')) return; body.style.paddingBottom = ''; if (!body.contains(document.activeElement)) body.scrollTop = start }, 250) }
+    return () => { view?.removeEventListener('resize', place); view?.removeEventListener('scroll', place); late.forEach(clearTimeout); document.removeEventListener('touchstart', touch); if (narrow) setTimeout(() => { if (body.querySelector('.combo-list')) return; body.style.paddingBottom = ''; if (!body.contains(document.activeElement)) body.scrollTop = start }, 250) }
   }, [shown])
   useEffect(() => { if (at >= 0) list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); else if (q && list.current) list.current.scrollTop = 0 }, [at, q])
   return <span className="combo"><input id={id} ref={input} role="combobox" aria-label={label} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={placeholder} size={Math.max(8, (text || placeholder || '').length + 1)} value={text} onKeyDown={key}
