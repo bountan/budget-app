@@ -52,7 +52,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
         <nav className={`rail ${menu ? 'open' : ''}`} aria-label="Main">
           {services && <button className="budget-switch" aria-label={`Budgets, open: ${services.backend.list.name(services.backend.id)}`} onClick={() => { setMenu(false); setSettings('budgets') }}><b>{services.backend.list.name(services.backend.id)}</b><Icon name="updown" /></button>}
-          <button className="find" onClick={() => { setMenu(false); setSearch(true) }}><Icon name="search" />Quick actions<kbd>{/Mac|iP/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'}</kbd></button>
+          {wide && <button className="find" onClick={() => { setMenu(false); setSearch(true) }}><Icon name="search" />Quick actions<kbd>{/Mac|iP/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'}</kbd></button>}
           <div className="rail-main">{[TABS.slice(0, 2), TABS.slice(2)].map((part, i) => <div key={i}>{part.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>)}
             {!wide && <div><button aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => go('accounts')}><Icon name="bank" />Accounts</button></div>}
             {!wide && <div className="apart"><button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button></div>}</div>
