@@ -364,7 +364,6 @@ function Dashboard({ edit, adding, closeAdd, onOpen }: { edit: boolean; adding: 
   }
   return (
     <>
-      {edit && <p className="dash-hint">Drag a widget to move it, drag its lower right corner to resize it.</p>}
       <div className={`dash ${edit ? 'edit' : ''}`} ref={grid}>{list.map(w => {
         const r = w.report as Report, c = content(s, r, r === 'category' ? 1 : w.span, opening(r), w.by ?? 'group', now, undefined, w.view), part = partOf(w, c)
         return <section key={w.id} data-id={w.id} className={`widget ${w.w > 1 ? 'broad' : ''} ${w.id === held ? 'held' : ''}`} style={{ gridRowEnd: `span ${w.h}`, '--span': Math.round(WIDTHS[step(w.w)][0] * 3) } as CSSProperties}>
