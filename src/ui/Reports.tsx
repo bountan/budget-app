@@ -197,7 +197,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
       const f = fixedCosts(s.data, b, s.rates, months), sum = f.fixed + f.subscription, of = (k: 'fixed' | 'subscription' | 'variable') => f.months.map((x, i) => (months[i] < b.first ? null : x[k])), bar = (name: string, i: number, k: Parameters<typeof of>[0]): Series => ({ name, color: color(i), values: of(k) })
       const lasts = (n: number | null) => (n === null ? 'Not available yet' : n > 600 ? 'More than 50 years' : `${n.toFixed(1)} months`)
       return { title: 'Fixed costs', caption: 'Fixed and subscriptions, per month', figure: tip(sum), sub: `${f.share === null ? '' : `${Math.round(f.share * 100)}% of average spending, `}${tip(sum * 12)} per year`, list: <Payments all={f.all} cur={cur} />,
-        stats: [['Fixed', tip(f.fixed), '', color(0)], ['Subscriptions', tip(f.subscription), '', color(1)], ['Variable, average', tip(f.variable), '', color(2)], ['Runway, average spending', lasts(f.length)], ['Runway, fixed costs only', lasts(f.fixedLength)]],
+        stats: [['Fixed', tip(f.fixed), '', color(0)], ['Subscriptions', tip(f.subscription), '', color(1)], ['Variable, average', tip(f.variable), '', color(2)], ['Runway, all spending', lasts(f.length)], ['Runway, fixed costs only', lasts(f.fixedLength)]],
         chart: { ...base, share: true, bars: [bar('Fixed', 0, 'fixed'), bar('Subscriptions', 1, 'subscription'), bar('Variable', 2, 'variable')], lines: [{ name: 'Total', color: 'var(--ink)', values: f.months.map((x, i) => (months[i] < b.first ? null : x.fixed + x.subscription + x.variable)) }] } }
     }
     case 'changed': {
