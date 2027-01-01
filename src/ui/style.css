@@ -301,3 +301,9 @@ input::-webkit-date-and-time-value{text-align:left}
 
 /* Charts of the reports on phones: figures side by side, little space around the chart, short legend in two columns */
 @media(max-width:999px){.headline{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.headline .sub{font-size:13px;white-space:nowrap}.headline .figure{font-size:19px;white-space:nowrap}.headline~.chart{margin-top:10px}.report-title .segments button{padding:0 10px;font-size:13px}.reports .report{padding:14px}.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;font-size:14px}.legend button{text-align:left;min-height:28px}}
+
+/* Slider for the amount taken from a category. --part is the filled share. */
+.fund li.sliding{flex-wrap:wrap}.sliding .give{background:var(--accent);color:var(--on-accent)}.sliding .name{flex:1 1 0}.slide{flex:1 0 100%;padding:0 0 4px}.slide small{display:block;color:var(--dim)}
+.fund .slide input[type=range]{appearance:none;-webkit-appearance:none;display:block;width:100%;height:40px;margin:0;padding:0;border:0;background:none;box-shadow:none;touch-action:pan-y}
+.fund .slide input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent) var(--part),var(--line) var(--part))}.fund .slide input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:var(--accent);border:3px solid var(--card);box-shadow:0 1px 5px #0005}
+.fund .slide input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}.fund .slide input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}.fund .slide input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--accent);border:3px solid var(--card)}

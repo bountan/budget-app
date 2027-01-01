@@ -1,11 +1,11 @@
 // Monthly budget: envelopes, budgeting money, goals.
 import { flushSync } from 'react-dom'
-import { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core/budget'
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { NONE, plannedFor, spare } from '../core/planned'
 import { REPEAT } from '../core/schedule'
-import { calculate, editable, money, pressCents, symbol, plain, sumOf, typeSum } from '../core/money'
+import { calculate, digits, editable, money, pressCents, symbol, plain, sumOf, typeSum } from '../core/money'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, isMuted, orderedCategories, toggleMuted, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
@@ -231,12 +231,14 @@ function ReadySheet({ month, r, onClose }: { month: string; r: MonthResult; onCl
   )
 }
 
-// Takes money back from categories until nothing is overbudgeted
+// Takes money back from categories until nothing is overbudgeted. The first tap on an amount opens a slider with steps of 10, preset to the full amount, the second tap takes the amount.
 function CoverSheet({ month, r, onClose }: { month: string; r: MonthResult; onClose: () => void }) {
   const s = useStore(), ui = useUi(), b = s.budget(month), cur = b.currency, plans = plannedFor(s.data, b, month, s.rates), missing = Math.max(0, -r.ready), rows = orderedCategories(s.data).flatMap(g => g.cats).map(c => { const m = r.cats.get(c.id) ?? EMPTY, p = plans.get(c.id) ?? NONE; return { c, m, free: spare(m.available, p), kept: Math.min(m.available, p.amount + p.held) } }).filter(x => x.m.available > 0).sort((x, y) => y.free - x.free)
-  const take = (id: string, m: CategoryMonth, free: number) => { const v = Math.min(free, missing); ui.toast(`${money(v, cur)} taken back`, s.write([setAssigned(month, id, m.assigned - v, cur)])); if (v === missing) onClose() }
+  const [open, setOpen] = useState(''), [at, setAt] = useState(0), step = 10 * 10 ** digits(cur)
+  const take = (id: string, m: CategoryMonth, v: number) => { setOpen(''); ui.toast(`${money(v, cur)} taken back`, s.write([setAssigned(month, id, m.assigned - v, cur)])); if (v === missing) onClose() }
   return <Sheet title="Cover the shortfall" sub="Take money back from categories with money left" onClose={onClose}><div className="entry"><b className={`num ${missing ? 'neg' : ''}`}>{money(-missing, cur)}</b></div>
-    <ul className="card fund">{rows.map(({ c, m, free, kept }) => <li key={c.id}><span className="name">{c.name}<small className="num">{money(m.available, cur)} available{kept > 0 && `, ${money(kept, cur)} needed for planned payments`}</small></span>{free > 0 && <button className="give num" disabled={!missing} onClick={() => take(c.id, m, free)}>Take {money(Math.min(free, missing || free), cur)}</button>}</li>)}</ul></Sheet>
+    <ul className="card fund">{rows.map(({ c, m, free, kept }) => { const full = Math.min(free, missing || free), steps = Math.ceil(full / step), on = open === c.id && missing > 0, v = on ? Math.min(at * step, full) : full; return <li key={c.id} className={on ? 'sliding' : ''}><span className="name">{c.name}<small className="num">{money(m.available, cur)} available{kept > 0 && `, ${money(kept, cur)} needed for planned payments`}</small></span>{free > 0 && <button className="give num" disabled={!missing} onClick={() => { if (on || steps < 2) take(c.id, m, v); else { setOpen(c.id); setAt(steps) } }}>Take {money(v, cur)}</button>}
+      {on && <div className="slide"><input type="range" min={1} max={steps} value={Math.min(at, steps)} aria-label={`Amount from ${c.name}`} aria-valuetext={money(v, cur)} style={{ '--part': `${steps > 1 ? (Math.min(at, steps) - 1) / (steps - 1) * 100 : 100}%` } as CSSProperties} onChange={e => setAt(Number(e.target.value))} /><small className="num">{v < missing ? `${money(missing - v, cur)} still missing` : 'Covers the whole shortfall'}</small></div>}</li> })}</ul></Sheet>
 }
 
 function MonthSheet({ month, onPick, onClose }: { month: string; onPick: (m: string) => void; onClose: () => void }) {
