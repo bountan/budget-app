@@ -37,6 +37,9 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
   const passes = (c: Category, f: Filter) => { const x = info.get(c.id)!; return f === 'all' || (f === 'needs' ? x.need > 0 : f === 'overspent' ? x.over > 0 : f === 'available' ? x.left > 0 : x.goal) }
   const count = (f: Filter) => [...info.keys()].filter(id => passes(s.data.category.get(id)!, f)).length
   const groups = all.map(g => ({ ...g, cats: g.cats.filter(c => passes(c, filter) && c.name.toLowerCase().includes(q.trim().toLowerCase())) })).filter(g => g.cats.length || (filter === 'all' && !q))
+  // Phones give all groups the same two amount columns. They fit every amount of the month, also those of collapsed groups. All digits have the same width, so one amount of each shape is enough.
+  const sumOfCats = (cats: Category[], k: 'assigned' | 'activity' | 'available') => money(cats.reduce((t, c) => t + (r.cats.get(c.id)?.[k] ?? 0), 0), cur), shapes = (l: string[]) => [...new Set(l.map(x => x.replace(/\d/g, '0')))]
+  const sizes = wide ? null : (['assigned', 'available'] as const).map(k => [shapes([...all, ...groups].map(g => sumOfCats(g.cats, k))), shapes(all.flatMap(g => g.cats).map(c => money(r.cats.get(c.id)?.[k] ?? 0, cur)))])
   const needing = count('needs'), over = count('overspent'), current = selected ? s.data.category.get(selected) : null, chosen = current && !current.deleted ? current : null
   const pick = (id: string) => (wide ? setSelected(id === selected ? null : id) : setDialog({ type: 'category', id }))
   const names: [Filter, string][] = [['all', wide ? 'All' : 'All categories'], ['needs', 'Needs money'], ['overspent', 'Overspent'], ['available', 'Available'], ['goals', wide ? 'Goals' : 'With goals']]
@@ -65,12 +68,13 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
         {all.length > 0 && !groups.length && <p className="empty">No category matches.</p>}
         <div className="columns" aria-hidden="true"><span>Category</span><span>Budgeted</span><span className="wide">Activity</span><span>Available</span></div>
         {groups.map(({ group, cats }) => {
-          const shut = closed.has(group.id), sum = (k: 'assigned' | 'activity' | 'available') => money(cats.reduce((t, c) => t + (r.cats.get(c.id)?.[k] ?? 0), 0), cur)
+          const shut = closed.has(group.id), sum = (k: 'assigned' | 'activity' | 'available') => sumOfCats(cats, k)
           return (
             <section className="group" key={group.id}>
               <button className="head" aria-expanded={!shut} onClick={() => { const n = new Set(closed); shut ? n.delete(group.id) : n.add(group.id); setClosed(n) }}>
                 <span className="name"><b>{group.name}</b><Icon name={shut ? 'right' : 'down'} /></span><span className="num"><small>Budgeted</small>{sum('assigned')}</span><span className="num wide">{sum('activity')}</span><span className="num"><small>Available</small>{sum('available')}</span>
               </button>
+              {sizes && <div className="sizes" aria-hidden="true"><span /><span>{sizes[0][0].map(x => <b key={x}>{x}</b>)}{sizes[0][1].map(x => <i key={x} style={{ width: `${room(x)}ch` }} />)}</span><span>{sizes[1][0].map(x => <b key={x}>{x}</b>)}{sizes[1][1].map(x => <span className="pill num" key={x}>{x}</span>)}</span></div>}
               {!shut && cats.map(c => {
                 const m = r.cats.get(c.id) ?? EMPTY, x = info.get(c.id)!
                 return (

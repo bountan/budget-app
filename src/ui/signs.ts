@@ -45,7 +45,7 @@ export const SIGNS: Record<string, string> = {
   share: 'M12 15.5V3.5M7 8.5l5-5 5 5M4 13.5v7h16v-7',
   back: 'M21 5.5H9L3 12l6 6.5h12ZM11.5 9l6 6M17.5 9l-6 6',
   info: 'M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0 -17.4 0ZM12 10.5v6.5M12 7v1.6',
-  alert: 'M12 3.5l9.5 17h-19ZM12 10v5M12 16.6v1.6',
+  alert: 'M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0 -17.4 0ZM12 6.5v7M12 15.9v1.7',
   chart: 'M5 21v-8M12 21V4M19 21V9.5',
   ring: 'M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0 -17.4 0ZM8.3 12a3.7 3.7 0 1 0 7.4 0a3.7 3.7 0 1 0 -7.4 0ZM12 3.3v5M15.1 14l4.4 2.6',
   radial: 'M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0 -17.4 0ZM12 3.3v17.4M3.3 12h17.4',
@@ -54,6 +54,6 @@ export const SIGNS: Record<string, string> = {
 }
 // Center of the green circle behind the signs of sections, fields and reports
 export const CROWNS: Record<string, [number, number]> = {
-  gear: [14.5, 9.5],
+  gear: [14.5, 9.5], alert: [15.3, 8.7],
   budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7],
 }

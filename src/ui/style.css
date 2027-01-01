@@ -290,3 +290,8 @@ input::-webkit-date-and-time-value{text-align:left}
 /* Phones show the color of the scheme as a pale tint in the menu. Buttons keep the strong color, and the bar with the icons follows the background. --tone is the chosen color. */
 [data-side]{--tone:var(--rail)}
 @media(max-width:999px){[data-side] .rail{--ink:light-dark(#141414,#fff);--rail:light-dark(color-mix(in oklab,var(--tone) 30%,#fff),color-mix(in oklab,var(--tone) 45%,#161616));--dim:light-dark(#3c3c3c,#d0d0d0)}[data-side] .rail .crown{fill:color-mix(in srgb,var(--tone) 50%,transparent)}[data-side] .rail [aria-current]{background:color-mix(in srgb,var(--tone) 38%,transparent)}[data-side] .rail .find{background:light-dark(#ffffffa6,#00000030)}}
+
+/* Invisible line without height that gives the amount columns of every group the same width */
+.sizes{display:grid;column-gap:14px;grid-column:1/-1;grid-template-columns:subgrid;height:0;overflow:hidden;visibility:hidden;padding:0 8px 0 14px;font-variant-numeric:tabular-nums}.sizes>span>*{display:block;width:max-content;white-space:nowrap}.sizes b{font-size:15px;font-weight:600}.sizes i{font-size:17px}
+/* The notice about overspending has the red of the amounts it stands for */
+.budget .ready-line.red{background:var(--red);color:var(--red-ink);border-color:transparent}.ready-line.red .crown{display:block;fill:color-mix(in srgb,var(--out) 42%,transparent)}
