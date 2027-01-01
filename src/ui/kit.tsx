@@ -177,7 +177,9 @@ export const ServicesContext = createContext<Services | null>(null)
 export const useServices = () => useContext(ServicesContext)
 
 // Short message with an optional undo step
-export interface Ui { toast: (text: string, undo?: Change[] | (() => void)) => void }
+// Phones show a message with Undo only after a deletion. 'note' always shows the text, because it tells something the screen does not. 'edit' marks an ordinary change without Undo.
+export type Notice = 'deleted' | 'note' | 'edit'
+export interface Ui { toast: (text: string, undo?: Change[] | (() => void), kind?: Notice) => void }
 export const UiContext = createContext<Ui>({ toast: () => {} })
 export const useUi = () => useContext(UiContext)
 

@@ -70,7 +70,7 @@ export function AccountSheet({ account, onClose }: { account?: Account; onClose:
       {!account && <Field label="Balance today" hint={kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="account-start" value={start} currency={currency} onChange={setStart} /></Field>}
       <button className="primary" data-missing="Enter a name." disabled={!name.trim() || busy || unrated} onClick={save}>Save account</button>
       {account && <button className="plain" onClick={() => { s.write([{ kind: 'account', id: account.id, patch: { closed: !account.closed } }]); onClose() }}>{account.closed ? 'Reopen account' : 'Close account'}</button>}
-      {account && (!used || leave) && <>{gone && gone.transactions > 0 && <p className="note">{gone.transactions} {gone.transactions === 1 ? 'transaction is' : 'transactions are'} deleted as well, also from categories and reports of past months.{gone.transfers > 0 && ` ${gone.transfers} ${gone.transfers === 1 ? 'transfer stays' : 'transfers stay'} in the other accounts.`}</p>}<button className="danger" onClick={() => { ui.toast(`${account.name} deleted`, s.write(deleteAccount(s.data, account.id).changes)); onClose() }}>{gone?.transactions ? `Delete account and ${gone.transactions === 1 ? 'transaction' : 'transactions'}` : 'Delete account'}</button></>}
+      {account && (!used || leave) && <>{gone && gone.transactions > 0 && <p className="note">{gone.transactions} {gone.transactions === 1 ? 'transaction is' : 'transactions are'} deleted as well, also from categories and reports of past months.{gone.transfers > 0 && ` ${gone.transfers} ${gone.transfers === 1 ? 'transfer stays' : 'transfers stay'} in the other accounts.`}</p>}<button className="danger" onClick={() => { ui.toast(`${account.name} deleted`, s.write(deleteAccount(s.data, account.id).changes), 'deleted'); onClose() }}>{gone?.transactions ? `Delete account and ${gone.transactions === 1 ? 'transaction' : 'transactions'}` : 'Delete account'}</button></>}
       {account?.closed && used && !leave && <button className="plain" onClick={() => setLeave(true)}>Delete account</button>}
     </Sheet>
   )
@@ -113,7 +113,7 @@ function LoanSheet({ account: a, debt, onClose }: { account: Account; debt: numb
   const span = (n: number) => { const y = Math.floor(n / 12), m = n % 12; return [y && `${y} ${y === 1 ? 'year' : 'years'}`, m && `${m} ${m === 1 ? 'month' : 'months'}`].filter(Boolean).join(', ') }
   // At most 24 points, evenly spread over the term, with the last month always included
   const step = r ? Math.max(1, Math.ceil((r.balances.length - 1) / 23)) : 1, points = r?.months ? r.balances.map((v, i) => ({ v, i })).filter(p => p.i % step === 0 || p.i === r.months) : [], interest = rate === null ? 0 : monthlyInterest(debt, rate)
-  const keep = () => { s.write([{ kind: 'account', id: a.id, patch: { loan: plan } }]); ui.toast('Loan plan saved'); onClose() }
+  const keep = () => { s.write([{ kind: 'account', id: a.id, patch: { loan: plan } }]); ui.toast('Loan plan saved', undefined, 'edit'); onClose() }
   const book = () => ui.toast('Interest entered', s.write([{ kind: 'account', id: a.id, patch: { loan: plan } }, { kind: 'tx', id: newTxId(today()), patch: { accountId: a.id, date: today(), amount: -interest, payee: 'Interest', memo: monthLabel(now), categoryId: null } }]))
   return (
     <Sheet title="Loan plan" sub={a.name} onClose={onClose}>

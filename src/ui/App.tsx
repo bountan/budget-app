@@ -14,7 +14,7 @@ import { Reports } from './Reports'
 import { Page, Settings } from './Settings'
 import { TxList, TxSheet, useReview } from './Transactions'
 import { toTop } from './viewport'
-import { Field, Icon, UiContext, useServices, useStore, useWide, touchPad } from './kit'
+import { Field, Icon, Notice, UiContext, useServices, useStore, useWide, touchPad } from './kit'
 import { Keypad } from './Keypad'
 
 type Tab = 'budget' | 'transactions' | 'overview' | 'reports' | 'accounts'
@@ -23,7 +23,7 @@ const TABS: [Tab, string, string][] = [['budget', 'Budget', 'budget'], ['transac
 export function App({ approval, notice }: { approval?: Approval | null; notice?: string }) {
   const s = useStore(), wide = useWide(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] | (() => void) } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
-  const show = useCallback((text: string, undo?: Change[] | (() => void)) => { setToast({ text, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
+  const show = useCallback((text: string, undo?: Change[] | (() => void), kind?: Notice) => { const narrow = !matchMedia('(min-width:1000px)').matches; if (narrow && (kind === 'edit' || (undo && !kind))) return; setToast({ text, undo: narrow && kind === 'note' ? undefined : undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   useEffect(() => { if (notice) show(notice) }, [notice])
   const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); toTop() }
   useEffect(() => {

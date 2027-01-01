@@ -52,6 +52,6 @@ export function TagsPage() {
   return <>
     {!tags.length && <p className="empty">No tags yet.</p>}
     {tags.map(t => edit === t.name ? <div className="panel" key={t.name}><Field label="Name"><input id="tag-name" autoFocus value={name} onChange={e => setName(e.target.value)} /></Field><button className="primary" data-missing="Enter a name." disabled={!clean} onClick={save}>Save name</button><button className="plain center" onClick={() => setEdit('')}>Cancel</button></div>
-      : <div className="rule" key={t.name}><button className="name" aria-label={`Rename tag ${t.name}`} onClick={() => { setEdit(t.name); setName(t.name) }}>#{t.name}<small>{t.count} {t.count === 1 ? 'transaction' : 'transactions'}</small></button><button className="icon-button" aria-label={`Delete tag ${t.name}`} onClick={() => ui.toast('Tag deleted', s.write(replaceTag(s.data, t.name)))}><Icon name="close" /></button></div>)}
+      : <div className="rule" key={t.name}><button className="name" aria-label={`Rename tag ${t.name}`} onClick={() => { setEdit(t.name); setName(t.name) }}>#{t.name}<small>{t.count} {t.count === 1 ? 'transaction' : 'transactions'}</small></button><button className="icon-button" aria-label={`Delete tag ${t.name}`} onClick={() => ui.toast('Tag deleted', s.write(replaceTag(s.data, t.name)), 'deleted')}><Icon name="close" /></button></div>)}
   </>
 }

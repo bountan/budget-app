@@ -32,12 +32,12 @@ function ReviewActions({ t, open, onOpen }: { t: Tx; open: boolean; onOpen: () =
     {t.review && <button className="approve" onClick={approve}><Icon name="check" /><span>Approve</span></button>}
     <button title="Edit" aria-label="Edit" onClick={onOpen}><Icon name="edit" /><span>Edit</span></button>
     {matched ? <button title="Separate" aria-label="Separate" onClick={() => ui.toast('Entries separated', s.write(separate(t)))}><Icon name="split" /><span>Separate</span></button>
-      : t.review && <button title="Reject" aria-label="Reject" onClick={() => ui.toast('Transaction rejected', s.write(deleteTx(d, t)))}><Icon name="close" /><span>Reject</span></button>}</div>
+      : t.review && <button title="Reject" aria-label="Reject" onClick={() => ui.toast('Transaction rejected', s.write(deleteTx(d, t)), 'deleted')}><Icon name="close" /><span>Reject</span></button>}</div>
 }
 // Category of a waiting entry. Other waiting entries of the same payee without a category receive it as well.
 function ReviewCategory({ t }: { t: Tx }) {
   const s = useStore(), ui = useUi(), d = s.data
-  const set = (categoryId: string | null) => { const more = categoryId && !t.categoryId && bankName(t) ? sameName(d, t).filter(x => !x.categoryId && !x.splits?.length) : [], undo = s.write([t, ...more].map(x => ({ kind: 'tx' as const, id: x.id, patch: { categoryId } }))); if (more.length) ui.toast(`Also applied to ${more.length} waiting ${more.length === 1 ? 'entry' : 'entries'}`, undo) }
+  const set = (categoryId: string | null) => { const more = categoryId && !t.categoryId && bankName(t) ? sameName(d, t).filter(x => !x.categoryId && !x.splits?.length) : [], undo = s.write([t, ...more].map(x => ({ kind: 'tx' as const, id: x.id, patch: { categoryId } }))); if (more.length) ui.toast(`Also applied to ${more.length} waiting ${more.length === 1 ? 'entry' : 'entries'}`, undo, 'note') }
   return <span className={`cat-pick ${t.categoryId ? '' : 'yellow'}`} onClick={e => e.stopPropagation()}><CategorySelect id={`cat-${t.id}`} label={`Category of ${t.payee || 'transaction'}`} data={d} value={t.categoryId} onChange={set} /></span>
 }
 // Amounts of a row. first is in the currency of the account, below is the value in the budget currency where that differs, and orig is the amount at the point of sale.
@@ -126,7 +126,7 @@ function BulkBar({ list, total, all, onAll, onDone }: { list: Tx[]; total: strin
   const s = useStore(), ui = useUi(), d = s.data, [ask, setAsk] = useState<'category' | 'account' | 'payee' | 'tags' | null>(null), [tags, setTags] = useState<string[]>([]), [cat, setCat] = useState<string | null>(null), [name, setName] = useState(''), [acc, setAcc] = useState(''), none = !list.length
   const run = (b: Bulk, done: string) => {
     const n = list.length - b.skipped
-    if (b.changes.length) ui.toast(`${n} ${n === 1 ? 'transaction' : 'transactions'} ${done}${b.skipped ? `, ${b.skipped} skipped` : ''}`, s.write(b.changes)); else ui.toast('Nothing to change in this selection')
+    if (b.changes.length) ui.toast(`${n} ${n === 1 ? 'transaction' : 'transactions'} ${done}${b.skipped ? `, ${b.skipped} skipped` : ''}`, s.write(b.changes), done === 'deleted' ? done : b.skipped ? 'note' : undefined); else ui.toast('Nothing to change in this selection')
     setAsk(null); onDone()
   }
   const currencies = new Set(list.map(t => d.account.get(t.accountId)!.currency)), targets = live(d.account).filter(a => !a.closed && currencies.has(a.currency)).sort(bySort), preview = ask === 'account' && acc ? bulkAccount(d, list, acc) : ask === 'category' && cat ? bulkCategory(d, list, cat) : ask === 'payee' && name.trim() ? bulkPayee(d, list, name.trim()) : ask === 'tags' ? bulkTags(list, tags, commonTags(list).filter(t => !tags.includes(t)), allTags(d).map(t => t.name)) : null
@@ -223,7 +223,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       const id = plan?.id ?? newId(), v = schedule(id)
       const undo = s.write([{ kind: 'schedule', id, patch: { ...v, deleted: false } }]), before = d.tx.size
       if (services) services.backend.enterDue(today()); else s.enter(dueChanges(s.data, today(), s.rates))
-      ui.toast(plan ? 'Planned transaction updated' : 'Transaction planned', s.data.tx.size > before ? undefined : undo)
+      ui.toast(plan ? 'Planned transaction updated' : 'Transaction planned', s.data.tx.size > before ? undefined : undo, 'edit')
       return onClose()
     }
     for (const p of photos) if (p.data) services?.backend.photos.put(p.id, p.data).catch(() => services.backend.onError('The photo could not be stored on this device. Free storage may be needed.'))
@@ -242,7 +242,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
     changes.push(...follow)
     const next = repeats ? continued(date, every as Repeat, today()) : null
     if (next) changes.push({ kind: 'schedule', id: repeatId(from!), patch: { ...schedule(repeatId(from!)), ...next, deleted: false } })
-    ui.toast(!tx ? 'Transaction added' : next ? `Saved. The next entry is planned for ${dateLabel(next.start)}.` : follow.length ? `Saved, also applied to ${follow.length} waiting ${follow.length === 1 ? 'entry' : 'entries'}` : renamed && always ? 'Saved. The name applies to later bank entries too.' : 'Transaction updated', s.write(changes))
+    ui.toast(!tx ? 'Transaction added' : next ? `Saved. The next entry is planned for ${dateLabel(next.start)}.` : follow.length ? `Saved, also applied to ${follow.length} waiting ${follow.length === 1 ? 'entry' : 'entries'}` : renamed && always ? 'Saved. The name applies to later bank entries too.' : 'Transaction updated', s.write(changes), tx && !next && follow.length ? 'note' : undefined)
     onClose()
   }
   return (
@@ -274,8 +274,8 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       {services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}
       </div>
       {problem && tried && <p className="note bad" role="alert">{problem}</p>}
-      {plan && <button className="danger" onClick={() => { ui.toast('Planned transaction deleted', s.write([{ kind: 'schedule', id: plan.id, patch: { deleted: true } }])); onClose() }}>Delete planned transaction</button>}
-      {tx && !plan && <button className="danger" onClick={() => { ui.toast('Transaction deleted', s.write(deleteTx(d, tx))); onClose() }}>Delete transaction</button>}
+      {plan && <button className="danger" onClick={() => { ui.toast('Planned transaction deleted', s.write([{ kind: 'schedule', id: plan.id, patch: { deleted: true } }]), 'deleted'); onClose() }}>Delete planned transaction</button>}
+      {tx && !plan && <button className="danger" onClick={() => { ui.toast('Transaction deleted', s.write(deleteTx(d, tx)), 'deleted'); onClose() }}>Delete transaction</button>}
     </Sheet>
   )
 }

@@ -317,7 +317,7 @@ function CategoriesSheet({ onClose }: { onClose: () => void }) {
   }
   const remove = (id: string, name: string) => {
     const used = [...s.data.tx.values()].filter(t => !t.deleted && (t.categoryId === id || t.splits?.some(p => p.categoryId === id))).length
-    ui.toast(`${name} deleted${used ? `. ${used} transactions now need a category` : ''}`, put('category', id, { deleted: true }))
+    ui.toast(`${name} deleted${used ? `. ${used} transactions now need a category` : ''}`, put('category', id, { deleted: true }), 'deleted')
   }
   const handle = (id: string, name: string, group: boolean) => <button className="handle" aria-label={`Move ${name}`} title="Drag, or use the arrow keys" onPointerDown={e => drag(e, id, group)} onKeyDown={e => key(e, id, group)}><Icon name="drag" /></button>
   return (
@@ -325,7 +325,7 @@ function CategoriesSheet({ onClose }: { onClose: () => void }) {
       <div className="edit-groups" ref={box}>{order.map(({ id: gid, cats }) => { const group = s.data.group.get(gid)!; return (
         <div className={`edit-group ${held === gid ? 'held' : ''}`} key={gid} data-id={gid}>
           <div className="edit-row strong" data-id={gid} data-group={gid}><input aria-label="Group name" defaultValue={group.name} onBlur={e => e.target.value.trim() && e.target.value !== group.name && put('group', gid, { name: e.target.value.trim() })} />
-            <Tools name={group.name} hidden={!!group.hidden} hide={() => put('group', gid, { hidden: !group.hidden })} remove={cats.length ? undefined : () => ui.toast(`${group.name} deleted`, put('group', gid, { deleted: true }))} />{handle(gid, group.name, true)}</div>
+            <Tools name={group.name} hidden={!!group.hidden} hide={() => put('group', gid, { hidden: !group.hidden })} remove={cats.length ? undefined : () => ui.toast(`${group.name} deleted`, put('group', gid, { deleted: true }), 'deleted')} />{handle(gid, group.name, true)}</div>
           {cats.map(id => { const c = s.data.category.get(id)!; return <div className={`edit-row ${held === id ? 'held' : ''}`} key={id} data-id={id} data-group={gid}><input aria-label="Category name" defaultValue={c.name} onBlur={e => e.target.value.trim() && e.target.value !== c.name && put('category', id, { name: e.target.value.trim() })} />
             <Tools name={c.name} hidden={!!c.hidden} hide={() => put('category', id, { hidden: !c.hidden })} remove={() => remove(id, c.name)} />{handle(id, c.name, false)}</div> })}
           <AddName label={`Add to ${group.name}`} onAdd={name => put('category', newId(), { name, groupId: gid, sort: cats.length, target: null })} />

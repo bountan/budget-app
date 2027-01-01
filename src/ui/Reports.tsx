@@ -374,7 +374,7 @@ function Dashboard({ edit, adding, closeAdd, onOpen }: { edit: boolean; adding: 
       {!list.length && <p className="empty">No widgets.</p>}
       {edit && <button className="plain center" onClick={() => ui.toast('Standard dashboard restored', save(START_LIST))}>Restore standard dashboard</button>}
       {adding && <WidgetSheet onClose={closeAdd} onAdd={w => { save([...saved(s, key), { ...w, id: newId() }]); closeAdd() }} />}
-      {chosen && <WidgetSheet widget={chosen} onClose={() => setOptions(null)} onChange={p => change(chosen.id, p)} onShift={n => shift(chosen.id, n)} onRemove={() => { setOptions(null); ui.toast('Widget removed', save(saved(s, key).filter(w => w.id !== chosen.id))) }} />}
+      {chosen && <WidgetSheet widget={chosen} onClose={() => setOptions(null)} onChange={p => change(chosen.id, p)} onShift={n => shift(chosen.id, n)} onRemove={() => { setOptions(null); ui.toast('Widget removed', save(saved(s, key).filter(w => w.id !== chosen.id)), 'deleted') }} />}
     </>
   )
 }
