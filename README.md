@@ -155,7 +155,7 @@ Settings, "App lock" asks for a code when the app is opened, optionally with Fac
 
 ## Appearance
 
-Settings contain light and dark appearance, color scheme and app icon, separately for each device. An app that is already on the iPhone Home Screen keeps its icon. Settings, "App icon" describes how to install it again with another icon. If sync is connected, the link shown there carries repository and token, encrypted with the sync key, so the new app asks only for the passphrase. The link is valid for one day. The part with the connection stands after # and is not sent with the first request; for the installation it is kept in a cookie for at most one day, still encrypted.
+Settings contain light and dark appearance, one color scheme for side bar, buttons and links, background and app icon, separately for each device. An app that is already on the iPhone Home Screen keeps its icon. Settings, "App icon" describes how to install it again with another icon. If sync is connected, the link shown there carries repository and token, encrypted with the sync key, so the new app asks only for the passphrase. The link is valid for one day. The part with the connection stands after # and is not sent with the first request; for the installation it is kept in a cookie for at most one day, still encrypted.
 
 ## Sync timing
 

@@ -13,6 +13,12 @@ await p.mouse.move(200, 400); await p.mouse.wheel(0, 9000); await p.waitForTimeo
 assert.ok(await p.evaluate(() => document.querySelector('.view')!.scrollTop) > 300); assert.equal(await p.evaluate(() => scrollY + document.documentElement.scrollHeight - innerHeight), 0)
 const bar = await box('.tabs'), last = await box('.row >> nth=-1'), fab = await box('.fab')
 assert.equal(bar.y + bar.height, 780); assert.ok(last.y + last.height <= fab.y, `${last.y + last.height} ${fab.y}`); await p.screenshot({ path: '/tmp/s/phone-bar.png' })
+// The budgeted amounts have no field background, which would show in the dark appearance
+assert.equal(await p.locator('.row > .cell').first().evaluate((e: any) => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)')
+// The color scheme also covers the bottom bar. Its swatches fit in one line.
+await a.tab('Settings'); await p.click('[aria-label="Color scheme"] [aria-label=Sage]'); assert.equal(await p.locator('.tabs').evaluate((e: any) => getComputedStyle(e).backgroundColor), 'rgb(142, 165, 149)')
+assert.equal(new Set(await p.locator('.swatches > *').evaluateAll((l: any[]) => l.map(e => Math.round(e.getBoundingClientRect().top + e.offsetHeight / 2)))).size, 1); await p.screenshot({ path: '/tmp/s/phone-scheme.png' })
+await p.click('[aria-label="Color scheme"] [aria-label=Plain]'); await p.keyboard.press('Escape')
 // With a height that iOS did not restore, bar and dialogs still end at the real lower edge
 await p.evaluate(() => { document.documentElement.style.setProperty('--full', '848px'); document.documentElement.style.setProperty('--short', '68px') })
 assert.equal((b => b.y + b.height)(await box('.tabs')), 848); await p.click('.fab'); assert.equal((b => b.y + b.height)(await box('.veil')), 848)
