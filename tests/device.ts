@@ -46,3 +46,8 @@ export const connect = async (d: Awaited<ReturnType<typeof device>>) => {
   await d.p.waitForSelector('text=Last exchange', { timeout: 20000 }); await d.close()
 }
 export const finish = async (name: string) => { assert.deepEqual(errors, []); console.log(`${name} passed`); await browser.close(); server.close() }
+
+// Chooses from a field with a list: typing filters, a click on the first match selects
+export async function choose(p: any, field: string, name: string) {
+  await p.click(field); await p.fill(field, name); await p.locator('.combo-list [role=option] button').filter({ has: p.locator(`span:text-is("${name}")`) }).first().click()
+}

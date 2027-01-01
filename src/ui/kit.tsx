@@ -1,7 +1,8 @@
 // Shared interface elements.
-import { PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { digits, editable, money, parseAmount, symbol, typeCents } from '../core/money'
-import { Data, INCOME } from '../core/types'
+import { Data, INCOME, live } from '../core/types'
 import { orderedCategories } from '../core/targets'
 import type { Backend } from '../data/backend'
 import { Change, store } from '../data/store'
@@ -89,15 +90,63 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   )
 }
 
+// Field with a list: typing filters it, a tap or the arrow keys choose.
+// value is the id of an option, or with free any text, for which the options are suggestions.
+export interface Option { id: string; name: string; group?: string }
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim(), SHOWN = 80
+export function Combo({ id, label, value, options, onChange, free, onDone, placeholder }: { id: string; label?: string; value: string; options: Option[]; onChange: (v: string) => void; free?: boolean; onDone?: (text: string) => void; placeholder?: string }) {
+  // Text typed since the field was entered, null before the first change
+  const [typed, setTyped] = useState<string | null>(null), [open, setOpen] = useState(false), [at, setAt] = useState(-1), input = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null), wide = useWide()
+  const text = free ? value : typed ?? options.find(o => o.id === value)?.name ?? '', q = typed === null ? '' : fold(text)
+  // Names that start with the text come first, then words that start with it, then other parts, then groups
+  const rank = (o: Option) => { const n = fold(o.name); return n.startsWith(q) ? 0 : n.split(/[^\p{L}\p{N}]+/u).some(w => w.startsWith(q)) ? 1 : n.includes(q) ? 2 : o.group && fold(o.group).includes(q) ? 3 : 4 }
+  const found = !open ? [] : q ? options.map(o => ({ o, r: rank(o) })).filter(x => x.r < 4).sort((x, y) => x.r - y.r).map(x => x.o) : options, same = free && found.length === 1 && found[0].name === text
+  const fits = same ? [] : free ? found.slice(0, SHOWN) : found, mark = at >= 0 ? at : !free && q && fits.length ? 0 : -1, shown = open && (fits.length > 0 || (!free && !!q))
+  const close = () => { setOpen(false); setTyped(null); setAt(-1) }
+  // A choice by tap or click ends the entry and closes the keyboard. After a choice by key the next Enter saves the form.
+  const pick = (o: Option, keys = false) => { flushSync(() => { onChange(o.id); close() }); if (free) onDone?.(o.name); if (!wide || !keys) input.current?.blur() }
+  const leave = () => {
+    // An emptied field removes the choice, a complete name chooses it, other text is discarded
+    if (!free && typed !== null) { const o = options.find(x => fold(x.name) === q); if (!q) onChange(''); else if (o && fold(options.find(x => x.id === value)?.name ?? '') !== q) onChange(o.id) }
+    close(); if (free) onDone?.(value)
+  }
+  const key = (e: ReactKeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!shown) setOpen(true); else if (fits.length) setAt((mark + (e.key === 'ArrowDown' ? 1 : mark < 0 ? 0 : -1) + fits.length) % fits.length) }
+    else if (e.key === 'Enter' && shown && (fits[mark] || !free) && (at >= 0 || q)) { e.preventDefault(); if (fits[mark]) pick(fits[mark], true) }
+    else if (e.key === 'Tab' && shown && fits[mark] && (at >= 0 || !free)) pick(fits[mark], true)
+    else if (e.key === 'Escape' && shown) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close() }
+  }
+  // The list fits between the field and the keyboard. On phones the field moves to the top of the form first.
+  useLayoutEffect(() => {
+    const el = input.current, ul = list.current, view = window.visualViewport
+    if (!shown || !el || !ul) return
+    // The bar that iOS shows above the keyboard can lie over the visible area
+    const fit = () => { const end = !view ? innerHeight : view.offsetTop + view.height - (innerHeight - view.height > 120 ? 56 : 0); ul.style.maxHeight = `${Math.min(340, Math.max(132, end - el.getBoundingClientRect().bottom - 12))}px` }
+    const body = el.closest<HTMLElement>('.sheet .body'), narrow = !!body && !matchMedia('(min-width:1000px)').matches, place = () => { if (narrow) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 30; fit(); if (body || wide) ul.scrollIntoView({ block: 'nearest' }) }
+    // Free space below the form lets a field near its end move up as well
+    if (narrow) body.style.paddingBottom = '60vh'
+    place(); view?.addEventListener('resize', place); view?.addEventListener('scroll', fit)
+    const now = ul.querySelector<HTMLElement>('[aria-current]'); if (now) ul.scrollTop = now.offsetTop - ul.clientHeight / 2
+    return () => { view?.removeEventListener('resize', place); view?.removeEventListener('scroll', fit); if (narrow) setTimeout(() => { if (!body.querySelector('.combo-list')) body.style.paddingBottom = '' }, 250) }
+  }, [shown])
+  useEffect(() => { if (at >= 0) list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); else if (q && list.current) list.current.scrollTop = 0 }, [at, q])
+  return <span className="combo"><input id={id} ref={input} role="combobox" aria-label={label} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={placeholder} size={Math.max(8, (text || placeholder || '').length + 1)} value={text} onKeyDown={key}
+    onFocus={e => { setOpen(true); if (!free) e.target.select() }} onClick={() => setOpen(true)} onBlur={leave} onChange={e => { setOpen(true); setAt(-1); setTyped(e.target.value); if (free) onChange(e.target.value) }} />
+    {shown && <ul className="combo-list" id={`${id}-list`} role="listbox" ref={list} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
+      {fits.map((o, i) => <Fragment key={o.id}>{!q && o.group && o.group !== fits[i - 1]?.group && <li className="combo-group" role="presentation">{o.group}</li>}
+        <li role="option" aria-selected={i === mark} aria-current={!free && o.id === value ? true : undefined}><button type="button" tabIndex={-1} onClick={() => pick(o)}><span>{o.name}</span>{q && o.group && <small>{o.group}</small>}</button></li></Fragment>)}
+      {!fits.length && <li className="combo-group">Nothing found</li>}</ul>}</span>
+}
 export function CategorySelect({ data, value, onChange, id, income = true, label }: { data: Data; value: string | null; onChange: (v: string | null) => void; id: string; income?: boolean; label?: string }) {
-  return (
-    <select id={id} aria-label={label} value={value ?? ''} onChange={e => onChange(e.target.value || null)}>
-      <option value="">Select category</option>
-      {income && <option value={INCOME}>Income: Ready to budget</option>}
-      {orderedCategories(data).filter(g => g.cats.length).map(({ group, cats }) =>
-        <optgroup key={group.id} label={group.name}>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>)}
-    </select>
-  )
+  const options = [...(income ? [{ id: INCOME, name: 'Income: Ready to budget' }] : []), ...orderedCategories(data).flatMap(({ group, cats }) => cats.map(c => ({ id: c.id, name: c.name, group: group.name })))]
+  // A hidden category stays visible in the entries that use it
+  const own = value && !options.some(o => o.id === value) ? data.category.get(value) : undefined
+  return <Combo id={id} label={label} placeholder="Select category" value={value ?? ''} options={own && !own.deleted ? [...options, { id: own.id, name: own.name, group: data.group.get(own.groupId)?.name }] : options} onChange={v => onChange(v || null)} />
+}
+// Payee with the names in use, the latest first
+export function PayeeField({ data, ...rest }: { data: Data; id: string; value: string; onChange: (v: string) => void; onDone?: (v: string) => void }) {
+  const options = useMemo(() => [...new Set(live(data.tx).filter(t => t.payee && !t.starting).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map(t => t.payee))].map(name => ({ id: name, name })), [])
+  return <Combo free options={options} {...rest} />
 }
 export const Segments = <T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) =>
   <div className="segments" role="group" aria-label={label}>{options.map(([v, text]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}</div>

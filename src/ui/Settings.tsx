@@ -23,7 +23,7 @@ import { TagsPage } from './Tags'
 import { LockPage, lockLabel } from './Lock'
 import { Backend } from '../data/backend'
 import { Backup, OwnData } from '../data/sync'
-import { CategorySelect, Field, Icon, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
+import { CategorySelect, Field, Icon, PayeeField, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
 declare const __BUILT__: string
 export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank' | 'budgets' | 'tags'
@@ -226,7 +226,7 @@ function Rules() {
   return <>
     <p>Rules rename payees and set categories when transactions arrive from the bank or a file. Renaming a payee in a bank transaction adds a rule by itself.</p>
     <div className="panel"><h3>{edit ? 'Edit rule' : 'New rule'}</h3>
-      <Field label={edit?.exact ? 'Name at the bank' : 'Bank text contains'} hint={edit?.exact ? undefined : 'Part of payee or memo, upper and lower case are equal'}><input id="rule-text" disabled={!!edit?.exact} value={contains} onChange={e => setContains(e.target.value)} /></Field><Field label="Rename payee to"><input id="rule-payee" value={payee} onChange={e => setPayee(e.target.value)} /></Field><Field label="Category, optional"><CategorySelect id="rule-category" data={s.data} value={cat} onChange={setCat} /></Field>
+      <Field label={edit?.exact ? 'Name at the bank' : 'Bank text contains'} hint={edit?.exact ? undefined : 'Part of payee or memo, upper and lower case are equal'}><input id="rule-text" disabled={!!edit?.exact} value={contains} onChange={e => setContains(e.target.value)} /></Field><Field label="Rename payee to"><PayeeField id="rule-payee" data={s.data} value={payee} onChange={setPayee} /></Field><Field label="Category, optional"><CategorySelect id="rule-category" data={s.data} value={cat} onChange={setCat} /></Field>
       {hits.length > 0 && <label className="switch"><input id="rule-also" type="checkbox" checked={also} onChange={e => setAlso(e.target.checked)} /><span>Also rename {hits.length} existing {hits.length === 1 ? 'entry' : 'entries'}</span></label>}
       <button className="primary" data-missing="Enter a text and a new name or category." disabled={!draft.contains || (!name && !cat)} onClick={save}>{edit ? 'Save rule' : 'Add rule'}</button>{edit && <button className="plain center" onClick={() => open(null)}>Cancel</button>}</div>
     {rules.length > 0 && <h3>{rules.length} {rules.length === 1 ? 'rule' : 'rules'}</h3>}
