@@ -9,13 +9,24 @@ const nth = (s: Schedule, i: number) => {
   if (s.every === 'week' || s.every === '2weeks') return addDays(s.start, i * (s.every === 'week' ? 7 : 14))
   const m = addMonths(monthOf(s.start), i * (s.every === 'year' ? 12 : s.every === 'quarter' ? 3 : 1))
   // Day 31 falls on the last day of shorter months
-  return `${m}-${String(Math.min(Number(s.start.slice(8)), daysInMonth(m))).padStart(2, '0')}`
+  return `${m}-${String(Math.min(s.day ?? Number(s.start.slice(8)), daysInMonth(m))).padStart(2, '0')}`
 }
 export function dates(s: Schedule, to: string): string[] {
   const out: string[] = []
   for (let i = 0; i < 2000; i++) { const d = nth(s, i); if (d > to) break; out.push(d); if (s.every === 'once') break }
   return out
 }
+// Plan that repeats an entry which exists already. It begins with the first date after the entry and after today.
+export function continued(start: string, every: Repeat, today: string): Pick<Schedule, 'start' | 'day'> {
+  const s = { start, every } as Schedule
+  let i = 1
+  while (nth(s, i) <= today) i++
+  const next = nth(s, i), day = Number(start.slice(8))
+  return { start: next, day: !every.includes('week') && Number(next.slice(8)) !== day ? day : null }
+}
+export const repeatId = (t: Tx) => `${t.id}-repeat`
+// Plan behind an entry: the one that created it or the one that continues it
+export const planOf = (data: Data, t: Tx) => [data.schedule.get(repeatId(t)), data.schedule.get(/^\d{4}-\d\d-plan-(.+)-\d{4}-\d\d-\d\d$/.exec(t.id)?.[1] ?? '')].find(s => s && !s.deleted && s.every !== 'once')
 // The id is derived from plan and date, so two devices never enter the same occurrence twice
 export const occurrenceId = (s: Schedule, date: string) => `${date.slice(0, 7)}-plan-${s.id}-${date}`
 const open = (data: Data, id?: string | null) => { const a = id ? data.account.get(id) : undefined; return !!a && !a.deleted }

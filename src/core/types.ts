@@ -67,6 +67,8 @@ export interface Rule { id: string; contains: string; exact?: boolean; from?: st
 export type Repeat = 'once' | 'week' | '2weeks' | 'month' | 'quarter' | 'year'
 // Planned transaction. Due dates are derived from the start date and the interval.
 export interface Schedule { id: string; accountId: string; amount: number; payee: string; memo?: string; categoryId: string | null; start: string; every: Repeat; deleted?: boolean
+  // Day of the month that is kept when start lies in a shorter month
+  day?: number | null
   // Currency of the amount when it differs from the account. The booked amount follows from the rate on each date.
   currency?: string | null
   // Set for transfers. A fixed received amount replaces the conversion.

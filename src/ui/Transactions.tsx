@@ -6,7 +6,7 @@ import { budgetValue, convert, monthResult } from '../core/budget'
 import { dateLabel, monthOf, today } from '../core/dates'
 import { CURRENCIES, MAIN, digits, money } from '../core/money'
 import { CsvStyle, toCsv } from '../core/export'
-import { REPEAT, bookedAmount, dueChanges, scaleSplits } from '../core/schedule'
+import { REPEAT, bookedAmount, continued, dueChanges, planOf, repeatId, scaleSplits } from '../core/schedule'
 import { separate } from '../core/bank'
 import { Pair, bankName, findDuplicates, mergePair, renameChanges, sameName } from '../core/payee'
 import { Data, INCOME, Repeat, Schedule, Split, Tx, bySort, live } from '../core/types'
@@ -176,7 +176,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   }
   // Manually corrected amounts take precedence over the converted ones
   const [booked, setBooked] = useState<number | null>(foreign ? Math.abs(tx!.amount) : null), [received, setReceived] = useState<number | null>(into ? into.amount : plan?.received ?? null)
-  const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [text, setText] = useState(() => joinMemo(tx?.memo ?? '', from?.tags ?? plan?.tags ?? [])), [every, setEvery] = useState<Repeat | ''>(plan?.every ?? '')
+  const [payee, setPayee] = useState(tx?.payee ?? ''), [cat, setCat] = useState<string | null>(from?.categoryId ?? null), [date, setDate] = useState(tx?.date ?? today()), [text, setText] = useState(() => joinMemo(tx?.memo ?? '', from?.tags ?? plan?.tags ?? [])), source = tx && !plan ? planOf(d, from!) : undefined, [every, setEvery] = useState<Repeat | ''>(plan?.every ?? source?.every ?? '')
   const [splits, setSplits] = useState<{ categoryId: string | null; amount: number | null }[] | null>(tx?.splits?.length ? tx.splits.map(x => ({ ...x, amount: Math.abs(x.amount) })) : null)
   const [tried, setTried] = useState(false), [always, setAlways] = useState(true), [odd, setOdd] = useState<string[]>(() => (from?.tags ?? plan?.tags ?? []).filter(t => !isWord(t))), [photos, setPhotos] = useState<Photo[]>((from?.photos ?? []).map(id => ({ id })))
   const converted = amount === null ? null : convert(amount, cur, own, date, s.rates), native = cur === own ? amount : booked ?? converted
@@ -190,7 +190,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   // Value of a planned entry in the budget currency
   const worth = own === base ? native : based
   // Repeated entries and new entries with a future date become planned transactions
-  const planned = !!plan || (!tx && (every !== '' || date > today())), unrated = planned && mode !== 'transfer' && cur !== own && !(cur in CURRENCIES)
+  const planned = !!plan || (!tx && (every !== '' || date > today())), repeats = !!tx && !plan && !source && every !== '', unrated = (planned || repeats) && mode !== 'transfer' && cur !== own && !(cur in CURRENCIES)
   const problem = !accounts.length ? 'An account is needed first.' : other !== null && other.length !== 3 && mode !== 'transfer' ? 'Enter the code of the other currency.' : !amount ? 'Enter an amount.' : unrated ? `Planned entries in ${cur} are not possible, because no daily rate exists.` : native === null || (native === 0 && cur !== own) ? `No exchange rate for ${cur}. Enter the booked amount.` : mode === 'transfer' && (!to || to === acc) ? 'Choose two different accounts.' : mode === 'transfer' && !arriving ? 'Enter the received amount.' : splits && mode !== 'transfer' && rest !== 0 ? `Split amounts differ from the total by ${money(rest, own)}.` : ''
   const switchAccount = (id: string) => { setOther(null); if (!tx && mode !== 'transfer') setCur(usual(id)); else if (cur === own) setCur(d.account.get(id)?.currency ?? 'DKK'); setAcc(id); setBooked(null); setReceived(null) }
   // A changed name of a bank entry can apply to later entries of the same payee
@@ -202,8 +202,9 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
     const { memo, tags: words } = splitMemo(text, allTags(d).map(t => t.name)), tags = [...words, ...odd]
     const changes: Change[] = [], base = { date, memo, review: false, ...(tx?.matched ? { matched: null } : {}), deleted: false, ...(tags.length || from?.tags?.length ? { tags } : {}) }
     const sign = mode === 'in' ? 1 : -1, parts: Split[] | null = splits?.length && mode !== 'transfer' ? splits.filter(p => p.amount).map(p => ({ categoryId: p.categoryId, amount: sign * p.amount! })) : null
+    const schedule = (id: string): Schedule => ({ id, accountId: acc, amount: sign * amount!, payee: mode === 'transfer' ? '' : payee.trim(), memo, categoryId: parts || !needsCategory ? null : cat, start: date, every: every || 'once', currency: mode !== 'transfer' && cur !== own ? cur : null, toAccountId: mode === 'transfer' ? to : null, received: mode === 'transfer' && own !== target ? received : null, splits: parts, ...(tags.length || plan?.tags?.length ? { tags } : {}), ...(plan?.day && date !== plan.start ? { day: null } : {}) })
     if (planned) {
-      const id = plan?.id ?? newId(), v: Schedule = { id, accountId: acc, amount: sign * amount!, payee: mode === 'transfer' ? '' : payee.trim(), memo, categoryId: parts || !needsCategory ? null : cat, start: date, every: every || 'once', currency: mode !== 'transfer' && cur !== own ? cur : null, toAccountId: mode === 'transfer' ? to : null, received: mode === 'transfer' && own !== target ? received : null, splits: parts, ...(tags.length || plan?.tags?.length ? { tags } : {}) }
+      const id = plan?.id ?? newId(), v = schedule(id)
       const undo = s.write([{ kind: 'schedule', id, patch: { ...v, deleted: false } }]), before = d.tx.size
       if (services) services.backend.enterDue(today()); else s.enter(dueChanges(s.data, today(), s.rates))
       ui.toast(plan ? 'Planned transaction updated' : 'Transaction planned', s.data.tx.size > before ? undefined : undo)
@@ -223,7 +224,9 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
     const follow = known && !parts ? others.flatMap(x => { const patch = { ...(renamed && always && x.payee !== name ? { payee: name } : {}), ...(cat && !tracking && !x.categoryId && !x.splits?.length && (renamed ? always : true) ? { categoryId: cat } : {}) }; return Object.keys(patch).length ? [{ kind: 'tx' as const, id: x.id, patch }] : [] }) : []
     if (renamed && always) changes.push(...renameChanges(d, tx!, name).filter(c => c.kind === 'rule'))
     changes.push(...follow)
-    ui.toast(!tx ? 'Transaction added' : follow.length ? `Saved, also applied to ${follow.length} waiting ${follow.length === 1 ? 'entry' : 'entries'}` : renamed && always ? 'Saved. The name applies to later bank entries too.' : 'Transaction updated', s.write(changes))
+    const next = repeats ? continued(date, every as Repeat, today()) : null
+    if (next) changes.push({ kind: 'schedule', id: repeatId(from!), patch: { ...schedule(repeatId(from!)), ...next, deleted: false } })
+    ui.toast(!tx ? 'Transaction added' : next ? `Saved. The next entry is planned for ${dateLabel(next.start)}.` : follow.length ? `Saved, also applied to ${follow.length} waiting ${follow.length === 1 ? 'entry' : 'entries'}` : renamed && always ? 'Saved. The name applies to later bank entries too.' : 'Transaction updated', s.write(changes))
     onClose()
   }
   return (
@@ -249,7 +252,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
           <div className="chips"><button onClick={() => setSplits([...splits, { categoryId: null, amount: rest > 0 ? rest : null }])}>Add part</button><button onClick={() => setSplits(null)}>Remove split</button></div></div>
       ) : <button className="plain" onClick={() => setSplits([{ categoryId: cat, amount: native }, { categoryId: null, amount: null }])}><Icon name="split" />Split across categories</button>)}
       <Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
-      {(plan || !tx) && <Field icon="repeat" label="Repeat"><select id="repeat" value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
+      <Field icon="repeat" label="Repeat"><select id="repeat" disabled={!!source} value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{!tx && date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}{source && ', change in the calendar'}</option>)}</select></Field>
       <Field icon="note" label="Memo"><MemoField id="memo" value={text} onChange={setText} /></Field>
       {odd.length > 0 && <Field icon="tag" label="Tags"><span className="tag-field">{odd.map(t => <button type="button" className="tag" key={t} aria-label={`Remove tag ${t}`} onClick={() => setOdd(odd.filter(x => x !== t))}>#{t}<Icon name="close" /></button>)}</span></Field>}
       {services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}

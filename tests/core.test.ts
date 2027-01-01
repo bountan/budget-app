@@ -5,7 +5,7 @@ import { Rates } from '../src/core/fx'
 import { guessMapping, importChanges, matchRows, readCamt, readCsv, readOfx, readQif } from '../src/core/import'
 import { calculate, money, parseAmount, pressCents, typeCents } from '../src/core/money'
 import { ageOfMoney, balanceHistory, incomeVsSpending, netWorth, runway, savingsRate, spending } from '../src/core/reports'
-import { dates, dueChanges } from '../src/core/schedule'
+import { dates, dueChanges, continued, planOf, repeatId } from '../src/core/schedule'
 import { autoAssign, targetGap } from '../src/core/targets'
 import { INCOME, emptyData } from '../src/core/types'
 import { readYnab } from '../src/core/ynab'
@@ -254,5 +254,23 @@ describe('value in the budget currency', () => {
     expect(budgetValue(tx({}), 'CAD', 'DKK', at)).toBe(-10000)
     expect(budgetValue(tx({ origCurrency: 'DKK', origAmount: -9900 }), 'CAD', 'DKK', at)).toBe(-9900)
     expect(budgetValue(tx({ origCurrency: 'CHF', origAmount: -1200, value: { amount: -9700, currency: 'DKK', of: -2000 } }), 'CAD', 'DKK', at)).toBe(-9700)
+  })
+})
+
+describe('repeating an existing entry', () => {
+  it('plans only dates after the entry and after today', () => {
+    expect(continued('2026-12-24', 'month', '2027-01-01')).toEqual({ start: '2027-01-24', day: null })
+    expect(continued('2026-09-10', 'month', '2027-01-10')).toEqual({ start: '2027-02-10', day: null })
+    expect(continued('2026-12-24', 'week', '2027-01-01').start).toBe('2027-01-07')
+    expect(continued('2027-03-05', 'year', '2027-01-01').start).toBe('2028-03-05')
+  })
+  it('keeps the end of the month', () => {
+    const c = continued('2027-01-31', 'month', '2027-02-01'); expect(c).toEqual({ start: '2027-02-28', day: 31 })
+    expect(dates({ id: 's', every: 'month', ...c } as never, '2027-04-30')).toEqual(['2027-02-28', '2027-03-31', '2027-04-30'])
+  })
+  it('finds the plan behind an entry', () => {
+    const plan = (id: string, x = {}) => [id, { id, every: 'month', ...x }] as const, d = { schedule: new Map<string, any>([plan('p1'), plan('2026-12-a-repeat'), plan('gone', { deleted: true })]) } as any, t = (id: string) => ({ id }) as any
+    expect(planOf(d, t('2027-01-plan-p1-2027-01-05'))?.id).toBe('p1'); expect(planOf(d, t('2026-12-a'))?.id).toBe(repeatId(t('2026-12-a')))
+    expect(planOf(d, t('2027-01-plan-gone-2027-01-05'))).toBeUndefined(); expect(planOf(d, t('2026-12-b'))).toBeUndefined()
   })
 })
