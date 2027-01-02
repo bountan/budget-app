@@ -1,7 +1,7 @@
-// Tag preview, savings rate per period, width of lists and pictures of reports. Run after the build: node tests/charts.ts
+// Tag preview, savings rate per period, width of lists, pictures of reports, names beside chart parts and currency rates. Run after the build: node tests/charts.ts
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { device, finish } from './device.ts'
+import { device, errors, finish } from './device.ts'
 
 const now = new Date(), month = (n: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - n, 1)).toISOString().slice(0, 7), kr = (v: number) => Math.round(v * 100)
 const at = '000000000000001-0000-test', rec = (k: string, id: string, f: object) => ({ k, id, f: Object.fromEntries(Object.entries(f).map(([x, v]) => [x, [v, at]])) })
@@ -9,10 +9,20 @@ const records: unknown[] = [rec('settings', 'main', { currency: 'DKK' }), rec('a
 let n = 0; const pay = (m: number, payee: string, v: number, c: string, tags?: string[]) => records.push(rec('tx', `${month(m)}-${n++}`, { accountId: 'a', date: `${month(m)}-01`, amount: kr(v), payee, categoryId: c, ...(tags ? { tags } : {}) }))
 for (let m = 14; m >= 0; m--) { pay(m, 'Employer', 20000, 'income'); pay(m, 'Harbor Housing', -8000, 'c0'); pay(m, 'Corner Market', m > 5 ? -9000 : -3000 - m * 100, 'c1') }
 for (let m = 9; m > 0; m--) pay(m, `Station ${m}`, -100 * m, 'c2', m % 2 ? ['Coast'] : ['Coast', 'Hills'])
+// Accounts in two other currencies. Yen is only selected in the report.
+records.push(rec('account', 'f', { name: 'Swiss account', currency: 'CHF', kind: 'cash', sort: 1 }), rec('tx', `${month(2)}-f1`, { accountId: 'f', date: `${month(2)}-03`, amount: 50000, payee: 'Opening balance', categoryId: 'income', starting: true }), rec('tx', `${month(1)}-f2`, { accountId: 'a', date: `${month(1)}-03`, amount: -7000, payee: 'Software', categoryId: 'c2', origAmount: -1000, origCurrency: 'USD' }))
+const many = ['Gifts', 'Sports', 'Clothing', 'A category with a rather long name', 'Phone', 'Books', 'Garden']; many.forEach((name, i) => { records.push(rec('group', `h${i}`, { name, sort: i + 1 }), rec('category', `d${i}`, { name: `${name} 1`, groupId: `h${i}`, sort: 0 })); pay(0, 'Shop', -900 + i * 120, `d${i}`) })
+// Rates that rise by the same amount every day, or no answer
+const calls: URL[] = []; let down = false
+const rates = async (c: any) => { await c.route('https://api.frankfurter.dev/**', (r: any) => {
+  const u = new URL(r.request().url()), q = u.searchParams, rows = [], start = Date.parse('2020-01-01'), base: Record<string, number> = { DKK: 7.5, CHF: 0.9, USD: 1.1, JPY: 160 }; calls.push(u); if (down) return r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' })
+  for (let d = Date.parse(q.get('from')!); d <= Date.parse(q.get('to')!); d += 86400000 * (q.get('group') ? 7 : 1)) for (const x of q.get('quotes')!.split(',')) rows.push({ date: new Date(d).toISOString().slice(0, 10), base: 'EUR', quote: x, rate: base[x] * (x === 'DKK' ? 1 : 1 + (d - start) / 86400000 / 10000) })
+  return r.fulfill({ headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(rows) })
+}) }
 const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'budget', version: 1, records })) }
 
 await Promise.all([true, false].map(async wide => {
-  const a = await device(wide), p = a.p, tag = wide ? 'w' : 'p', report = async (name: string) => { await p.click('.reports .pick >> nth=0'); await p.click(`.picker [role=option] >> text="${name}"`); await p.waitForTimeout(250) }
+  const a = await device(wide, rates), p = a.p, tag = wide ? 'w' : 'p', report = async (name: string) => { await p.click('.reports .pick >> nth=0'); await p.click(`.picker [role=option] >> text="${name}"`); await p.waitForTimeout(250) }
   await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', file); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await p.locator('.sheet').waitFor({ state: 'detached' }).catch(() => a.close())
   if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports')
   // The picture shows the report with its width and without controls
@@ -33,5 +43,22 @@ await Promise.all([true, false].map(async wide => {
   // Curves take the color scheme
   const line = () => p.evaluate(() => getComputedStyle(document.querySelector('.chart svg path[stroke]')!).stroke), before = await line(); await p.evaluate(() => document.documentElement.style.setProperty('--hue', '45')); assert.notEqual(await line(), before); await p.evaluate(() => document.documentElement.style.setProperty('--chroma', '.07')); await p.screenshot({ path: `/tmp/s/charts-${tag}-savings.png` })
   await report('By category'); if (wide) { await p.evaluate(() => { document.documentElement.dataset.theme = 'dark' }); await p.waitForTimeout(100) } await picture('category')
+  // The names stand beside the parts without overlapping, and no list repeats them
+  const names = async (box: string) => { const l = await p.locator(`${box} .shares-chart svg text:not([text-anchor=middle])`).evaluateAll((x: any[]) => x.map(e => { const r = e.getBoundingClientRect(), s = e.closest('svg').getBoundingClientRect(); return { x: r.x, r: r.right, y: r.y, b: r.bottom, in: r.x >= s.x - 1 && r.right <= s.right + 1 && r.y >= s.y - 2 && r.bottom <= s.bottom + 2 } })); assert.ok(l.every(q => q.in), JSON.stringify(l)); l.forEach((q, i) => l.slice(i + 1).forEach(o => assert.ok(q.r <= o.x || o.r <= q.x || q.b <= o.y + 3 || o.b <= q.y + 3, JSON.stringify([q, o])))); return l.length }
+  for (const v of ['Radial', 'Ring']) { await p.click(`.views [aria-label=${v}]`); await p.waitForTimeout(150); assert.ok(await names('.report') >= (wide ? 8 : 6)); await p.screenshot({ path: `/tmp/s/charts-${tag}-${v}.png` }) } assert.equal(await p.locator('.report .shares').count(), 0)
+  // Currency rates: the currencies of the budget, others on request, for the selected days
+  await p.evaluate(() => { delete document.documentElement.dataset.theme }); const from = (await p.evaluate(() => performance.now()), calls.length); await report('Currency rates'); await p.waitForSelector('.rate-chart path'); const codes = () => p.locator('.rates section p:first-child b').allInnerTexts(); assert.deepEqual(await codes(), ['CHF', 'USD'])
+  assert.match(await p.innerText('.rates section >> nth=0'), /kr\.\s6\.\d{4}[\s\S]*-\d\.\d\d%/); assert.ok(calls.length > from)
+  await p.click('.filter .pick'); await p.click('.filter >> text=JPY, Japanese yen'); await p.keyboard.press('Escape'); await p.waitForSelector('.rates >> text=100 JPY'); await p.selectOption('#span', '1'); await p.waitForTimeout(400); const box = (await p.locator('.rate-chart svg').first().boundingBox())!
+  await p.mouse.move(box.x + box.width * 0.6, box.y + 60); if (!wide) await p.touchscreen.tap(box.x + box.width * 0.6, box.y + 60); assert.match(await p.innerText('.rate-chart .tip'), /^kr\.\s\d\.\d{4}\s+\d+ \w{3} \d{4}$/); await p.screenshot({ path: `/tmp/s/charts-${tag}-rates.png` })
+  await p.selectOption('#span', '60'); await p.waitForTimeout(400); assert.ok(calls.some(u => u.searchParams.get('group') === 'week')); await p.waitForSelector('.rate-chart path'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await picture('rates')
+  assert.equal(await p.evaluate(async () => { const r = indexedDB.open('budget-shared'); return new Promise(f => { r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains('rates')) return f('none'); const q = d.transaction('rates').objectStore('rates').get('JPY'); q.onsuccess = () => f(q.result ? 'stored' : 'none') }; r.onerror = () => f('none') }) }), 'none')
+  await p.reload(); if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports'); await report('Currency rates'); await p.waitForSelector('.rates >> text=100 JPY')
+  // Widgets
+  if (wide) await p.click('.rail-main >> text=Overview'); else await a.tab('Overview')
+  await p.click('text=Add widget'); await p.selectOption('#widget-report', 'rates'); await p.click('.sheet .primary'); await p.waitForSelector('.widget .rate-chart path'); await p.locator('.widget').last().scrollIntoViewIfNeeded(); await p.screenshot({ path: `/tmp/s/charts-${tag}-widget.png` })
+  const age = p.locator('.widget', { hasText: 'Money age' }); await age.scrollIntoViewIfNeeded(); assert.match(await age.innerText(), /days? vs 3 months ago/); await names('.widget'); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `/tmp/s/charts-${tag}-overview.png` })
 }))
+// Without an answer of the service the stored rates stand in
+down = true; const d = await device(true, rates); await d.p.click('text=Start with an empty budget'); await d.p.click('.rail-main >> text=Reports'); await d.p.click('.reports .pick >> nth=0'); await d.p.click('.picker [role=option] >> text="Currency rates"'); await d.p.waitForSelector('text=No other currency selected'); await d.p.click('.filter .pick'); await d.p.click('.filter >> text=CHF, Swiss franc'); await d.p.waitForSelector('text=The rates could not be loaded'); errors.splice(0)
 await finish('Chart run')

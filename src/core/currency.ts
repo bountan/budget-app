@@ -1,7 +1,7 @@
 // Change of the currency of an account that already contains transactions.
 import { convert, knownValue } from './budget'
 import { addDays, today } from './dates'
-import { digits } from './money'
+import { CURRENCIES, MAIN, digits } from './money'
 import { Rates } from './fx'
 import { scaleSplits } from './schedule'
 import { Data, live } from './types'
@@ -10,6 +10,13 @@ import { Data, live } from './types'
 // keep: the numbers are already in the new currency, only their unit was wrong.
 export type CurrencyChange = 'convert' | 'keep'
 export interface Converted { changes: { kind: 'account' | 'tx' | 'schedule'; id: string; patch: Record<string, unknown> }[]; balance: number; first: string }
+// Currencies with a rate that accounts, entries or plans use
+export const usedCurrencies = (data: Data): string[] => {
+  const used = new Set<string>([data.settings.get('main')?.currency ?? 'DKK', ...live(data.account).map(a => a.currency)]), place = (c: string) => (MAIN.indexOf(c) + 1 || 99)
+  for (const t of live(data.tx)) if (t.origCurrency) used.add(t.origCurrency)
+  for (const x of live(data.schedule)) if (x.currency) used.add(x.currency)
+  return [...used].filter(c => c in CURRENCIES).sort((a, b) => place(a) - place(b) || a.localeCompare(b))
+}
 export const firstDate = (data: Data, id: string) => live(data.tx).reduce((d, t) => (t.accountId === id && t.date < d ? t.date : d), today())
 // Rates have to reach back to the first transaction
 export const covered = (rates: Rates, currencies: string[], first: string) => currencies.every(c => c === 'EUR' || Object.keys(rates.series[c] ?? {}).some(d => d <= addDays(first, 5)))

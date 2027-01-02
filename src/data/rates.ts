@@ -8,9 +8,9 @@ import type { Backend, Schema } from './backend'
 
 const URL_BASE = 'https://api.frankfurter.dev/v2/rates'
 
-export async function fetchRates(currencies: string[], from: string, to: string, get: typeof fetch = fetch) {
+export async function fetchRates(currencies: string[], from: string, to: string, get: typeof fetch = (...a) => fetch(...a), group?: 'week') {
   // The service allows browsers to keep answers for a day, which would hide the rate published in the afternoon
-  const res = await get(`${URL_BASE}?${new URLSearchParams({ base: 'EUR', quotes: currencies.join(','), from, to, providers: 'ECB' })}`, { cache: 'no-store' })
+  const res = await get(`${URL_BASE}?${new URLSearchParams({ base: 'EUR', quotes: currencies.join(','), from, to, providers: 'ECB', ...(group ? { group } : {}) })}`, { cache: 'no-store' })
   if (!res.ok) throw new Error(`Exchange rate service answered with status ${res.status}.`)
   const rows: unknown = await res.json(), out: Record<string, Record<string, number>> = {}
   if (!Array.isArray(rows)) throw new Error('Exchange rate service sent an unexpected answer.')

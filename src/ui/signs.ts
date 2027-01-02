@@ -39,6 +39,7 @@ export const SIGNS: Record<string, string> = {
   lines: 'M8.5 6H21M8.5 12H21M8.5 18H21M3 6h2.5M3 12h2.5M3 18h2.5',
   drag: 'M4.5 9.5h15M4.5 14.5h15',
   updown: 'M7 9.5 12 4l5 5.5M7 14.5l5 5.5 5-5.5',
+  rates: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0ZM6.8 14.2l3.4-3.6 3.2 2.9 3.9-4.6',
   save: 'M12 3.5v12M7 10.5l5 5 5-5M4 15v5.5h16V15',
   share: 'M12 15.5V3.5M7 8.5l5-5 5 5M4 13.5v7h16v-7',
   back: 'M21 5.5H9L3 12l6 6.5h12ZM11.5 9l6 6M17.5 9l-6 6',
@@ -53,5 +54,5 @@ export const SIGNS: Record<string, string> = {
 // Center of the green circle behind the signs of sections, fields and reports
 export const CROWNS: Record<string, [number, number]> = {
   gear: [14.5, 9.5], check: [14.6, 9.2], alert: [15.3, 8.7],
-  budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7],
+  budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], rates: [15, 9],
 }

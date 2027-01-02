@@ -13,6 +13,8 @@ export const daysInMonth = (month: string) => new Date(Date.UTC(Number(month.sli
 export const monthEnd = (month: string) => `${month}-${pad(daysInMonth(month))}`
 export const dayNumber = (date: string) => Math.round(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86400000)
 export const addDays = (date: string, n: number) => new Date((dayNumber(date) + n) * 86400000).toISOString().slice(0, 10)
+// The same day some months earlier, or the last day of a shorter month
+export const monthsAgo = (date: string, n: number) => { const m = addMonths(date.slice(0, 7), -n); return `${m}-${pad(Math.min(Number(date.slice(8)), daysInMonth(m)))}` }
 export const monthRange = (from: string, to: string) => Array.from({ length: Math.max(0, monthDiff(from, to) + 1) }, (_, i) => addMonths(from, i))
 export const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 export const dateLabel = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
