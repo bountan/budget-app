@@ -2,15 +2,17 @@
 import { useAway, useGlide } from './glide'
 import { toTop } from './viewport'
 import { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { MONTHS, addDays, addMonths, monthLabel, monthOf, monthRange, today } from '../core/dates'
+import { MONTHS, addDays, addMonths, dateLabel, monthLabel, monthOf, monthRange, today } from '../core/dates'
 import { Against, changes } from '../core/changes'
 import { goals } from '../core/goals'
 import { fixedCosts, recurring } from '../core/recurring'
 import { digits, money, plain, symbol } from '../core/money'
 import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, runway, savingsRate, spending, spendingTrend } from '../core/reports'
-import { byTag } from '../core/tags'
+import { byTag, tagged } from '../core/tags'
 import { INCOME, Widget, bySort, live } from '../core/types'
 import { Store, newId } from '../data/store'
+import { convert } from '../core/budget'
+import { savePicture } from './picture'
 import { AGAINST, Differences, Payments, Progress } from './Insights'
 import { Field, Icon, Segments, Sheet, isWide, useServices, useStore, useUi, useWide } from './kit'
 
@@ -43,6 +45,8 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   const phone = !useWide(), inner = steps.filter(t => t >= low && t <= high), tight = phone && inner.length > 1, ticks = tight ? inner : steps, min = tight ? low : ticks[0], max = tight ? high : ticks.at(-1)!
   const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.max(...labels.map(l => l.length)) * (small ? 6.4 : 6.9) + (phone ? 14 : 22), top = phone ? 8 : 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
   const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2.5 : 4.2) : band < 40 ? 5 : 7.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill, sections = bars.length > 0
+  // A long legend only names the six largest parts and the combined rest. The note names every part.
+  const keys = (bars.length ? [...bars].reverse() : lines).filter((s, i, l) => l.length <= 8 || i < 6 || s.id === 'rest')
   // Height of the circle with the total: the top of the bar for parts of a whole, otherwise the value itself. Refunds lie below zero.
   const level = (i: number) => { const v = lines[0]?.values[i] ?? null; return !share || v === null ? v : side(i, 1) || side(i, -1) ? side(i, 1) : null }
   // Position of a part of a bar with x as its center. k is the index of the series and -1 the total. Values below zero are stacked downwards.
@@ -89,7 +93,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
         {months.map((m, i) => <g key={m}><line x1={cx(i)} x2={cx(i)} y1={h - bottom + 1} y2={h - bottom + 7} className="tick" />{(months.length - 1 - i) % every === 0 && <text x={Math.min(cx(i), w - 21)} y={h - 6} textAnchor="middle">{short(m)}</text>}</g>)}
         {!sections && months.map((m, i) => <rect key={m} x={left + band * i} y={0} width={band} height={h} fill="transparent" onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)} />)}
       </svg>
-      {legend && <ul className="legend">{(bars.length ? [...bars].reverse() : lines).map((s, i) => <li key={i}>{onPick && s.id !== undefined ? <button onClick={() => onPick(s.id!)}><i style={{ background: s.color }} />{s.name}</button> : <><i style={{ background: s.color }} />{s.name}</>}</li>)}</ul>}
+      {legend && <ul className="legend">{keys.map((s, i) => <li key={i}>{onPick && s.id !== undefined ? <button onClick={() => onPick(s.id!)}><i style={{ background: s.color }} />{s.name}</button> : <><i style={{ background: s.color }} />{s.name}</>}</li>)}</ul>}
       {hit && <div className="tip part-tip" style={{ left: note!, top: hit.series ? hit.top + Math.min(hit.height / 2, 24) : hit.top - radius, '--x': `${hit.x - note!}px` } as CSSProperties}>{!bare && <span>{(hit.series ?? lines[0]).name}</span>}<b className="num">{tip(hit.series ? hit.series.values[hit.i]! : lines[0].values[hit.i]!)}</b><small>{hit.series && share ? (hit.series.values[hit.i]! < 0 ? 'Refunds' : `${(hit.series.values[hit.i]! / Math.max(1, sum(hit.i)) * 100).toFixed(1)}% of ${side(hit.i, -1) ? 'spending' : 'total'}`) : `${monthLabel(months[hit.i])}${share && side(hit.i, -1) ? `, less ${tip(side(hit.i, -1))} refunds` : ''}`}</small></div>}
       {point && <div className="tip part-tip" style={{ left: Math.min(Math.max(point.x, 70), w - 70), top: point.top - 5, '--x': `${point.x - Math.min(Math.max(point.x, 70), w - 70)}px` } as CSSProperties}><b className="num">{tip(lines[0].values[at!]!)}</b><small>{monthLabel(months[at!])}</small></div>}
       {at !== null && !single && at < months.length && <div className="tip" style={{ left: w < 230 ? w / 2 : Math.min(Math.max(cx(at), 110), w - 110) }}><b>{monthLabel(months[at])}</b>{series.filter(s => s.values[at] !== null && (lines.includes(s) || s.values[at] !== 0)).map(s => <span key={s.name}><i style={{ background: s.color }} />{s.name}<em className="num">{tip(s.values[at]!)}</em></span>)}</div>}
@@ -115,6 +119,12 @@ interface Focus { name: string; ids: Set<string>; by: By; color?: string; all?: 
 interface Hidden { categories: Set<string>; accounts: Set<string> }
 
 const rows = (title: string, r: SpendingRow[], cur: string, tone = '', paint = color) => { const most = Math.max(1, ...r.map(x => x.amount)); return <><h3>{title}</h3><ul className="shares">{r.map((x, i) => <li key={x.id}><i style={{ background: paint(i) }} /><span>{x.name}</span><b className={`num ${tone}`}>{money(x.amount, cur)}</b><u><em style={{ width: `${Math.max(0, x.amount) / most * 100}%`, background: paint(i) }} /></u></li>)}</ul></> }
+// Tags with their spending. A selected tag shows its latest purchases.
+function TagList({ rows: list, cur, last }: { rows: SpendingRow[]; cur: string; last: (tag: string) => ReturnType<typeof tagged> }) {
+  const [open, setOpen] = useState<string | null>(null), ref = useOutside(open !== null, () => setOpen(null)), most = Math.max(1, ...list.map(x => x.amount))
+  return <div className="tags-list" ref={ref}><h3>Tags</h3><ul className="shares">{list.map((x, i) => <li key={x.id}><button aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}><i style={{ background: color(i) }} /><span>{x.name}</span><b className="num">{money(x.amount, cur)}</b><u><em style={{ width: `${Math.max(0, x.amount) / most * 100}%`, background: color(i) }} /></u></button>
+    {open === x.id && <div className="tip latest" role="region" aria-label={`Latest purchases with ${x.name}`}>{last(x.id).map(({ tx, amount }) => <p key={tx.id}><small>{dateLabel(tx.date)}</small><span>{tx.payee}</span><b className="num">{money(amount, cur)}</b></p>)}</div>}</li>)}</ul></div>
+}
 const horizontal = (r: SpendingRow[]) => { const most = Math.max(1, ...r.map(x => x.amount)); return <div className="hbars" aria-hidden="true">{r.slice(0, 10).map((x, i) => <div key={x.id}><i style={{ width: `${Math.max(0, x.amount) / most * 100}%`, background: color(i) }} /><span>{x.name}</span></div>)}</div> }
 
 // Point on a circle, clockwise from the top. The angle is a share of the full turn.
@@ -163,6 +173,8 @@ function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; vi
   </div>{names && <ul className="share-names">{list.slice(0, 6).map((k, i) => <li key={k.id}><i style={{ background: color(i) }} /><span>{k.name}</span><em className="num">{part(k)}</em></li>)}</ul>}</>
 }
 
+// Smallest difference in the report on changes, in euro cents
+const LEAST = 10000
 // Figure, chart and tables of a report for the months up to the given one
 function content(s: Store, report: Report, span: number, month: string, by: By, until = monthOf(today()), hidden?: Hidden, view = '', focus?: Focus): Content {
   const b = s.budget(), cur = b.currency, now = monthOf(today()), months = span ? monthRange(addMonths(until, 1 - span), until) : monthRange(b.first < now ? b.first : now, now), from = months[0], active = months.filter(m => m >= b.first), tip = (v: number) => money(v, cur)
@@ -202,9 +214,9 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
         chart: { ...base, share: true, bars: [bar('Fixed', 0, 'fixed'), bar('Subscriptions', 1, 'subscription'), bar('Variable', 2, 'variable')], lines: [{ name: 'Total', color: 'var(--ink)', values: f.months.map((x, i) => (months[i] < b.first ? null : x.fixed + x.subscription + x.variable)) }] } }
     }
     case 'changed': {
-      const against: Against = view === 'year' ? 'year' : 'average', r = changes(s.data, b, recurring(s.data, b, s.rates), month, against), diff = r.now - r.before, n = r.base.length, day = r.running ? ` up to day ${Number(today().slice(8))}` : ''
+      const against: Against = view === 'year' ? 'year' : 'average', least = Math.max(1, Math.round(convert(LEAST, 'EUR', cur, today(), s.rates))), r = changes(s.data, b, recurring(s.data, b, s.rates), month, against, least), diff = r.now - r.before, n = r.base.length, day = r.running ? ` up to day ${Number(today().slice(8))}` : ''
       return { title: 'What changed', monthly: true, when: monthLabel(month), modes: AGAINST, view: against, flat: true, caption: n ? `${monthLabel(month)}${day}, compared to ${against === 'year' ? monthLabel(r.base[0]) : n === 1 ? 'the month before' : `the average of ${n} months`}` : monthLabel(month), figure: n ? plus(diff) : tip(r.now), tone: !n || !diff ? '' : diff > 0 ? 'red' : 'green', sub: n ? `${tip(r.now)} instead of ${tip(r.before)}` : '',
-        empty: !n ? 'No earlier month to compare with.' : r.rows.length ? '' : 'No differences.', graphic: n && r.rows.length ? () => <Differences result={r} cur={cur} brief /> : undefined, list: n && r.rows.length ? <Differences key={`${month}${against}`} result={r} cur={cur} /> : undefined }
+        empty: !n ? 'No earlier month to compare with.' : r.rows.length ? '' : `No differences of at least ${LEAST / 100} EUR.`, graphic: n && r.rows.length ? () => <Differences result={r} cur={cur} brief /> : undefined, list: n && r.rows.length ? <Differences key={`${month}${against}`} result={r} cur={cur} /> : undefined }
     }
     case 'goals': {
       const g = goals(s.data, b, s.rates), sum = (k: 'saved' | 'amount' | 'pace') => g.reduce((n, x) => n + (k === 'pace' && x.state === 'reached' ? 0 : x[k]), 0)
@@ -222,7 +234,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'tag': {
       const r = byTag(b, from, until)
-      return { title: 'Spending by tag', figure: tip(r.total), sub: period, flat: true, empty: r.rows.length ? '' : 'No tagged spending in this period.', graphic: r.rows.length ? () => horizontal(r.rows) : undefined, list: rows('Tags', r.rows.slice(0, 40), cur) }
+      return { title: 'Spending by tag', figure: tip(r.total), sub: period, flat: true, empty: r.rows.length ? '' : 'No tagged spending in this period.', graphic: r.rows.length ? () => horizontal(r.rows) : undefined, list: <TagList rows={r.rows.slice(0, 40)} cur={cur} last={tag => tagged(b, tag, from, until, 6)} /> }
     }
     case 'versus': {
       const f = incomeVsSpending(b, [month])[0], net = f.income - f.spending
@@ -234,8 +246,8 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
       return { title: 'Account balances', figure: tip(h.reduce((n, x) => n + (x.values.at(-1) ?? 0), 0)), sub: period, chart: { ...base, lines: h.filter(x => x.values.some(v => v !== null)).slice(0, 8).map((x, i) => ({ name: x.account.name, color: color(i), values: x.values })) }, list: rows('Accounts', h.map(x => ({ id: x.account.id, name: x.account.name, amount: x.values.at(-1) ?? 0 })), cur) }
     }
     case 'savings': {
-      const all = savingsRate(s.data, b, months), end = all.at(-1)!, v = all.map(x => (x.rate === null ? null : Math.round(x.rate * 1000) / 10)), l = v.at(-1) ?? null
-      return { title: 'Savings rate', figure: l === null ? 'Not available yet' : `${l > 0 ? '+' : ''}${l}%`, sub: 'Share of income not spent, up to 12 months per point', tone: l === null ? '' : l < 0 ? 'red' : 'green', stats: l === null ? undefined : [[`Income, ${range(end.months)}`, tip(end.income)], ['Spending', tip(end.spent)], ['Saved', plus(end.income - end.spent)]], chart: l === null ? undefined : { ...base, area: true, axis: x => `${+x.toFixed(1)}%`, tip: x => `${x}%`, lines: [{ name: 'Savings rate', color: 'var(--chart)', values: v }] }, table: monthly('Savings rate', v, x => `${+x.toFixed(1)}%`) }
+      const all = savingsRate(s.data, b, months, months.length), end = all.at(-1)!, v = all.map(x => (x.rate === null ? null : Math.round(x.rate * 1000) / 10)), l = v.at(-1) ?? null
+      return { title: 'Savings rate', figure: l === null ? 'Not available yet' : `${l > 0 ? '+' : ''}${l}%`, sub: 'Share of income not spent', tone: l === null ? '' : l < 0 ? 'red' : 'green', stats: l === null ? undefined : [[`Income, ${range(end.months)}`, tip(end.income)], ['Spending', tip(end.spent)], ['Saved', plus(end.income - end.spent)]], chart: l === null ? undefined : { ...base, area: true, axis: x => `${+x.toFixed(1)}%`, tip: x => `${x}%`, lines: [{ name: 'Savings rate', color: 'var(--chart)', values: v }] }, table: monthly('Savings rate', v, x => `${+x.toFixed(1)}%`) }
     }
     case 'runway': {
       const all = runway(s.data, b, s.rates, months), l = all.at(-1)!, length = l.length, v = all.map(x => (x.length === null || x.month < b.first ? null : Math.round(x.length * 10) / 10))
@@ -281,7 +293,7 @@ export function Reports({ overview, onReport, onBudget }: { overview: boolean; o
   const choose = (n: number) => { if (n === CUSTOM) { const start = span ? addMonths(until, 1 - span) : first; setCustom({ ...custom, [scope]: { from: start < first ? first : start, to: until < first ? first : until } }) } setSpan(n); setSingle(now) }
   const show = (r: Report) => { setReport(r); setPath([]); setOpen(false); setEdit(false); setSingle(now); setMonth(opening(r)) }, [name, icon] = REPORTS[picked], c = report === 'dashboard' ? null : content(s, report, span, month, by, until, hidden, view, path.at(-1))
   const groups = useMemo(() => [...live(s.data.group).sort(bySort).map(g => ({ name: g.name, items: live(s.data.category).filter(x => x.groupId === g.id).sort(bySort) })), { name: '', items: [{ id: '', name: 'Without category' }] }], [s.version]), accounts = live(s.data.account).filter(a => c?.filters !== 'all' || a.kind !== 'tracking').sort(bySort)
-  const pick = (r: Report) => { onReport(); show(r); toTop() }
+  const pick = (r: Report) => { onReport(); show(r); toTop() }, sheet = useRef<HTMLElement>(null), ui = useUi()
   return (
     <main className="reports">
       {overview && <Snapshot onBudget={onBudget} onReport={pick} tools={<><button className="tool text" onClick={() => setAdd(true)}><Icon name="plus" />Add widget</button><button className={`tool text ${edit ? 'on' : ''}`} onClick={() => setEdit(!edit)}><Icon name={edit ? 'check' : 'gear'} />{edit ? 'Done' : 'Edit'}</button></>} />}
@@ -293,8 +305,8 @@ export function Reports({ overview, onReport, onBudget }: { overview: boolean; o
         {c && !c.timeless && (!c.monthly || c.chart) && choice === CUSTOM && <CustomPeriod {...own} first={first} onChange={v => setCustom({ ...custom, [scope]: v })} />}
         {c?.filters === 'all' && <Filter name="categories" parts={groups} hidden={hidden.categories} onChange={categories => setHidden({ ...hidden, categories })} />}{c?.filters && <Filter name="accounts" parts={[{ name: '', items: accounts }]} hidden={hidden.accounts} onChange={v => setHidden({ ...hidden, accounts: v })} />}</div>}
       {!c ? <Dashboard edit={edit} adding={add} closeAdd={() => setAdd(false)} onOpen={(r, w) => { onReport(); show(r); if (r !== 'category') setSpan(w.span, 'other'); if (r === 'worth') setView(w.view ?? 'columns', r); if (r === 'category') setView(w.view ?? 'radial', r); if (r === 'changed') setView(w.view ?? 'average', r); setBy(w.by ?? 'group'); toTop() }} /> : <>
-        <section className={`report ${c.side ? 'with-side' : ''} ${c.flat ? 'flat' : ''}`}><div>
-          <div className="report-title">{path.length && c.focus ? <h2 className="crumbs"><button onClick={() => setPath([])}>{c.title}</button>{path.map((f, i) => <span key={i}><Icon name="right" />{i < path.length - 1 ? <button onClick={() => setPath(path.slice(0, i + 1))}>{f.name}</button> : f.name}</span>)}</h2> : <h2>{c.title}</h2>}{c.grouping && !(path.length && c.focus) && <Segments label="Group by" value={by} onChange={setBy} options={GROUPING} />}{c.modes && <Segments label="Compare with" value={c.view ?? ''} onChange={v => setView(v)} options={c.modes} />}{c.views && <Views views={c.views} value={c.view} onChange={v => setView(v)} />}</div>{c.caption && <p className="sub">{c.caption}</p>}{c.label ? <div className="headline"><div><p className="sub">{c.label}</p><p className="figure num">{c.figure}</p></div>{c.stats?.map(([k, v]) => <div key={k}><p className="sub">{k}</p><p className="figure num">{v}</p></div>)}</div> : <p className={`figure num ${c.tone ?? ''}`}>{c.figure}</p>}{(!c.chart || c.side || c.caption) && report !== 'runway' && <p className="sub">{c.sub}</p>}
+        <section ref={sheet} className={`report ${c.side ? 'with-side' : ''} ${c.flat ? 'flat' : ''}`}><div>
+          <div className="report-title">{path.length && c.focus ? <h2 className="crumbs"><button onClick={() => setPath([])}>{c.title}</button>{path.map((f, i) => <span key={i}><Icon name="right" />{i < path.length - 1 ? <button onClick={() => setPath(path.slice(0, i + 1))}>{f.name}</button> : f.name}</span>)}</h2> : <h2>{c.title}</h2>}{c.grouping && !(path.length && c.focus) && <Segments label="Group by" value={by} onChange={setBy} options={GROUPING} />}{c.modes && <Segments label="Compare with" value={c.view ?? ''} onChange={v => setView(v)} options={c.modes} />}{c.views && <Views views={c.views} value={c.view} onChange={v => setView(v)} />}{!c.empty && <button className="icon-button picture" aria-label="Save as image" title="Save as image" onClick={() => savePicture(sheet.current!, `${c.title.toLowerCase().replace(/\W+/g, '-')}-${c.monthly ? month : until}`).catch(e => ui.toast(`The image could not be saved. ${(e as Error).message}`))}><Icon name="save" /></button>}</div>{c.caption && <p className="sub">{c.caption}</p>}{c.label ? <div className="headline"><div><p className="sub">{c.label}</p><p className="figure num">{c.figure}</p></div>{c.stats?.map(([k, v]) => <div key={k}><p className="sub">{k}</p><p className="figure num">{v}</p></div>)}</div> : <p className={`figure num ${c.tone ?? ''}`}>{c.figure}</p>}{(!c.chart || c.side || c.caption) && report !== 'runway' && <p className="sub">{c.sub}</p>}
           {c.badge && <p className="sub"><em className={`badge-text ${c.badge[1]}`}>{c.badge[0]}</em> {c.badge[2]}</p>}
           {c.monthly && <div className="stepper"><button className="icon-button" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button><b>{monthLabel(month)}</b><button className="icon-button" aria-label="Next month" disabled={month >= now} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button></div>}
           {c.stats && !c.side && !c.label && <div className={`figures ${c.caption ? 'even' : ''}`}>{c.stats.map(([k, v, t, mark]) => <div key={k}><small>{mark && <i style={{ background: mark }} />}{k}</small><b className={`num ${t ?? ''}`}>{v}</b></div>)}</div>}{c.empty && <p className="empty">{c.empty}</p>}{c.flat ? c.list : c.graphic?.(false)}{c.chart && <Chart {...c.chart} onPick={c.focus && (id => setPath([...path, c.focus!(id)]))} />}</div>
