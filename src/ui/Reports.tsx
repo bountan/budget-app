@@ -8,8 +8,8 @@ import { goals } from '../core/goals'
 import { bills, costs } from '../core/costs'
 import { CURRENCIES, digits, symbol } from '../core/money'
 import { concealed, gain, money, plain } from './amounts'
-import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, runway, savingsRate, spending, spendingTrend } from '../core/reports'
-import { byTag, tagged } from '../core/tags'
+import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, payeeName, runway, savingsRate, spending, spendingTrend, trend } from '../core/reports'
+import { byCombo, byTag, comboName, comboOf, tagged } from '../core/tags'
 import { Cost, INCOME, Widget, bySort, live } from '../core/types'
 import { Store, newId } from '../data/store'
 import { convert } from '../core/budget'
@@ -27,7 +27,8 @@ const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}
 interface Series { id?: string; name: string; color: string; values: (number | null)[] }
 // In charts with bars the note names only the part under the pointer, and totals are circles without a line.
 // share: the note of a part shows its share of the total. bare: the bars are the total, so the note has no name, nothing is highlighted and no circle is needed. onPick receives the id of a selected part.
-interface ChartProps { months: string[]; bars?: Series[]; lines?: Series[]; area?: boolean; reference?: number; fill?: boolean; share?: boolean; bare?: boolean; plain?: boolean; onPick?: (id: string) => void; axis: (v: number, compact: boolean) => string; tip: (v: number) => string }
+// less names amounts below zero and the whole that they reduce.
+interface ChartProps { less?: [string, string]; months: string[]; bars?: Series[]; lines?: Series[]; area?: boolean; reference?: number; fill?: boolean; share?: boolean; bare?: boolean; plain?: boolean; onPick?: (id: string) => void; axis: (v: number, compact: boolean) => string; tip: (v: number) => string }
 
 // Curve through all points that never runs above or below its neighbors
 const curve = (p: (readonly [number, number])[]) => {
@@ -38,7 +39,7 @@ const curve = (p: (readonly [number, number])[]) => {
 const ruler = document.createElement('canvas').getContext('2d')!
 const breadth = (t: string, size: number) => { ruler.font = `${size}px "Figtree Variable",-apple-system,"Segoe UI",sans-serif`; return ruler.measureText(t).width }
 // Wide bars with the total as a circle. The first bar series is the lowest part of the stack.
-export function Chart({ months, bars = [], lines = [], area, reference, axis, tip, fill, share, bare, plain, onPick }: ChartProps) {
+export function Chart({ months, bars = [], lines = [], area, reference, axis, tip, fill, share, bare, plain, less = ['refunds', 'spending'], onPick }: ChartProps) {
   const ref = useRef<HTMLDivElement>(null), shade = useId(), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null), [part, setPart] = useState<{ i: number; k: number } | null>(null), touch = useRef(false)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const side = (i: number, s: 1 | -1) => bars.reduce((n, b) => { const v = Math.max(0, s * (b.values[i] ?? 0)); return n + v }, 0), dots = lines.flatMap(l => l.values).filter((v): v is number => v !== null)
@@ -96,16 +97,16 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
         {!sections && months.map((m, i) => <rect key={m} x={left + band * i} y={0} width={band} height={h} fill="transparent" onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)} />)}
       </svg>
       {legend && <ul className="legend">{keys.map((s, i) => <li key={i}>{onPick && s.id !== undefined ? <button onClick={() => onPick(s.id!)}><i style={{ background: s.color }} />{s.name}</button> : <><i style={{ background: s.color }} />{s.name}</>}</li>)}</ul>}
-      {hit && <div className="tip part-tip" style={{ left: note!, top: hit.series ? hit.top + Math.min(hit.height / 2, 24) : hit.top - radius, '--x': `${hit.x - note!}px` } as CSSProperties}>{!bare && <span>{(hit.series ?? lines[0]).name}</span>}<b className="num">{tip(hit.series ? hit.series.values[hit.i]! : lines[0].values[hit.i]!)}</b><small>{hit.series && share ? (hit.series.values[hit.i]! < 0 ? 'Refunds' : `${(hit.series.values[hit.i]! / Math.max(1, sum(hit.i)) * 100).toFixed(1)}% of ${side(hit.i, -1) ? 'spending' : 'total'}`) : `${monthLabel(months[hit.i])}${share && side(hit.i, -1) ? `, less ${tip(side(hit.i, -1))} refunds` : ''}`}</small></div>}
+      {hit && <div className="tip part-tip" style={{ left: note!, top: hit.series ? hit.top + Math.min(hit.height / 2, 24) : hit.top - radius, '--x': `${hit.x - note!}px` } as CSSProperties}>{!bare && <span>{(hit.series ?? lines[0]).name}</span>}<b className="num">{tip(hit.series ? hit.series.values[hit.i]! : lines[0].values[hit.i]!)}</b><small>{hit.series && share ? (hit.series.values[hit.i]! < 0 ? `${less[0][0].toUpperCase()}${less[0].slice(1)}` : `${(hit.series.values[hit.i]! / Math.max(1, sum(hit.i)) * 100).toFixed(1)}% of ${side(hit.i, -1) ? less[1] : 'total'}`) : `${monthLabel(months[hit.i])}${share && side(hit.i, -1) ? `, less ${tip(side(hit.i, -1))} ${less[0]}` : ''}`}</small></div>}
       {point && <div className="tip part-tip" style={{ left: Math.min(Math.max(point.x, 70), w - 70), top: point.top - 5, '--x': `${point.x - Math.min(Math.max(point.x, 70), w - 70)}px` } as CSSProperties}><b className="num">{tip(lines[0].values[at!]!)}</b><small>{monthLabel(months[at!])}</small></div>}
       {at !== null && !single && at < months.length && <div className="tip" style={{ left: w < 230 ? w / 2 : Math.min(Math.max(cx(at), 110), w - 110) }}><b>{monthLabel(months[at])}</b>{series.filter(s => s.values[at] !== null && (lines.includes(s) || s.values[at] !== 0)).map(s => <span key={s.name}><i style={{ background: s.color }} />{s.name}<em className="num">{tip(s.values[at]!)}</em></span>)}</div>}
     </div>
   )
 }
 
-const REPORTS = { worth: ['Net worth', 'layers'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], fixed: ['Fixed costs', 'repeat'], changed: ['What changed', 'delta'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], goals: ['Goal progress', 'target'], age: ['Money age', 'clock'], rates: ['Currency rates', 'rates'] } as const
+const REPORTS = { worth: ['Net worth', 'layers'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], fixed: ['Fixed costs', 'repeat'], changed: ['What changed', 'delta'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'income'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], goals: ['Goal progress', 'target'], age: ['Money age', 'clock'], rates: ['Currency rates', 'rates'] } as const
 type Report = keyof typeof REPORTS
-const VIEWS: [string, string, string][] = [['radial', 'Radial', 'radial'], ['ring', 'Ring', 'ring'], ['bars', 'Bars', 'hbars'], ['tiles', 'Tiles', 'grid']], WORTH_VIEWS: [string, string, string][] = [['columns', 'Bars', 'chart'], ['line', 'Line', 'trend']]
+const VIEWS: [string, string, string][] = [['radial', 'Radial', 'radial'], ['ring', 'Ring', 'ring'], ['bars', 'Bars', 'hbars'], ['tiles', 'Tiles', 'grid']], WORTH_VIEWS: [string, string, string][] = [['columns', 'Bars', 'chart'], ['line', 'Line', 'trend']], LIST_VIEWS: [string, string, string][] = [['bars', 'Bars', 'hbars'], ['months', 'Timeline', 'chart']]
 const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
 // Further parts use the same colors in other depths: light ones darker, dark ones lighter, so that none comes close to the background
 const LIGHT = [1, 2, 4, 6], DEPTHS = { light: [64, 42, 82], dark: [62, 40, 82] }, light = (i: number) => LIGHT.includes(i % 7)
@@ -125,7 +126,7 @@ const rows = (title: string, r: SpendingRow[], cur: string, tone = '', paint = c
 function TagList({ rows: list, cur, last }: { rows: SpendingRow[]; cur: string; last: (tag: string) => ReturnType<typeof tagged> }) {
   const [open, setOpen] = useState<string | null>(null), ref = useOutside(open !== null, () => setOpen(null)), most = Math.max(1, ...list.map(x => x.amount))
   return <div className="tags-list" ref={ref}><h3>Tags</h3><ul className="shares">{list.map((x, i) => <li key={x.id}><button aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}><i style={{ background: color(i) }} /><span>{x.name}</span><b className="num">{money(x.amount, cur)}</b><u><em style={{ width: `${Math.max(0, x.amount) / most * 100}%`, background: color(i) }} /></u></button>
-    {open === x.id && <div className="tip latest" role="region" aria-label={`Latest purchases with ${x.name}`}>{last(x.id).map(({ tx, amount }) => <p key={tx.id}><small>{dateLabel(tx.date)}</small><span>{tx.payee}</span><b className="num">{money(amount, cur)}</b></p>)}</div>}</li>)}</ul></div>
+    {open === x.id && <div className="tip latest" role="region" aria-label={`Latest purchases with ${x.name}`}>{last(x.id).map(({ tx, amount }) => <p key={tx.id}><small>{dateLabel(tx.date)}</small><span>{payeeName(tx.payee.trim())}</span><b className="num">{money(amount, cur)}</b></p>)}</div>}</li>)}</ul></div>
 }
 const horizontal = (r: SpendingRow[]) => { const most = Math.max(1, ...r.map(x => x.amount)); return <div className="hbars" aria-hidden="true">{r.slice(0, 10).map((x, i) => <div key={x.id}><i style={{ width: `${Math.max(0, x.amount) / most * 100}%`, background: color(i) }} /><span>{x.name}</span></div>)}</div> }
 
@@ -145,8 +146,8 @@ const tiles = (v: number[], x: number, y: number, w: number, h: number, ratio: n
   const f = sum / all, a = v.slice(0, k), z = v.slice(k)
   return w * ratio >= h ? [...tiles(a, x, y, w * f, h, ratio, at), ...tiles(z, x + w * f, y, w * (1 - f), h, ratio, at + k)] : [...tiles(a, x, y, w, h * f, ratio, at), ...tiles(z, x, y + h * f, w, h * (1 - f), ratio, at + k)]
 }
-// Shares of a total with the names beside the parts. Radial: equal angles, the area shows the amount. Ring: the angle shows the amount.
-function Shares({ rows: all, view, cur, fill }: { rows: SpendingRow[]; view: string; cur: string; fill?: boolean }) {
+// Shares of a total with the names beside the parts. sum is the total after refunds, as in the figure of the report. Radial: equal angles, the area shows the amount. Ring: the angle shows the amount.
+function Shares({ rows: all, sum: net, view, cur, fill }: { rows: SpendingRow[]; sum: number; view: string; cur: string; fill?: boolean }) {
   const ref = useRef<HTMLDivElement>(null), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const good = all.filter(x => x.amount > 0), whole = good.reduce((n, x) => n + x.amount, 0), top = view === 'tiles' ? Math.max(7, good.filter(x => x.amount >= whole * 0.008).length) : 7, rest = good.slice(top).reduce((n, x) => n + x.amount, 0), list = [...good.slice(0, top), ...(rest ? [{ id: 'rest', name: 'All others', amount: rest }] : [])], total = Math.max(1, list.reduce((n, x) => n + x.amount, 0)), part = (x: SpendingRow) => { const p = x.amount / total * 100; return p < 1 ? '<1%' : `${Math.round(p)}%` }
@@ -172,7 +173,7 @@ function Shares({ rows: all, view, cur, fill }: { rows: SpendingRow[]; view: str
       : view === 'tiles' ? <div className="tiles" style={{ height: h }}>{plates.map(t => <div key={t.i} style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }} {...hover(t.i)}><span className={list[t.i].id === 'rest' ? 'rest' : t.i < 7 ? `on-s${t.i + 1}` : t.i > 13 && t.i < 21 && light(t.i) ? 'deep' : ''} style={{ background: paint(t.i) }}>{t.w * w > 5200 && t.h * h > 4000 && <><b>{list[t.i].name}</b><small>{part(list[t.i])}</small></>}</span></div>)}</div>
         : <svg width={w} height={h} role="img" aria-label={list.map(k => `${k.name} ${part(k)}`).join(', ')}>{slices.map(({ k, i, a, z, r }) => {
           const n = names.find(t => t.i === i)
-          return <g key={k.id} {...hover(i)}><path d={sector(x, y, inner, r, a, z, list.length > 1 ? 3 : 0)} fill={color(i)} opacity={at === null || at === i ? 1 : 0.55} />{n && <>{n.line && <path d={n.line} className="lead" />}<text x={n.x} y={n.y + (two ? -2 : 4)} textAnchor={n.right ? 'start' : 'end'}><tspan className="strong">{n.name}</tspan>{two ? <tspan x={n.x} dy="1.2em">{n.note}</tspan> : ` ${n.note}`}</text></>}</g> })}{view === 'ring' && R > 60 && <text x={x} y={y + 6} textAnchor="middle" className="strong" style={{ fontSize: Math.min(20, R / 6.2) }}>{money(total, cur)}</text>}</svg>}
+          return <g key={k.id} {...hover(i)}><path d={sector(x, y, inner, r, a, z, list.length > 1 ? 3 : 0)} fill={color(i)} opacity={at === null || at === i ? 1 : 0.55} />{n && <>{n.line && <path d={n.line} className="lead" />}<text x={n.x} y={n.y + (two ? -2 : 4)} textAnchor={n.right ? 'start' : 'end'}><tspan className="strong">{n.name}</tspan>{two ? <tspan x={n.x} dy="1.2em">{n.note}</tspan> : ` ${n.note}`}</text></>}</g> })}{view === 'ring' && R > 60 && <text x={x} y={y + 6} textAnchor="middle" className="strong" style={{ fontSize: Math.min(20, R / 6.2) }}>{money(net, cur)}</text>}</svg>}
     {at !== null && list[at] && spot && <div className="tip part-tip" style={{ left: left!, top: spot[1], '--x': `${spot[0] - left!}px` } as CSSProperties}><span>{list[at].name}</span><b className="num">{money(list[at].amount, cur)}</b><small>{(list[at].amount / total * 100).toFixed(1)}% of total</small></div>}
     {at !== null && list[at] && !spot && <div className="tip" style={{ left: '50%' }}><span><i style={{ background: color(at) }} />{list[at].name}<em className="num">{money(list[at].amount, cur)}, {part(list[at])}</em></span></div>}
   </div></>
@@ -190,6 +191,15 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
   // Months with a value and its change, or its distance to the average
   const monthly = (name: string, values: (number | null)[], show: (v: number) => string, mode: 'change' | 'average' | '' = '', average = 0) => <div className={`monthly ${mode ? 'three' : ''}`}><p><span>Month</span><span>{name}</span>{mode && <span>{mode === 'change' ? 'Monthly change' : 'Compared to average'}</span>}</p><ul>{months.map((m, i) => ({ m, v: values[i], p: mode === 'average' ? average : i ? values[i - 1] : null })).filter(x => x.v !== null && x.v !== undefined).reverse().map(({ m, v, p }) => <li key={m}><span>{monthLabel(m)}</span><b className="num">{show(v!)}</b>{mode && <small className={`num ${mode === 'average' || p === null || p === undefined || v === p ? '' : v! < p ? 'red' : 'green'}`}>{p === null || p === undefined ? '' : `${plus(v! - p, show)}${mode === 'change' && p > 0 && v !== p ? ` (${((v! - p) / p * 100).toFixed(1)}%)` : ''}`}</small>}</li>)}</ul></div>
   const signed = (name: string, minus: string, values: (number | null)[]): Series[] => [{ name, color: 'var(--plus)', values: values.map(x => (x && x > 0 ? x : 0)) }, { name: minus, color: 'var(--minus)', values: values.map(x => (x && x < 0 ? x : 0)) }]
+  // Circle for the total of a month. A bar with a single part is the total already.
+  const whole = (bars: Series[], values: (number | null)[]): Series[] => (bars.length > 1 ? [{ name: 'Total', color: 'var(--ink)', values }] : [])
+  // Parts of a report month by month, stacked. A selected part is shown on its own. The circle appears only with refunds or deductions, because without them the height of a bar is the total.
+  const timeline = (title: string, own: typeof b, of: (x: typeof b, from: string, to: string) => SpendingRow[], name: (id: string) => string, empty: string, less?: [string, string]): Content => {
+    const t = trend(months, (from, to) => of(own, from, to), name, focus?.all, phone ? 6 : 0), only = t.rows.length === 1, tone = (i: number) => (only && focus?.color) || tint(i), sums = months.map((m, i) => (m < b.first ? null : t.series.reduce((n, x) => n + x.values[i], t.other[i])))
+    const set: Series[] = [...t.series.map((x, i) => ({ id: only ? undefined : x.id, name: x.name, color: tone(i), values: x.values })), ...(t.rows.length > t.series.length ? [{ id: 'rest', name: 'All others', color: 'var(--other)', values: t.other }] : [])].reverse()
+    return { title, views: LIST_VIEWS, view: 'months', label: 'Total', figure: tip(t.total), sub: period, stats: [['Monthly average', tip(Math.round(t.total / per))]], empty: t.rows.length ? '' : empty, chart: t.rows.length ? { ...base, share: true, less, bars: set, lines: set.some(x => x.values.some(v => v! < 0)) ? whole(set, sums) : [] } : undefined,
+      focus: id => { const at = t.series.findIndex(x => x.id === id); return id === 'rest' ? { name: 'All others', by, all: true, ids: new Set(t.rows.filter(x => !t.series.some(y => y.id === x.id)).map(x => x.id)) } : { name: t.series[at].name, by, ids: new Set([id]), color: tone(at) } } }
+  }
   switch (report) {
     case 'worth': {
       const data = hidden?.accounts.size ? { ...s.data, account: new Map([...s.data.account].filter(([id]) => !hidden.accounts.has(id))) } : s.data, w = netWorth(data, b, s.rates, months).map(x => (x.month < b.first ? null : x)), v = w.map(x => x?.net ?? null), l = w.at(-1) ?? { net: 0, assets: 0, debts: 0 }, start = v.find(x => x !== null) ?? 0, change = l.net - start
@@ -208,7 +218,7 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
       const tone = (i: number) => (only && focus?.color) || tint(i), ids = (id: string) => (level === 'category' || !id ? [id] : [...s.data.category.values()].filter(x => x.groupId === id).map(x => x.id))
       // The largest part lies on top of the stack, as in the legend
       const set: Series[] = [...t.series.map((x, i) => ({ id: only ? undefined : x.id, name: x.name, color: tone(i), values: x.values })), ...(t.rows.length > t.series.length ? [{ id: 'rest', name: 'All others', color: 'var(--other)', values: t.other }] : [])].reverse()
-      return { title: 'Spending trends', label: 'Average monthly spending', figure: tip(average), sub: period, grouping: true, filters: 'all', stats: [['Total spending', tip(t.total)]], list: rows(by === 'group' ? 'Category groups' : 'Categories', t.rows, cur), chart: { ...base, share: true, bars: set, lines: [{ name: 'Total', color: 'var(--ink)', values: sums }] },
+      return { title: 'Spending trends', label: 'Average monthly spending', figure: tip(average), sub: period, grouping: true, filters: 'all', stats: [['Total spending', tip(t.total)]], list: rows(by === 'group' ? 'Category groups' : 'Categories', t.rows, cur), chart: { ...base, share: true, bars: set, lines: whole(set, sums) },
         focus: id => { const at = t.series.findIndex(x => x.id === id); return id === 'rest' ? { name: 'All others', by: level, all: true, ids: new Set(t.rows.filter(x => !t.series.some(y => y.id === x.id)).flatMap(x => ids(x.id))) } : { name: t.series[at].name, by: 'category', ids: new Set(ids(id)), color: tone(at) } } }
     }
     case 'fixed': {
@@ -230,20 +240,22 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
     }
     case 'category': {
       const r = spending(s.data, part, from, months.at(-1)!, by), good = r.filter(x => x.amount > 0), shown = VIEWS.some(v => v[0] === view) ? view : 'radial'
-      return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, when: from === months.at(-1) ? monthLabel(from) : period, flat: shown === 'bars', empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? fill => <Shares rows={good} view={shown} cur={cur} fill={fill} /> : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? tint : color) }
+      return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, when: from === months.at(-1) ? monthLabel(from) : period, flat: shown === 'bars', empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? fill => <Shares rows={good} sum={r.reduce((n, x) => n + x.amount, 0)} view={shown} cur={cur} fill={fill} /> : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? tint : color) }
     }
     case 'payee': case 'income': {
-      const income = report === 'income', r = byPayee(b, from, until, income ? 'income' : 'spending')
-      return { title: income ? 'Income flow' : 'Spending by payee', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: period, tone: income ? 'green' : '', flat: true, empty: r.length ? '' : 'Nothing recorded in this period.', graphic: r.length ? () => horizontal(r) : undefined, list: rows(income ? 'Income sources' : 'Payees', r.slice(0, 40), cur, income ? 'green' : '') }
+      const income = report === 'income', side = income ? 'income' : 'spending', r = byPayee(b, from, until, side)
+      if (view === 'months') return timeline(income ? 'Income flow' : 'Spending by payee', focus ? { ...b, flows: b.flows.filter(f => focus.ids.has(f.tx.payee.trim())) } : b, (x, from, to) => byPayee(x, from, to, side), payeeName, 'Nothing recorded in this period.', income ? ['deductions', 'income'] : undefined)
+      return { views: LIST_VIEWS, view: 'bars', title: income ? 'Income flow' : 'Spending by payee', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: period, tone: income ? 'green' : '', flat: true, empty: r.length ? '' : 'Nothing recorded in this period.', graphic: r.length ? () => horizontal(r) : undefined, list: rows(income ? 'Income sources' : 'Payees', r.slice(0, 40), cur, income ? 'green' : '') }
     }
     case 'tag': {
+      if (view === 'months') { const name = comboName(b); return timeline('Spending by tag', focus ? { ...b, flows: b.flows.filter(f => focus.ids.has(comboOf(f.tx))) } : b, (x, from, to) => byCombo(x, from, to, name), name, 'No tagged spending in this period.') }
       const r = byTag(b, from, until)
-      return { title: 'Spending by tag', figure: tip(r.total), sub: period, flat: true, empty: r.rows.length ? '' : 'No tagged spending in this period.', graphic: r.rows.length ? () => horizontal(r.rows) : undefined, list: <TagList rows={r.rows.slice(0, 40)} cur={cur} last={tag => tagged(b, tag, from, until, 6)} /> }
+      return { views: LIST_VIEWS, view: 'bars', title: 'Spending by tag', figure: tip(r.total), sub: period, flat: true, empty: r.rows.length ? '' : 'No tagged spending in this period.', graphic: r.rows.length ? () => horizontal(r.rows) : undefined, list: <TagList rows={r.rows.slice(0, 40)} cur={cur} last={tag => tagged(b, tag, from, until, 6)} /> }
     }
     case 'versus': {
       const f = incomeVsSpending(b, [month])[0], net = f.income - f.spending
       return { title: 'Income vs expense', figure: tip(net), sub: month === now ? `${monthLabel(month)}, in progress` : monthLabel(month), tone: net < 0 ? 'red' : 'green', monthly: true, stats: [['Income', tip(f.income), f.income ? 'green' : ''], ['Expenses', tip(f.spending)], ['Net income', tip(net), net < 0 ? 'red' : 'green'], ['Savings rate', f.income > 0 ? `${Math.round(net / f.income * 100)}%` : 'No income']],
-        list: <>{rows('Income', byPayee(b, month, month, 'income'), cur, 'green')}{rows('Expenses', spending(s.data, b, month, month), cur)}</>, chart: { ...base, bars: signed('Surplus', 'Shortfall', flow.map(x => x.income - x.spending)), lines: [{ name: 'Net', color: 'var(--ink)', values: known(f => f.income - f.spending) }] } }
+        chart: { ...base, bars: signed('Surplus', 'Shortfall', flow.map(x => x.income - x.spending)) } }
     }
     case 'balances': {
       const h = balanceHistory(s.data, b, s.rates, months)

@@ -10,13 +10,13 @@ import { concealed, money, plain } from './amounts'
 import { Account, AccountKind, INCOME, Schedule, Tx, bySort, live } from '../core/types'
 import { Change, deleteAccount, newId, newTxId } from '../data/store'
 import { Chart } from './Reports'
-import { AmountInput, CategorySelect, Field, Icon, Money, Segments, Sheet, useServices, useStore, useUi } from './kit'
+import { AmountInput, CategorySelect, Field, Icon, Money, Segments, Sheet, useServices, useStore, useUi, useWide } from './kit'
 import { ExportSheet, TxList } from './Transactions'
 
 const KIND: Record<AccountKind, string> = { cash: 'Cash', credit: 'Credit', tracking: 'Tracking' }
 
 export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s: Schedule) => void; open: string | null; setOpen: (id: string | null) => void; onTx: (t: Tx) => void; onImport?: (accountId: string) => void }) {
-  const s = useStore(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), [dialog, setDialog] = useState<'check' | 'loan' | 'export' | null>(null), [past, setPast] = useState(false), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
+  const s = useStore(), wide = useWide(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), [dialog, setDialog] = useState<'check' | 'loan' | 'export' | null>(null), [past, setPast] = useState(false), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
   const value = (x: Account) => convert(b.balances.get(x.id) ?? 0, x.currency, b.currency, today(), s.rates)
   if (a && !a.deleted) {
     const total = b.balances.get(a.id) ?? 0, list = edit || dialog === 'export' ? live(s.data.tx).filter(t => t.accountId === a.id).sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0)) : []
@@ -34,8 +34,10 @@ export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s
     )
   }
   const rows = (list: Account[]) => <ul className="card">{list.map(x => <li key={x.id}><button onClick={() => setOpen(x.id)}><span className="name">{x.name}<small>{x.currency}</small></span><span className="num right">{money(b.balances.get(x.id) ?? 0, x.currency)}{x.currency !== b.currency && <small>{money(value(x), b.currency)}</small>}</span><Icon name="right" /></button></li>)}</ul>
+  // On wide screens a single kind of accounts needs no heading, its sum is the net worth above
+  const kinds = (Object.keys(KIND) as AccountKind[]).filter(k => all.some(x => x.kind === k && !x.closed)), bare = wide && kinds.length === 1
   const block = (title: string, list: Account[]) => list.length > 0 && (
-    <section key={title}><div className="section"><h2>{title}</h2><Money v={list.reduce((n, x) => n + value(x), 0)} c={b.currency} /></div>
+    <section key={title}>{!bare && <div className="section"><h2>{title}</h2><Money v={list.reduce((n, x) => n + value(x), 0)} c={b.currency} /></div>}
       {rows(list)}</section>)
   // Closed accounts stay folded at the end of the page, with their sum only while it is not zero
   const shut = all.filter(x => x.closed), rest = shut.reduce((n, x) => n + value(x), 0)
@@ -44,7 +46,7 @@ export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s
       <h1 className="title">Accounts</h1>
       {all.length > 0 && <div className="balance"><div><b className="num">{money(all.reduce((n, x) => n + value(x), 0), b.currency)}</b><small>Net worth</small></div></div>}
       {!all.length && <p className="empty">No accounts yet.</p>}
-      {(Object.keys(KIND) as AccountKind[]).map(k => block(KIND[k], all.filter(x => x.kind === k && !x.closed)))}
+      {kinds.map(k => block(KIND[k], all.filter(x => x.kind === k && !x.closed)))}
       <button className="wide-button" onClick={() => setEdit('new')}><Icon name="plus" />Add account</button>
       {shut.length > 0 && <section className="past"><button aria-expanded={past} onClick={() => setPast(!past)}><Icon name={past ? 'down' : 'right'} />Closed accounts<small>{shut.length}</small>{rest !== 0 && <span className="num">{money(rest, b.currency)}</span>}</button>{past && rows(shut)}</section>}
       {edit && <AccountSheet onClose={() => setEdit(null)} />}

@@ -229,7 +229,7 @@ addEventListener('keydown', e => { if (e.key === 'Tab' && !e.altKey && !e.ctrlKe
 addEventListener('pointerdown', () => document.documentElement.removeAttribute('data-keys'), true)
 
 // Width of the sidebar on wide screens, per device. It is reduced to signs by hand, and by itself in narrow windows.
-const NAV = 'budget-nav', NAV_SLIM = 'budget-nav-slim', NAV_WIDTH = 252, NAV_MIN = 200, NAV_MAX = 400, SLIM = 58, narrowQuery = matchMedia('(max-width: 1179px)')
+const NAV = 'budget-nav', NAV_SLIM = 'budget-nav-slim', NAV_WIDTH = 264, NAV_MIN = 210, NAV_MAX = 400, SLIM = 62, narrowQuery = matchMedia('(max-width: 1179px)')
 const noted = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }, note = (key: string, v: string) => { try { localStorage.setItem(key, v) } catch { /* The state then lasts until the app is closed */ } }
 export function useNav() {
   const [width, setWidth] = useState(() => Number(noted(NAV)) || NAV_WIDTH), [small, setSmall] = useState(() => noted(NAV_SLIM) === '1'), [opened, setOpened] = useState(false)

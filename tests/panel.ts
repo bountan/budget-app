@@ -37,13 +37,13 @@ for (const press of [() => p.click('.ready-line.red'), () => p.click('.filters >
 const side = (q: string) => p.locator(q).first().evaluate((e: any) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom].map(Math.round) }), [month, card, table] = [await side('.month'), await side('.ready'), await side('.columns')]
 assert.ok(card[0] - month[1] < 30 && card[1] === table[1] && card[2] < month[3] && card[3] > month[2], `${month} ${card} ${table}`); assert.equal(await p.locator('.ready-main .icon').count(), 0); await shot('header')
 await sports.locator('input.cell').fill('5'); await sports.locator('input.cell').press('Enter'); await p.fill('#budget-search', ''); assert.equal(await p.locator('.budget .goal, .row .icon').count(), 0)
-await p.click('.row .name >> text=Trip'); assert.equal(await p.locator('.rail-head button').count(), 1); assert.equal(await p.locator('.rail-end [aria-label=Undo], .rail-end [aria-label=Redo]').count(), 0)
+await p.click('.row .name >> text=Trip'); assert.equal(await p.locator('.rail-head, .budget-switch, .rail-group').count(), 0); assert.equal(await p.locator('.rail-end [aria-label=Undo], .rail-end [aria-label=Redo]').count(), 0)
 await p.click('.rail-settings'); await shot('settings');
 // Every sidebar color leaves the texts readable in both appearances, the choice stays after a restart and can be taken back
 const contrast = () => p.evaluate(() => {
   const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!, rgb = (c: string, under?: string) => { cx.clearRect(0, 0, 1, 1); for (const x of [under, c]) if (x) { cx.fillStyle = x; cx.fillRect(0, 0, 1, 1) } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3) }
   const lum = (c: number[]) => { const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b }, side = getComputedStyle(document.querySelector('.rail')!).backgroundColor
-  return Math.min(...['.rail-main button', '.rail-main [aria-current]', '.rail-group .num', '.rail-accounts .name', '.sync-line'].map(q => { const e = document.querySelector(q)!, s = getComputedStyle(e), own = getComputedStyle(e.closest('button')!).backgroundColor, l = [lum(rgb(s.color)), lum(rgb(own, side))].sort((x, y) => y - x); return (l[0] + 0.05) / (l[1] + 0.05) }))
+  return Math.min(...['.rail-main button', '.rail-main [aria-current]', '.rail-accounts .num', '.rail-accounts .name', '.sync-line'].map(q => { const e = document.querySelector(q)!, s = getComputedStyle(e), own = getComputedStyle(e.closest('button')!).backgroundColor, l = [lum(rgb(s.color)), lum(rgb(own, side))].sort((x, y) => y - x); return (l[0] + 0.05) / (l[1] + 0.05) }))
 })
 for (const look of ['Dark', 'Light']) { await p.click(`.sheet [aria-label=Appearance] >> text=${look}`); for (const name of ['Plain', 'Slate', 'Plum', 'Clay', 'Sand', 'Sage', 'Mist', 'Stone']) { await p.click(`[aria-label="Color scheme"] [aria-label=${name}]`); assert.equal(await p.locator('[aria-label="Color scheme"] [aria-pressed=true]').count(), 1); const c = await contrast(); assert.ok(c >= 4.5, `${look} ${name} ${c}`) } }
 await p.fill('[aria-label="Own color"]', '#2f4a3d'); await p.locator('.swatch-own.on').waitFor(); assert.ok(await contrast() >= 4.5)
@@ -69,9 +69,10 @@ at = await bar(1); assert.match(await note(), /Food\s+kr\.\s9000\.00\s+75\.0% of
 await p.click('.crumbs button >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2); await p.click('.crumbs button >> text=Spending trends'); assert.equal(await p.locator('.crumbs').count(), 0)
 // Every chart with bars names one part or the total, without a shade over the month and without a line between the totals
 const lines = () => p.locator('.chart svg path').count(), circle = async () => { const r = (await p.locator('.chart svg circle').last().boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2) }
-for (const [name, total] of [['Cash flow', 'Net'], ['Income vs expense', 'Net']]) {
+for (const [name, total] of [['Cash flow', 'Net'], ['Income vs expense', '']]) {
   await p.click('.pick'); await p.click(`[role=option] >> text=${name}`); await p.waitForTimeout(250); assert.equal(await lines(), 0, name)
-  await circle(); assert.ok((await note()).startsWith(total), name); assert.equal(await p.locator('.tip').count(), 1); assert.equal(await p.locator('.chart .hot').count(), 0)
+  // A bar that is the total itself has no circle
+  if (total) { await circle(); assert.ok((await note()).startsWith(total), name); assert.equal(await p.locator('.tip').count(), 1) } else { assert.equal(await p.locator('.chart svg circle').count(), 0); assert.equal(await p.locator('.report .shares').count(), 0) } assert.equal(await p.locator('.chart .hot').count(), 0)
   const r = (await p.locator('.chart g > rect').last().boundingBox())!; await p.mouse.move(r.x + r.width * 0.2, r.y + r.height * 0.5); assert.match(await note(), /^(Inflow|Outflow|Surplus|Shortfall)\s/, name); assert.equal(await p.locator('.chart .lit').count(), 1); assert.doesNotMatch(await note(), /% of total/)
 }
 // Net worth has one centered bar per month without names and highlights, or a line

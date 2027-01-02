@@ -65,3 +65,12 @@ export function byTag(b: Budget, from: string, to: string): { rows: SpendingRow[
   }
   return { rows: [...sums.values()].filter(r => r.amount).sort((x, y) => y.amount - x.amount), total }
 }
+// Spending per combination of tags, so that every entry counts once
+const SEAM = '\n'
+export const comboOf = (t: Tx) => [...(t.tags ?? [])].map(x => x.toLowerCase()).sort().join(SEAM)
+export const comboName = (b: Budget) => { const names = new Map<string, string>(); for (const f of b.flows) for (const t of f.tx.tags ?? []) if (!names.has(t.toLowerCase())) names.set(t.toLowerCase(), t); return (id: string) => id.split(SEAM).map(x => names.get(x) ?? x).join(' + ') }
+export function byCombo(b: Budget, from: string, to: string, name = comboName(b)): SpendingRow[] {
+  const sums = new Map<string, number>()
+  for (const f of b.flows) if (f.tx.tags?.length && f.month >= from && f.month <= to && f.categoryId !== INCOME) { const k = comboOf(f.tx); sums.set(k, (sums.get(k) ?? 0) - f.amount) }
+  return [...sums].filter(([, v]) => v !== 0).map(([id, amount]) => ({ id, name: name(id), amount })).sort((x, y) => y.amount - x.amount)
+}

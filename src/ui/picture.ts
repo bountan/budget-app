@@ -92,9 +92,10 @@ async function fonts() {
   return out.join('\n')
 }
 
+// Lists are narrower than the page, so their pictures end with the list
 export async function savePicture(part: HTMLElement, name: string) {
-  const css = await fonts(), frame = document.createElement('main'), copy = part.cloneNode(true) as HTMLElement
-  copy.querySelectorAll(TOOLS).forEach(e => e.remove()); copy.style.cssText = `margin:0;padding:0;border:0;max-width:none;width:${part.offsetWidth}px`; copy.querySelectorAll<HTMLElement>('.report-title').forEach(e => { e.style.minHeight = '0' })
+  const css = await fonts(), frame = document.createElement('main'), copy = part.cloneNode(true) as HTMLElement, list = part.querySelector<HTMLElement>('.shares,.differences,.goals')
+  copy.querySelectorAll(TOOLS).forEach(e => e.remove()); copy.style.cssText = `margin:0;padding:0;border:0;max-width:none;width:${Math.min(part.offsetWidth, list?.offsetWidth ?? Infinity)}px`; copy.querySelectorAll<HTMLElement>('.report-title').forEach(e => { e.style.minHeight = '0' })
   // The copy without controls is measured and removed again before the page is drawn
   frame.className = 'reports'; frame.style.cssText = 'position:fixed;left:0;top:0;margin:0;padding:0'; frame.append(copy); part.closest('.reports')!.parentElement!.append(frame)
   const box = copy.getBoundingClientRect(), w = box.width + 2 * EDGE, h = box.height + 2 * EDGE, svg = make('svg', { width: w, height: h, viewBox: `0 0 ${n(w)} ${n(h)}` }), ground = make('rect', { width: w, height: h })

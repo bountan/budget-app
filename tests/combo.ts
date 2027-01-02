@@ -56,6 +56,6 @@ await Promise.all([false, true].map(async wide => {
   // The amount is in the budget currency, also for an account in another currency. The amount booked there is rounded first. An entry in the budget currency shows nothing.
   await p.click('.sheet [aria-label=Close]'); await tab('Accounts'); await p.click('main >> text=Add account'); await p.fill('#account-name', 'Swiss'); await p.selectOption('#account-currency', 'CHF'); await p.fill('#account-start', '100.00'); await p.click('text=Save account'); await p.click('.fab'); await p.selectOption('#account', { label: 'Swiss' }); await p.fill('#amount', '10.00'); await p.fill('#date', iso(-20))
   for (const [c, v] of [['CHF', ['kr. 80.00']], ['EUR', ['kr. 75.04']], ['DKK', []]] as [string, string[]][]) { await p.selectOption('#currency', c); await p.waitForTimeout(100); assert.deepEqual((await p.locator('.rate-line').allInnerTexts()).map((x: string) => x.replace(/\s/g, ' ')), v, c) }
-  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0); await a.c.close()
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await a.c.close()
 }))
 await finish('List field run')

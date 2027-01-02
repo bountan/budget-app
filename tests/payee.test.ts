@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { bankChanges, BankData, separate } from '../src/core/bank'
 import { importChanges, importedMemo, matchRows } from '../src/core/import'
 import { cleanPayee, findDuplicates, foreignAmount, mergePair, payeeCore, renameChanges, ruleId, similarPayee } from '../src/core/payee'
-import { addTag, allTags, byTag, isWord, joinMemo, memoParts, memoTags, readMemos, splitMemo, replaceTag } from '../src/core/tags'
+import { byPayee, trend } from '../src/core/reports'
+import { addTag, allTags, byCombo, byTag, comboName, isWord, joinMemo, memoParts, memoTags, readMemos, splitMemo, replaceTag } from '../src/core/tags'
 import { Store, deleteAccount } from '../src/data/store'
 import { Account, Data, INCOME, emptyData, live } from '../src/core/types'
 import { missingSchedules, readGoal, readPlan } from '../src/core/ynabapi'
@@ -133,6 +134,13 @@ describe('tags', () => {
     expect(joinMemo('Dinner', ['trip', 'two words'])).toBe('Dinner #trip'); expect(joinMemo('', ['trip'])).toBe('#trip'); expect([isWord('trip'), isWord('two words'), isWord('2026')]).toEqual([true, false, false])
     expect(splitMemo(' Dinner #TRIP #new ', ['trip'])).toEqual({ memo: 'Dinner', tags: ['trip', 'new'] }); expect(splitMemo('Invoice #4711')).toEqual({ memo: 'Invoice #4711', tags: [] })
     expect(memoParts('A #b, #4 #c')).toEqual([{ text: 'A ', tag: false }, { text: '#b', tag: true }, { text: ', #4 ', tag: false }, { text: '#c', tag: true }])
+  })
+  it('count every entry once per month, with several tags as an own part', () => {
+    const s = new Store(), c = (id: string, date: string, amount: number, tags: string[], payee = 'P') => tx(id, date, amount, payee, { tags }); s.write([acc('a'), c('1', '2026-11-05', -100, ['Trip', 'Food']), c('2', '2026-12-05', -50, ['food', 'trip']), c('3', '2026-12-06', -30, ['Trip']), c('4', '2026-12-07', 10, ['trip']), c('5', '2026-12-08', -7, [], ''), c('6', '2026-12-09', 5, [], 'Shop')] as any)
+    const b = s.budget(), name = comboName(b), t = trend(['2026-11', '2026-12'], (from, to) => byCombo(b, from, to, name), name)
+    expect(t.total).toBe(170); expect(t.series.map(x => [x.name, x.values])).toEqual([['Food + Trip', [100, 50]], ['Trip', [0, 20]]]); expect(t.other).toEqual([0, 0])
+    // Refunds and entries without a payee belong to the total
+    const rows = byPayee(b, '2026-11', '2026-12', 'spending'); expect(rows.map(r => [r.name, r.amount])).toEqual([['P', 170], ['Without payee', 7], ['Shop', -5]])
   })
   it('adds, renames, counts and sums tags', () => {
     expect(addTag(['Trip'], ' #trip', [])).toEqual(['Trip']); expect(addTag([], 'WORK', ['Work'])).toEqual(['Work'])

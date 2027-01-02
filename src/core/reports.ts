@@ -78,10 +78,14 @@ export function ageOfMoney(b: Budget, dates: string[]) {
 // most limits the named parts to the largest ones, for small screens.
 // Refunds count with their size, so a part whose refunds equal its payments is not lost. Months in which refunds prevail are negative.
 export function spendingTrend(data: Data, b: Budget, months: string[], by: 'category' | 'group', all = false, most = 0) {
-  const perMonth = months.map(m => new Map(spending(data, b, m, m, by).map(r => [r.id, r.amount]))), rows = spending(data, b, months[0], months.at(-1)!, by), size = new Map<string, number>()
+  return trend(months, (from, to) => spending(data, b, from, to, by), id => nameOf(data, id, by), all, most)
+}
+// The same for the parts of any report. of returns the parts of a range of months.
+export function trend(months: string[], of: (from: string, to: string) => SpendingRow[], name: (id: string) => string, all = false, most = 0) {
+  const perMonth = months.map(m => new Map(of(m, m).map(r => [r.id, r.amount]))), rows = of(months[0], months.at(-1)!), size = new Map<string, number>()
   for (const p of perMonth) for (const [id, v] of p) size.set(id, (size.get(id) ?? 0) + Math.abs(v))
   // Parts with a sum of zero are missing in the rows of the whole period
-  for (const id of size.keys()) if (!rows.some(r => r.id === id)) rows.push({ id, name: nameOf(data, id, by), amount: 0 })
+  for (const id of size.keys()) if (!rows.some(r => r.id === id)) rows.push({ id, name: name(id), amount: 0 })
   rows.sort((x, y) => y.amount - x.amount)
   const order = [...size].sort((x, y) => y[1] - x[1]), whole = order.reduce((n, [, v]) => n + v, 0), large = order.filter(([, v], i) => all || (most ? i < most : i < 7 || v >= whole * 0.01))
   // A single small part needs no combined name
@@ -89,11 +93,12 @@ export function spendingTrend(data: Data, b: Budget, months: string[], by: 'cate
   return { rows, total: rows.reduce((n, r) => n + r.amount, 0), series, other: perMonth.map(p => [...p].reduce((n, [id, v]) => n + (named.has(id) ? 0 : v), 0)) }
 }
 
-// Income or spending per payee
+// Income or spending per payee. Refunds and deductions reduce it, so the sum of all payees is the whole income or spending.
+export const payeeName = (id: string) => id || 'Without payee'
 export function byPayee(b: Budget, from: string, to: string, side: 'income' | 'spending'): SpendingRow[] {
   const sums = new Map<string, number>()
   for (const f of b.flows) if (f.month >= from && f.month <= to && (side === 'income' ? f.categoryId === INCOME && !f.tx.starting : f.categoryId !== INCOME)) { const k = f.tx.payee.trim(); sums.set(k, (sums.get(k) ?? 0) + (side === 'income' ? f.amount : -f.amount)) }
-  return [...sums].filter(([, v]) => v > 0).map(([name, amount]) => ({ id: name, name, amount })).sort((x, y) => y.amount - x.amount)
+  return [...sums].filter(([, v]) => v !== 0).map(([id, amount]) => ({ id, name: payeeName(id), amount })).sort((x, y) => y.amount - x.amount)
 }
 // Month-end balance per open account, null for the months before its first transaction
 export function balanceHistory(data: Data, b: Budget, rates: Rates, months: string[]): { account: Account; values: (number | null)[] }[] {

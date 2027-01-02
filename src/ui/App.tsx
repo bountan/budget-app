@@ -1,10 +1,9 @@
 // Navigation, global dialogs and keyboard control.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { convert } from '../core/budget'
 import { monthOf, today } from '../core/dates'
 import { MAIN, currencyLabel } from '../core/money'
 import { money, useConcealed } from './amounts'
-import { Account, Schedule, Tx, bySort, live } from '../core/types'
+import { Schedule, Tx, bySort, live } from '../core/types'
 import { Approval } from '../data/bank'
 import { Change, store } from '../data/store'
 import { AccountSheet, Accounts } from './Accounts'
@@ -44,24 +43,21 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [])
-  const b = s.budget(), all = live(s.data.account).filter(a => !a.closed).sort(bySort), value = (l: Account[]) => l.reduce((n, a) => n + convert(b.balances.get(a.id) ?? 0, a.currency, b.currency, today(), s.rates), 0)
+  // Accounts of the sidebar, tracking accounts last
+  const b = s.budget(), open = live(s.data.account).filter(a => !a.closed).sort(bySort), all = [...open.filter(a => a.kind !== 'tracking'), ...open.filter(a => a.kind === 'tracking')]
   // Reminder before the approval of the bank ends
   const link = services?.sync.bank, days = link?.daysLeft ?? null, renew = link?.expired ? 'The approval of the bank has expired. No transactions are fetched.' : link && days !== null && days <= 10 && !link.waiting && link.status?.step === 'ready' ? `The approval of the bank ends in ${days} ${days === 1 ? 'day' : 'days'}.` : ''
-  const sections: [string, Account[]][] = [['Budget', all.filter(a => a.kind !== 'tracking')], ['Tracking', all.filter(a => a.kind === 'tracking')]]
-  // Collapsed account groups, stored per device
-  const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('budget-folded') ?? '[]') } catch { return [] } }), fold = (t: string) => { const n = folded.includes(t) ? folded.filter(x => x !== t) : [...folded, t]; setFolded(n); try { localStorage.setItem('budget-folded', JSON.stringify(n)) } catch { /* The state then lasts until the app is closed */ } }
   const tabs = (list: Tab[]) => list.map(id => { const [, label, icon] = TABS.find(t => t[0] === id)!; return <button key={id} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{id === 'transactions' && waiting > 0 && <i className="badge" />}</button> })
   return (
     <UiContext.Provider value={{ toast: show }}>
       <div className="app">
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
         <nav className={`rail ${menu ? 'open' : ''} ${slim ? 'slim' : ''}`} aria-label="Main">
-          {services && <button className="budget-switch" aria-label={`Budgets, open: ${services.backend.list.name(services.backend.id)}`} title={slim ? services.backend.list.name(services.backend.id) : undefined} onClick={() => { setMenu(false); setSettings('budgets') }}><b>{services.backend.list.name(services.backend.id)}</b><Icon name="updown" /></button>}
           <div className="rail-main"><div>{TABS.filter(x => wide || x[0] !== 'dashboard').map(([id, label, icon]) => <button key={id} title={slim ? label : undefined} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} /><span>{label}</span>{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>
             {(!wide || slim) && <div><button title={slim ? 'Accounts' : undefined} aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => go('accounts')}><Icon name="bank" /><span>Accounts</span></button></div>}
             {!wide && <div className="apart"><button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button></div>}</div>
-          {wide && !slim && <div className="rail-accounts"><div className="rail-head"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button></div>
-            {sections.filter(x => x[1].length).map(([title, list]) => <div key={title}><button className="rail-group" aria-expanded={!folded.includes(title)} onClick={() => fold(title)}><Icon name={folded.includes(title) ? 'right' : 'down'} /><span>{title}</span><span className="num">{money(value(list), b.currency)}</span></button>{!folded.includes(title) && list.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>)}</div>}
+          {wide && !slim && <div className="rail-accounts"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button>
+            {all.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>}
           <div className="rail-end">{!wide && <><span className="gap" /><Conceal /></>}{services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}{wide && <><span className="gap" /><button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button><button className="rail-fold" aria-label={slim ? 'Show full sidebar' : 'Reduce sidebar to signs'} title={slim ? 'Show full sidebar' : 'Reduce sidebar to signs'} aria-expanded={!slim} onClick={() => nav.fold(!slim)}><Icon name={slim ? 'unfold' : 'fold'} /></button></>}</div>
           {wide && <NavHandle width={nav.width} put={nav.put} />}
         </nav>

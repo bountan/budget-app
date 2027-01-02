@@ -17,6 +17,7 @@ export const SIGNS: Record<string, string> = {
   lock: 'M4.5 10.5h15v10h-15ZM8 10.5v-3a4 4 0 0 1 8 0v3',
   layers: 'M12 3.5l9 5-9 5-9-5ZM3 14.5l9 5 9-5',
   receipt: 'M5 3.5h14v17.5l-3.5-2.5L12 21l-3.5-2.5L5 21ZM8.5 8.5h7M8.5 12.5h4',
+  income: 'M2.5 8h12M2.5 8v11h19v-5.5M9.3 13.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0ZM19 3.5v7M15.5 7h7',
   trend: 'M3 17.5l6-6.5 4 4 8-9',
   scale: 'M12 3.5v17M7 20.5h10M4 9.5l16-4M1.2 15a2.9 2.9 0 0 0 5.6 0L4 9.5ZM17.2 11a2.9 2.9 0 0 0 5.6 0L20 5.5Z',
   pig: 'M3.5 12a8.5 8.5 0 0 0 17 0M12 3v10M8.5 9.5 12 13l3.5-3.5',
@@ -61,5 +62,5 @@ export const SIGNS: Record<string, string> = {
 // Center of the circle behind a sign. Only arrows that open or step, the handle for dragging and the three dots have none.
 export const CROWNS: Record<string, [number, number]> = {
   plus: [14.6, 9.2], minus: [14.6, 9.6], close: [14.4, 9.3], check: [9.4, 14], menu: [8.9, 14.3], lines: [14.6, 9.2], back: [14.6, 9.6], gear: [14.5, 9.5], fold: [15.4, 9], unfold: [15.4, 9], eye: [15.2, 9.2], eyeoff: [15.2, 9.2], alert: [15.3, 8.7],
-  budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], synced: [15.2, 8.8], unsynced: [15.2, 8.8], tick: [15.2, 8.8], save: [8.4, 9.2], share: [15.4, 8.6], rates: [15, 9], search: [13.2, 8.2], info: [15.3, 8.7], chart: [15.4, 9], hbars: [8.6, 9.2], ring: [15.4, 8.8], radial: [8.6, 8.9], grid: [15.2, 15.2],
+  budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], income: [15.4, 9], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], synced: [15.2, 8.8], unsynced: [15.2, 8.8], tick: [15.2, 8.8], save: [8.4, 9.2], share: [15.4, 8.6], rates: [15, 9], search: [13.2, 8.2], info: [15.3, 8.7], chart: [15.4, 9], hbars: [8.6, 9.2], ring: [15.4, 8.8], radial: [8.6, 8.9], grid: [15.2, 15.2],
 }
