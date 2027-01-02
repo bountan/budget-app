@@ -345,7 +345,9 @@ input::-webkit-date-and-time-value{text-align:left}
 /* Signs without a circle on colored swatches and filled buttons */
 :is(.swatches,.swatch-own) .crown{display:none}.toolbar .tools .tool{color:var(--ink)}.toolbar .tools .tool.on{color:var(--tint-ink)}.count .icon{width:18px;height:18px}
 input::-webkit-calendar-picker-indicator{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='1.4'%3E%3Cpath d='M4 5.5h16v15H4ZM4 10h16M8.5 3v4.5M15.5 3v4.5'/%3E%3C/svg%3E") center/18px no-repeat;width:18px;height:18px}
-/* Hidden amounts: one sign in the text color with a circle in the color of the scheme. Fields show it until they are selected. */
+/* Hidden amounts: one thin line in the text color with a circle in the color of the scheme. Fields show it until they are selected. */
 @font-face{font-family:"Concealed";src:url("./conceal.woff2?no-inline") format("woff2");font-weight:100 900;font-display:block;unicode-range:U+E000}
+@font-face{font-family:"Concealed Large";src:url("./conceal-large.woff2?no-inline") format("woff2");font-weight:100 900;font-display:block;unicode-range:U+E000}
+:is(.ready-main,.snapshot,.entry,.balance) b,.figure,.total .pill,.amount.big{font-family:"Figtree Variable","Concealed Large",-apple-system,"Segoe UI",sans-serif}
 [data-concealed] .amount:not(:focus-within):has(input:not(:placeholder-shown)){position:relative}[data-concealed] .amount:not(:focus-within)>input:not(:placeholder-shown){position:absolute!important;inset:0;width:100%!important;height:100%;opacity:0}[data-concealed] .amount:not(:focus-within):has(>input:not(:placeholder-shown))::after{content:"\e000";font-weight:700}.amount.big::after{font-size:30px}
 [data-concealed] .sizes>div{min-width:60px}.rail .rail-end .conceal{display:grid;place-items:center}
