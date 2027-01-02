@@ -39,6 +39,7 @@ export const SIGNS: Record<string, string> = {
   lines: 'M8.5 6H21M8.5 12H21M8.5 18H21M3 6h2.5M3 12h2.5M3 18h2.5',
   drag: 'M4.5 9.5h15M4.5 14.5h15',
   updown: 'M7 9.5 12 4l5 5.5M7 14.5l5 5.5 5-5.5',
+  save: 'M12 3.5v12M7 10.5l5 5 5-5M4 15v5.5h16V15',
   share: 'M12 15.5V3.5M7 8.5l5-5 5 5M4 13.5v7h16v-7',
   back: 'M21 5.5H9L3 12l6 6.5h12ZM11.5 9l6 6M17.5 9l-6 6',
   info: 'M3.3 12a8.7 8.7 0 1 0 17.4 0a8.7 8.7 0 1 0 -17.4 0ZM12 10.5v6.5M12 7v1.6',

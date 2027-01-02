@@ -12,15 +12,15 @@ pay(3, 'c29', -500000); pay(2, 'c29', 600000)
 await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'budget', version: 1, records })) }); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await a.close()
 const shot = (x: string) => p.screenshot({ path: `/tmp/s/trends-${x}.png` }), names = () => p.locator('.legend li').allInnerTexts(), note = () => p.innerText('.part-tip')
 await p.click('.rail-main >> text=Reports'); await p.waitForSelector('text=Average monthly spending'); await p.click('.segments >> text=Categories'); await p.waitForTimeout(250)
-// Only parts below one percent are combined, equal names carry their group, and no color is used twice
-const l = await names(); assert.equal(l.length, 22); assert.equal(l.at(-1), 'All others'); assert.ok(l.includes('Other (Group 0)') && l.includes('Other (Group 1)') && l.includes('Part 29'), l.join()); assert.equal(new Set(await p.locator('.legend i').evaluateAll(x => x.map(e => getComputedStyle(e).backgroundColor))).size, 22)
+// Only parts below one percent are combined, no color is used twice, and the legend names the six largest parts and the rest
+const l = await names(); assert.equal(l.length, 7); assert.equal(l.at(-1), 'All others'); assert.ok(l.includes('Part 19'), l.join()); assert.equal(new Set(await p.locator('.chart rect.part').evaluateAll(x => x.map(e => getComputedStyle(e).fill))).size, 22)
 // The circle lies on the top of every bar, the refund below zero
 const places = await p.evaluate(() => { const r = [...document.querySelectorAll('.chart rect.part')].map(e => e.getBoundingClientRect()), zero = document.querySelector('.chart .zero')!.getBoundingClientRect().y; return [...document.querySelectorAll('.chart svg circle')].map(c => { const q = c.getBoundingClientRect(), x = q.x + q.width / 2, own = r.filter(b => b.x < x && b.right > x); return { off: Math.abs(q.y + q.height / 2 - Math.min(...own.map(b => b.y))), below: own.filter(b => b.y > zero - 1).length, x, y: q.y + q.height / 2, r: q.width } }) })
 assert.equal(places.length, 6); for (const c of places) assert.ok(c.off < 1.5, JSON.stringify(c)); assert.deepEqual(places.map(c => c.below), [0, 0, 0, 1, 0, 0])
 await p.mouse.move(places[3].x, places[3].y); assert.match(await note(), /Total\s+kr\.\s1\s?990\.00\s+.* less kr\.\s5991\.00 refunds/); await shot('circle')
 await p.mouse.move(places[3].x, places[3].y + 400); await shot('all')
 // The combined rest opens into its parts and contains no further rest
-await p.click('.legend >> text=All others'); await p.waitForSelector('.crumbs >> text=All others'); await p.waitForTimeout(250); const rest = await names(); assert.equal(rest.length, 9); assert.ok(!rest.includes('All others')); await shot('rest')
+await p.click('.legend >> text=All others'); await p.waitForSelector('.crumbs >> text=All others'); await p.waitForTimeout(250); const rest = await names(); assert.equal(rest.length, 6); assert.ok(!rest.includes('All others')); await shot('rest')
 await p.click('.legend >> text=Part 25'); await p.waitForSelector('.crumbs >> text=Part 25'); assert.equal(await p.locator('.crumbs button').count(), 2)
 // Phones name the six largest parts and combine the others, and the axis takes little space
 await p.setViewportSize({ width: 390, height: 797 }); await p.click('.crumbs button >> nth=0'); await p.waitForTimeout(300); const brief = await names(); assert.equal(brief.length, 7); assert.equal(brief.at(-1), 'All others')

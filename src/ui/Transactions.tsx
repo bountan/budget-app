@@ -12,7 +12,7 @@ import { Pair, bankName, findDuplicates, mergePair, renameChanges, sameName } fr
 import { Account, Data, INCOME, Repeat, Schedule, Split, Tx, bySort, live } from '../core/types'
 import { Bulk, Change, Store, bulkAccount, bulkPayee, bulkApprove, bulkTags, bulkCategory, bulkDelete, deleteTx, isTransfer, lastCategory, newId, newTxId } from '../data/store'
 import { Photo, PhotoField } from './Photos'
-import { AmountInput, CategorySelect, Field, Icon, PayeeField, Segments, Sheet, saveFile, useServices, useStore, useUi, useWide } from './kit'
+import { Combo, AmountInput, CategorySelect, Field, Icon, PayeeField, Segments, Sheet, saveFile, useServices, useStore, useUi, useWide } from './kit'
 
 // Transactions that wait for a confirmation or a category
 export const toReview = (data: Data, uncategorized: Set<string>) => live(data.tx).filter(t => !!data.account.get(t.accountId) && !data.account.get(t.accountId)!.deleted && (t.review || uncategorized.has(t.id)))
@@ -106,7 +106,7 @@ export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPla
     <>
       <div className="toolbar"><label className="search"><Icon name="search" /><input id="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
         {setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>}
-        {tags.length > 0 && <select id="tag-filter" className="tool-select" aria-label="Filter by tag" value={at} onChange={e => setTag(e.target.value)}><option value="">Tags</option>{tags.map(x => <option key={x.name} value={x.name}>#{x.name}</option>)}</select>}
+        {tags.length > 0 && <span className="tag-pick"><Combo id="tag-filter" label="Filter by tag" placeholder="Tags" value={at} options={[...(at ? [{ id: '', name: 'All tags' }] : []), ...tags.map(x => ({ id: x.name, name: `#${x.name}` }))]} onChange={setTag} /></span>}
         {review && ready.length > 0 && !picked && <button className="tool text" onClick={() => ui.toast(`${ready.length} ${ready.length === 1 ? 'transaction' : 'transactions'} approved`, s.write(bulkApprove(ready).changes))}><Icon name="check" />Approve all {ready.length}</button>}
         {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}

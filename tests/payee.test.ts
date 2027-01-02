@@ -203,3 +203,9 @@ describe('YNAB interface', () => {
     expect(g(1)).toMatchObject({ type: 'monthly' }); expect(g(1, 1, { goal_needs_whole_amount: false })).toMatchObject({ type: 'refill' }); expect(g(1, 2)).toMatchObject({ type: 'bydate', every: 2 }); expect(g(4)).toMatchObject({ every: 3 }); expect(g(13)).toMatchObject({ every: 12, due: '2027-03' }); expect(g(14)).toMatchObject({ every: 24 }); expect(g(0)).toMatchObject({ every: 0 }); expect(g(2, 1, { goal_day: 0 })).toMatchObject({ weekday: 7 }); expect(readGoal({ goal_type: 'DEBT' }, 'DKK', 5)).toBeNull()
   })
 })
+it('proposes the YNAB account of a bank account across the turn of a month', () => {
+  const d = emptyData(); d.account.set('a', { id: 'a', name: 'Salary', currency: 'DKK', kind: 'cash', sort: 0 } as any)
+  for (const [id, date, amount] of [['t1', '2027-01-01', -2000], ['t2', '2026-12-30', -9950]] as const) d.tx.set(id, { id, accountId: 'a', date, amount, payee: 'Shop', importKey: `id:${id}` } as any)
+  const ynab = (shift: string) => ({ balances: [{ name: 'Everyday', currency: 'DKK', kind: 'cash', amount: 0 }], changes: [{ kind: 'account', id: 'x', patch: { name: 'Everyday', currency: 'DKK' } }, { kind: 'tx', id: 'y1', patch: { accountId: 'x', date: shift, amount: -2000 } }, { kind: 'tx', id: 'y2', patch: { accountId: 'x', date: '2026-12-29', amount: -9950 } }] }) as any
+  expect(guessLinks(ynab('2026-12-30'), d)).toEqual({ Everyday: 'a' }); expect(guessLinks(ynab('2026-12-20'), d)).toEqual({})
+})

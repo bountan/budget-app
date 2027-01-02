@@ -7,7 +7,7 @@ export async function keepCurrent(settled: () => Promise<unknown>) {
   if (!('serviceWorker' in navigator)) return
   const sw = navigator.serviceWorker
   let ready = false, running = !!sw.controller, touched = 0, checked = 0
-  const free = () => !document.querySelector('.sheet,.palette,.lock,.picking,.edit') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') && Date.now() - touched > QUIET
+  const free = () => !document.querySelector('.sheet,.lock,.picking,.edit') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') && Date.now() - touched > QUIET
   const apply = async () => { if (!ready || !free()) return; ready = false; await settled(); location.reload() }
   const check = () => { if (document.visibilityState !== 'visible' || Date.now() - checked < 30000) return; checked = Date.now(); registration?.update().catch(() => { /* Offline, the next check follows */ }) }
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = Date.now() }, true)

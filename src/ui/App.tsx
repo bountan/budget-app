@@ -21,7 +21,7 @@ type Tab = 'budget' | 'transactions' | 'overview' | 'reports' | 'accounts'
 const TABS: [Tab, string, string][] = [['budget', 'Budget', 'budget'], ['transactions', 'All transactions', 'transactions'], ['overview', 'Overview', 'overview'], ['reports', 'Reports', 'reports']]
 
 export function App({ approval, notice }: { approval?: Approval | null; notice?: string }) {
-  const s = useStore(), wide = useWide(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [search, setSearch] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
+  const s = useStore(), wide = useWide(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] | (() => void) } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[] | (() => void), kind?: Notice) => { const narrow = !matchMedia('(min-width:1000px)').matches; if (narrow && (kind === 'edit' || (undo && !kind))) return; setToast({ text, undo: narrow && kind === 'note' ? undefined : undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   useEffect(() => { if (notice) show(notice) }, [notice])
@@ -29,9 +29,8 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('.lock')) return
-      const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName), open = document.querySelector('.sheet,.palette'), mod = e.metaKey || e.ctrlKey
+      const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName), open = document.querySelector('.sheet'), mod = e.metaKey || e.ctrlKey
       if (e.key === 'Escape') setMenu(false)
-      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!open) setSearch(true); return }
       if (typing || open) return
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); return }
       if (!mod && !e.altKey && e.key.toLowerCase() === 'a') { e.preventDefault(); setTx('new') }
@@ -52,7 +51,6 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
         <nav className={`rail ${menu ? 'open' : ''}`} aria-label="Main">
           {services && <button className="budget-switch" aria-label={`Budgets, open: ${services.backend.list.name(services.backend.id)}`} onClick={() => { setMenu(false); setSettings('budgets') }}><b>{services.backend.list.name(services.backend.id)}</b><Icon name="updown" /></button>}
-          {wide && <button className="find" onClick={() => { setMenu(false); setSearch(true) }}><Icon name="search" />Quick actions<kbd>{/Mac|iP/.test(navigator.platform) ? '\u2318K' : 'Ctrl K'}</kbd></button>}
           <div className="rail-main">{[TABS.slice(0, 2), TABS.slice(2)].map((part, i) => <div key={i}>{part.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>)}
             {!wide && <div><button aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => go('accounts')}><Icon name="bank" />Accounts</button></div>}
             {!wide && <div className="apart"><button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button></div>}</div>
@@ -80,7 +78,6 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
       {bank && s.data.account.get(bank) && <ImportSheet account={s.data.account.get(bank)!} onClose={() => setBank(null)} />}
       {settings && <Settings start={settings} onClose={() => setSettings(null)} onAccount={() => { setSettings(null); setFresh(true) }} />}
       {back && services && <BankReturn approval={back} onDone={open => { setBack(null); if (open) setSettings('bank') }} />}
-      {search && <Palette onClose={() => setSearch(false)} actions={[...TABS.map(([id, label, icon]) => ({ label, icon, run: () => go(id) })), { label: 'Accounts', icon: 'bank', run: () => go('accounts') }, { label: 'Add transaction', icon: 'plus', run: () => setTx('new') }, { label: 'Settings', icon: 'gear', run: () => setSettings('main') }, { label: 'Import YNAB budget', icon: 'receipt', run: () => setSettings('ynab') }, ...(services?.backend.list.items() ?? []).filter(x => x.id !== services!.backend.id).map(x => ({ label: `Open budget ${x.name}`, icon: 'layers', run: () => { services!.budgets.open(x.id) } })), ...all.map(a => ({ label: a.name, icon: 'bank', run: () => go('accounts', a.id) }))]} openTx={t => setTx(t)} />}
       {touchPad && !wide && <Keypad />}
       <div className="toast-area" role="status">{toast && <div className="toast">{toast.text}{toast.undo && <button onClick={() => { const u = toast.undo!; if (typeof u === 'function') u(); else store.past.at(-1) === u ? store.undo() : store.write(u); setToast(null) }}>Undo</button>}</div>}</div>
     </UiContext.Provider>
@@ -92,16 +89,6 @@ function SyncLine({ onClick }: { onClick: () => void }) {
   useStore()
   const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text] = !st.on ? ['off', 'Sync is off'] : st.offline ? ['off', open ? 'Offline, changes are stored here' : 'Offline'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed'] : st.busy ? ['wait', 'Syncing'] : open ? ['wait', 'Upload in a few seconds'] : ['ok', 'All changes synced']
   return <button className={`sync-line ${tone}`} title={st.error || undefined} onClick={onClick}><i /><span>{text}</span></button>
-}
-
-// Quick actions: sections, accounts and recent transactions by name
-function Palette({ actions, openTx, onClose }: { actions: { label: string; icon: string; run: () => void }[]; openTx: (t: Tx) => void; onClose: () => void }) {
-  const s = useStore(), [q, setQ] = useState(''), [at, setAt] = useState(0), t = q.trim().toLowerCase()
-  const found = t.length > 1 ? live(s.data.tx).filter(x => `${x.payee} ${x.memo ?? ''}`.toLowerCase().includes(t)).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6) : []
-  const list = [...actions.filter(a => a.label.toLowerCase().includes(t)), ...found.map(x => ({ label: [x.payee, x.date, money(x.amount, s.data.account.get(x.accountId)?.currency ?? 'DKK')].filter(Boolean).join(', '), icon: 'receipt', run: () => openTx(x) }))], run = (i: number) => { const a = list[i]; if (a) { onClose(); a.run() } }
-  return <div className="veil top" onClick={e => e.target === e.currentTarget && onClose()}><div className="palette" role="dialog" aria-modal="true" aria-label="Search">
-    <label className="search"><Icon name="search" /><input autoFocus id="palette" placeholder="Search section, account, payee" value={q} onChange={e => { setQ(e.target.value); setAt(0) }} onKeyDown={e => { if (e.key === 'Escape') onClose(); if (e.key === 'Enter') run(at); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))) } }} /></label>
-    <ul>{list.map((a, i) => <li key={i}><button className={i === at ? 'at' : ''} onPointerEnter={() => setAt(i)} onClick={() => run(i)}><Icon name={a.icon} />{a.label}</button></li>)}{!list.length && <li className="empty">Nothing found.</li>}</ul></div></div>
 }
 
 // First start: currency of the budget, or connection to existing data

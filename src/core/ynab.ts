@@ -116,11 +116,11 @@ export function keepBank(result: YnabResult, data: Data, links: Record<string, s
   for (const r of live(data.rule)) { const categoryId = category(r.categoryId); changes.push({ kind: 'rule', id: r.id, patch: r.payee || categoryId ? { categoryId } : { deleted: true } }) }
   return { changes, merged, added: moved.size }
 }
-// Assignment proposed for the page: same name, otherwise the account with the most equal amounts
+// Assignment proposed for the page: same name, otherwise the account with the most equal amounts within a week
 export function guessLinks(result: YnabResult, data: Data): Record<string, string> {
-  const out: Record<string, string> = {}, used = new Set<string>(), ids = new Map(result.changes.filter(c => c.kind === 'account').map(c => [String(c.patch.name), c.id])), amounts = new Map<string, Set<string>>()
-  for (const c of result.changes) if (c.kind === 'tx') { const k = String(c.patch.accountId); amounts.set(k, (amounts.get(k) ?? new Set()).add(`${String(c.patch.date).slice(0, 7)}|${c.patch.amount}`)) }
-  const pairs = bankAccounts(data).flatMap(a => result.balances.filter(b => b.currency === a.currency).map(b => ({ a, b, score: (similarPayee(a.name, b.name) ? 5 : 0) + fromBank(data, a.id).filter(t => !t.deleted && amounts.get(ids.get(b.name)!)?.has(`${t.date.slice(0, 7)}|${t.amount}`)).length }))).filter(p => p.score > 1).sort((x, y) => y.score - x.score)
+  const out: Record<string, string> = {}, used = new Set<string>(), ids = new Map(result.changes.filter(c => c.kind === 'account').map(c => [String(c.patch.name), c.id])), amounts = new Map<string, number[]>()
+  for (const c of result.changes) if (c.kind === 'tx') { const k = `${c.patch.accountId}|${c.patch.amount}`, l = amounts.get(k), day = dayNumber(String(c.patch.date)); if (l) l.push(day); else amounts.set(k, [day]) }
+  const pairs = bankAccounts(data).flatMap(a => result.balances.filter(b => b.currency === a.currency).map(b => ({ a, b, score: (similarPayee(a.name, b.name) ? 5 : 0) + fromBank(data, a.id).filter(t => !t.deleted && amounts.get(`${ids.get(b.name)}|${t.amount}`)?.some(day => Math.abs(day - dayNumber(t.date)) <= 7)).length }))).filter(p => p.score > 1).sort((x, y) => y.score - x.score)
   for (const p of pairs) if (!out[p.b.name] && !used.has(p.a.id)) { out[p.b.name] = p.a.id; used.add(p.a.id) }
   return out
 }
