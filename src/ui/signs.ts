@@ -53,8 +53,8 @@ export const SIGNS: Record<string, string> = {
   hbars: 'M4 3.5v17M4 7h16M4 12h10M4 17h5',
   grid: 'M4 4h6.5v6.5H4ZM13.5 4H20v6.5h-6.5ZM4 13.5h6.5V20H4ZM13.5 13.5H20V20h-6.5Z',
 }
-// Center of the green circle behind the signs of sections, fields and reports
+// Center of the circle behind a sign. Arrows, crosses, plus and check marks are marks without a circle.
 export const CROWNS: Record<string, [number, number]> = {
-  gear: [14.5, 9.5], check: [14.6, 9.2], alert: [15.3, 8.7],
-  budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], synced: [15.2, 8.8], unsynced: [15.2, 8.8], tick: [15.2, 8.8], save: [8.4, 9.2], share: [15.4, 8.6], rates: [15, 9],
+  gear: [14.5, 9.5], alert: [15.3, 8.7],
+  budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], synced: [15.2, 8.8], unsynced: [15.2, 8.8], tick: [15.2, 8.8], save: [8.4, 9.2], share: [15.4, 8.6], rates: [15, 9], search: [13.2, 8.2], info: [15.3, 8.7], chart: [15.4, 9], hbars: [8.6, 9.2], ring: [15.4, 8.8], radial: [8.6, 8.9], grid: [15.2, 15.2],
 }

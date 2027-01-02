@@ -25,11 +25,13 @@ await Promise.all([true, false].map(async wide => {
   const a = await device(wide, rates), p = a.p, tag = wide ? 'w' : 'p', report = async (name: string) => { await p.click('.reports .pick >> nth=0'); await p.click(`.picker [role=option] >> text="${name}"`); await p.waitForTimeout(250) }
   await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', file); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await p.locator('.sheet').waitFor({ state: 'detached' }).catch(() => a.close())
   if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports')
-  // The picture shows the report with its width and without controls
+  // The picture is a vector file with the texts of the report, without controls and embedded pages. Phones do not offer it.
   const picture = async (name: string) => {
-    const [d] = await Promise.all([p.waitForEvent('download'), p.click('[aria-label="Save as image"]')]), path = `/tmp/s/picture-${tag}-${name}.png`; await d.saveAs(path)
-    const b = fs.readFileSync(path), box = (await p.locator('.report').first().boundingBox())!, scale = Math.max(2, await p.evaluate(() => devicePixelRatio)); assert.match(d.suggestedFilename(), /^[a-z-]+-\d{4}-\d{2}\.png$/)
-    assert.equal(b.readUInt32BE(16), Math.round((Math.round(box.width) + 24) * scale)); assert.ok(b.readUInt32BE(20) > 200 * scale && b.length > 8000, `${b.length}`); assert.equal(await p.locator('.reports').count(), 1)
+    if (!wide) { assert.equal(await p.locator('[aria-label="Save as image"]').count(), 0); return }
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('[aria-label="Save as image"]')]), path = `/tmp/s/picture-${tag}-${name}.svg`; await d.saveAs(path); assert.match(d.suggestedFilename(), /^[a-z-]+-\d{4}-\d{2}\.svg$/)
+    const text = fs.readFileSync(path, 'utf8'), box = (await p.locator('.report').first().boundingBox())!, r = await p.evaluate(t => { const d = new DOMParser().parseFromString(t, 'image/svg+xml'), e = d.documentElement, all = [...d.querySelectorAll('*')]; return { w: Number(e.getAttribute('width')), h: Number(e.getAttribute('height')), names: [...new Set(all.map(x => x.localName))], loose: all.filter(x => [...x.attributes].some(a => /var\(|oklch|light-dark|color-mix|NaN|undefined/.test(a.value))).length, words: [...d.querySelectorAll('text')].map(x => x.textContent).join(' ') } }, text)
+    assert.ok(Math.abs(r.w - box.width - 24) < 1 && r.h > 120, `${r.w} ${r.h}`); assert.equal(r.loose, 0); assert.ok(r.names.every(x => ['svg', 'style', 'rect', 'g', 'text', 'tspan', 'path', 'line', 'circle', 'polyline', 'polygon', 'defs', 'linearGradient', 'stop', 'title'].includes(x)), r.names.join())
+    assert.ok(r.words.includes(await p.innerText('.report h2'))); assert.ok(!/Groups Categories/.test(r.words)); assert.equal(await p.locator('.reports').count(), 1)
   }
   await picture('trends')
   await report('By tag'); const list = p.locator('.tags-list'); assert.equal(await p.locator('.latest').count(), 0)
@@ -54,6 +56,8 @@ await Promise.all([true, false].map(async wide => {
   await p.selectOption('#span', '60'); await p.waitForTimeout(400); assert.ok(calls.some(u => u.searchParams.get('group') === 'week')); await p.waitForSelector('.rate-chart path'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await picture('rates')
   assert.equal(await p.evaluate(async () => { const r = indexedDB.open('budget-shared'); return new Promise(f => { r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains('rates')) return f('none'); const q = d.transaction('rates').objectStore('rates').get('JPY'); q.onsuccess = () => f(q.result ? 'stored' : 'none') }; r.onerror = () => f('none') }) }), 'none')
   await p.reload(); if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports'); await report('Currency rates'); await p.waitForSelector('.rates >> text=100 JPY')
+  // One chart per row, and no check mark behind the selected report
+  const left = await p.locator('.rates section').evaluateAll((l: any[]) => [...new Set(l.map(e => Math.round(e.getBoundingClientRect().left)))]); assert.equal(left.length, 1); await p.click('.reports .pick >> nth=0'); assert.equal(await p.locator('.picker [aria-selected=true] .icon').count(), 1); await p.click('.picker [aria-selected=true] button')
   // Widgets
   if (wide) await p.click('.rail-main >> text=Overview'); else await a.tab('Overview')
   await p.click('text=Add widget'); await p.selectOption('#widget-report', 'rates'); await p.click('.sheet .primary'); await p.waitForSelector('.widget .rate-chart path'); await p.locator('.widget').last().scrollIntoViewIfNeeded(); await p.screenshot({ path: `/tmp/s/charts-${tag}-widget.png` })
