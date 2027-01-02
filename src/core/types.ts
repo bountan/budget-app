@@ -14,6 +14,8 @@ export interface Account {
   loan?: LoanPlan | null
   // Assigned account of the bank connection and the first date to import
   bankId?: string | null; bankSince?: string | null
+  // Amounts of the loan before a change of the currency
+  former?: Former<Pick<LoanPlan, 'payment' | 'extra'> & Pick<Account, 'former'>> | null
 }
 // Keys and last request of the bank connection. The private key reads the files of the fetch job.
 export interface BankLink { publicKey: string; privateKey: JsonWebKey; request: string; type: 'connect' | 'code' | 'fetch' | 'stop'; state: string; since: string; sent: string }
@@ -36,6 +38,10 @@ export interface Category {
   // Type in the report on fixed costs
   cost?: Cost | null
 }
+// State before a change of the account currency. Later changes start from it, so that a way back returns the same amounts.
+// It counts only while mark describes the present amounts, which means that nobody has edited them since.
+export interface Former<T> { how: 'convert' | 'keep'; mark: string; home: T & { currency: string } }
+export interface Booked extends Pick<Tx, 'amount' | 'origAmount' | 'origCurrency' | 'value' | 'former'> { parts?: number[] }
 export interface Split { categoryId: string | null; amount: number; memo?: string }
 export interface Tx {
   id: string; accountId: string; date: string; amount: number; payee: string; memo?: string
@@ -47,6 +53,7 @@ export interface Tx {
   origAmount?: number | null; origCurrency?: string | null
   // Known value in another currency, exact for the budget as long as the booked amount equals of
   value?: { amount: number; currency: string; of: number } | null
+  former?: Former<Booked> | null
   // Note from which the original amount was read
   fx?: string | null
   splits?: Split[] | null
@@ -79,6 +86,7 @@ export interface Schedule { id: string; accountId: string; amount: number; payee
   currency?: string | null
   // Set for transfers. A fixed received amount replaces the conversion.
   toAccountId?: string | null; received?: number | null
+  former?: Former<Pick<Schedule, 'amount' | 'received' | 'former'>> | null
   tags?: string[] | null
   // Parts are proportions of the booked amount
   splits?: Split[] | null

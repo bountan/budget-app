@@ -107,7 +107,7 @@ describe('FX notes', () => {
     const s = setup('CAD', -1923, { origAmount: -9600, origCurrency: 'DKK' }), x = run(s); expect(x.t).toMatchObject({ amount: -1923, origAmount: -1200, origCurrency: 'CHF' }); expect(x.spent).toBe(-9600)
     s.write([{ kind: 'tx', id: '1', patch: { amount: -2000 } }]); expect(s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity).toBe(-10000)
     s.write([{ kind: 'tx', id: '1', patch: { amount: -1923 } }]); s.write(changeCurrency(s.data, 'a', 'DKK', 'convert', s.rates).changes); expect(s.data.tx.get('1')).toMatchObject({ amount: -9600, origAmount: -1200, origCurrency: 'CHF' })
-    s.write(changeCurrency(s.data, 'a', 'CAD', 'convert', s.rates).changes); expect(s.data.tx.get('1')).toMatchObject({ amount: -1920, origAmount: -1200, origCurrency: 'CHF' }); expect(s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity).toBe(-9600)
+    s.write(changeCurrency(s.data, 'a', 'CAD', 'convert', s.rates).changes); expect(s.data.tx.get('1')).toMatchObject({ amount: -1923, origAmount: -1200, origCurrency: 'CHF' }); expect(s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity).toBe(-9600)
   })
   it('correct the booking in an account of the original currency', () => { const x = run(setup('CHF', -1203, { origAmount: -9600, origCurrency: 'DKK', splits: [{ categoryId: 'c', amount: -1203 }] })); expect(x.t).toMatchObject({ amount: -1200, origCurrency: null, splits: [{ amount: -1200 }] }); expect(x.spent).toBe(-9600) })
   it('stay in the memo when they do not fit', () => { for (const s of [setup('DKK', -5000), setup('DKK', 9600), setup('EUR', -9600)]) expect(run(s).r).toEqual({ changes: [], skipped: 1 }) })
@@ -162,6 +162,30 @@ describe('currency of an account', () => {
   })
   it('keeps the numbers when only the unit was wrong', () => {
     const s = new Store(); s.write(list() as any); s.setRates(rates.series); const r = changeCurrency(s.data, 'a', 'CHF', 'keep', s.rates); s.write(r.changes); expect(r.balance).toBe(39999); expect(s.data.tx.get('1')).toMatchObject({ amount: 80000 }); expect(s.data.tx.get('3')).toMatchObject({ amount: -20001, origAmount: null }); expect(covered(rates, ['DKK', 'EUR', 'CHF'], '2026-12-01')).toBe(true); expect(covered(rates, ['CHF'], '2020-01-01')).toBe(false)
+  })
+  // Entries of an account in francs: a purchase, one from Canada, a transfer, an entry with parts, a plan for a transfer and a loan
+  const chain = new Rates({ DKK: { '2026-11-30': 7.4613, '2026-12-10': 7.4702 }, CHF: { '2026-11-30': 0.9371, '2026-12-10': 0.9283 }, CAD: { '2026-11-30': 1.6127, '2026-12-10': 1.6189 } })
+  const swiss = () => { const s = new Store(); s.write([acc('a', { currency: 'CHF', loan: { rate: 2, payment: 50001, extra: 1003 } }), acc('b'), ...cat, tx('1', '2026-12-01', -1234, 'Shop', { categoryId: 'c' }), tx('2', '2026-12-02', -1000, 'Maple', { categoryId: 'c', origAmount: -1700, origCurrency: 'CAD' }), tx('3', '2026-12-11', -99999, '', { transferId: '4' }), tx('4', '2026-12-11', 804000, '', { accountId: 'b', transferId: '3' }),
+    tx('5', '2026-12-12', -1001, 'Market', { splits: [{ categoryId: 'c', amount: -334 }, { categoryId: 'c', amount: -667 }] }), tx('6', '2026-12-12', -777, 'Note', { value: { amount: -6250, currency: 'DKK', of: -777 } }), { kind: 'schedule', id: 's', patch: { accountId: 'a', toAccountId: 'b', amount: -100003, received: 805000, start: '2030-01-01', every: 'month', payee: '', categoryId: null } }] as any); s.setRates(chain.series); return s }
+  const view = (s: Store) => ({ loan: s.data.account.get('a')!.loan, plan: [s.data.schedule.get('s')!.amount, s.data.schedule.get('s')!.received], txs: ['1', '2', '3', '5', '6'].map(id => { const t = s.data.tx.get(id)!; return [t.amount, t.origAmount ?? null, t.origCurrency ?? null, t.value?.amount ?? null, t.splits?.map(p => p.amount)] }) })
+  const go = (s: Store, to: string, how: 'convert' | 'keep' = 'convert') => s.write(changeCurrency(s.data, 'a', to, how, s.rates).changes)
+  it('returns the same amounts after several changes, also for transfers, parts, plans and loans', () => {
+    const s = swiss(), before = view(s), spent = () => s.budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity, t = (id: string) => s.data.tx.get(id)!
+    go(s, 'EUR'); expect(t('1')).toMatchObject({ origAmount: -1234, origCurrency: 'CHF' }); expect(t('2')).toMatchObject({ origAmount: -1700, origCurrency: 'CAD' }); expect(t('3')).toMatchObject({ origAmount: null }); expect(t('6').value!.amount).toBe(-6250)
+    // The real original amounts stay visible, never the converted ones in euros
+    go(s, 'CAD'); expect(t('1')).toMatchObject({ origAmount: -1234, origCurrency: 'CHF' }); expect(t('2')).toMatchObject({ amount: -1700, origAmount: -1000, origCurrency: 'CHF' }); expect(t('1').amount).toBe(Math.round(-1234 * chain.rate('CHF', 'CAD', '2026-12-01')!))
+    go(s, 'CHF'); expect(view(s)).toEqual(before); expect(t('1').former).toBeNull()
+    for (const c of ['DKK', 'EUR', 'DKK', 'CAD', 'CHF']) go(s, c); expect(view(s)).toEqual(before); expect(spent()).toBe(swiss().budget('2026-12').months.get('2026-12')!.cats.get('c')!.activity)
+  })
+  it('takes edited amounts and parts as new originals', () => {
+    const s = swiss(); go(s, 'EUR'); s.write([{ kind: 'tx', id: '1', patch: { amount: -2000, origAmount: null, origCurrency: null } }, { kind: 'tx', id: '5', patch: { splits: s.data.tx.get('5')!.splits!.map((p, i) => ({ ...p, categoryId: i ? null : 'c' })) } }]); go(s, 'CHF')
+    expect(s.data.tx.get('1')!.amount).not.toBe(-1234); expect(s.data.tx.get('5')!.splits).toMatchObject([{ amount: -334, categoryId: 'c' }, { amount: -667, categoryId: null }]); go(s, 'EUR'); expect(s.data.tx.get('1')!.amount).toBe(-2000)
+  })
+  it('keeps the original when only the unit was wrong, and converts without a rate for the first currency', () => {
+    const s = swiss(), before = view(s); go(s, 'CAD', 'keep'); expect(s.data.tx.get('2')).toMatchObject({ amount: -1000, origAmount: null }); go(s, 'EUR', 'keep'); go(s, 'CHF', 'keep'); expect(view(s)).toEqual(before)
+    // A conversion between two corrections of the unit returns step by step
+    go(s, 'CAD', 'keep'); go(s, 'EUR'); go(s, 'CAD'); go(s, 'CHF', 'keep'); expect(view(s)).toEqual(before)
+    go(s, 'EUR'); const euros = s.data.tx.get('3')!.amount; s.setRates({ DKK: chain.series.DKK, CAD: chain.series.CAD }); const r = changeCurrency(s.data, 'a', 'CAD', 'convert', new Rates({ CAD: chain.series.CAD })); expect(r.changes.find(c => c.id === '3')!.patch.amount).toBe(Math.round(euros * 1.6189))
   })
   it('converts accounts of a YNAB budget before the import', () => {
     let n = 0; const p = readPlan(plan(k => addDays('2026-12-31', -k)) as any, () => `n${n++}`, d => `${d.slice(0, 7)}-${n++}`), r = convertResult(p, 'DKK', { Everyday: { currency: 'CHF', how: 'convert' }, Fund: { currency: 'EUR', how: 'keep' } }, rates), d = apply(emptyData(), r.changes)
