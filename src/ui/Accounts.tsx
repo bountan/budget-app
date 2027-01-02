@@ -25,8 +25,7 @@ export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s
     return (
       <main>
         <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1><span className="bar-tools"><button className="tool text" aria-label="Account options" title="Account options" onClick={() => setEdit(a)}><Icon name="gear" /><span>Account options</span></button><button className="tool text" aria-label="Reconcile" title="Reconcile" onClick={() => setDialog('check')}><Icon name="scale" /><span>Reconcile</span></button></span></div>
-        <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, reconciled on ${dateLabel(a.checked.date)}` : ''}</small></div></div>
-        <TxList accountId={a.id} onOpen={onTx} onPlan={onPlan} />
+        <TxList head={<div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, reconciled on ${dateLabel(a.checked.date)}` : ''}</small></div></div>} accountId={a.id} onOpen={onTx} onPlan={onPlan} />
         {edit && <AccountSheet account={a} tools={tools} onClose={() => setEdit(null)} />}
         {dialog === 'export' && <ExportSheet list={list} account={a.name} onClose={() => setDialog(null)} />}
         {dialog === 'check' && <CheckSheet account={a} onTx={t => { setDialog(null); onTx(t) }} onClose={() => setDialog(null)} />}

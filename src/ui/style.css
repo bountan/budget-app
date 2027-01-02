@@ -275,6 +275,7 @@ input::-webkit-date-and-time-value{text-align:left}
 .pad{position:fixed;z-index:12;left:0;right:0;bottom:calc(var(--short,0px)*-1);display:grid;grid-template-columns:repeat(4,1fr);padding:8px 8px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .pad button{display:grid;place-items:center;height:54px;border-radius:12px;font-size:25px;font-weight:500;touch-action:manipulation}.pad button:active{background:var(--soft)}.pad .op{color:var(--accent);font-size:29px;font-weight:400}.pad .middle{grid-column:2}.pad .icon{width:27px;height:27px}
 .pad .done{grid-column:4;grid-row:3/5;height:auto;margin:5px 2px;background:var(--accent);color:var(--on-accent);font-size:17px;font-weight:600}.pad .done:active{background:var(--accent);filter:brightness(.9)}
+@media(max-width:999px){.amount input[data-fresh]{opacity:.5}}
 .padded .veil{bottom:var(--pad)}.padded .view{padding-bottom:calc(var(--pad) + 30px)}
 @media(max-width:999px){.budget .row>.cell:focus{position:relative;z-index:1;background:var(--card);box-shadow:none}}
 /* Category editor: the handle is the last element, options stand apart from it */
@@ -345,6 +346,8 @@ input::-webkit-date-and-time-value{text-align:left}
 /* Signs without a circle on colored swatches and filled buttons */
 :is(.swatches,.swatch-own) .crown{display:none}.toolbar .tools .tool{color:var(--ink)}.toolbar .tools .tool.on{color:var(--tint-ink)}.count .icon{width:18px;height:18px}
 input::-webkit-calendar-picker-indicator{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='1.4'%3E%3Cpath d='M4 5.5h16v15H4ZM4 10h16M8.5 3v4.5M15.5 3v4.5'/%3E%3C/svg%3E") center/18px no-repeat;width:18px;height:18px}
+/* Above the number keys the button needs no distance to the edge of the screen */
+.padded .page>footer{padding-bottom:0}
 /* Hidden amounts: one thin line in the text color with a circle in the color of the scheme. Fields show it until they are selected. */
 @font-face{font-family:"Concealed";src:url("./conceal.woff2?no-inline") format("woff2");font-weight:100 900;font-display:block;unicode-range:U+E000}
 @font-face{font-family:"Concealed Large";src:url("./conceal-large.woff2?no-inline") format("woff2");font-weight:100 900;font-display:block;unicode-range:U+E000}

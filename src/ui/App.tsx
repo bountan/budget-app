@@ -68,7 +68,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
           {renew && <button className="note" onClick={() => setSettings('bank')}>{renew}<Icon name="right" /></button>}
           {services && !s.data.settings.has('main') && <Welcome onOpen={setSettings} />}
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
-          {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} onPlan={setPlan} /></main>}
+          {tab === 'transactions' && <main><TxList head={<h1 className="title">All transactions</h1>} review={review} setReview={setReview} onOpen={setTx} onPlan={setPlan} /></main>}
           {tab === 'accounts' && <Accounts open={account} setOpen={id => { setAccount(id); toTop() }} onTx={setTx} onPlan={setPlan} onImport={setBank} />}
           {tab === 'reports' && <Reports key={visit} onBudget={() => { setMonth(monthOf(today())); go('budget') }} />}
           {s.preview && <p className="sample">Preview with invented data and sample exchange rates. Changes are lost on reload.</p>}

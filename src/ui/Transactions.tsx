@@ -1,7 +1,8 @@
 // Transaction list and entry form.
 import { allTags, commonTags, hasTag, isWord, joinMemo, splitMemo } from '../core/tags'
 import { MemoField, TagField } from './Tags'
-import { CSSProperties, Fragment, MouseEvent, useMemo, useRef, useState } from 'react'
+import { CSSProperties, Fragment, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { budgetValue, convert, monthResult } from '../core/budget'
 import { addDays, dateLabel, monthOf, today } from '../core/dates'
 import { CURRENCIES, MAIN, digits, symbol } from '../core/money'
@@ -83,7 +84,7 @@ function Plans({ accountId, onOpen }: { accountId?: string; onOpen: (s: Schedule
   return list.length > 0 && <section className="plans"><button aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'down' : 'right'} /><b>Planned</b><small>{list.length}</small><span>Next on {dateLabel(list[0].date)}</span></button>{open && list.map(x => <PlannedRow key={x.s.id} s={x.s} date={x.date} onOpen={onOpen} />)}</section>
 }
 
-export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPlan?: (s: Schedule) => void; accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
+export function TxList({ head, accountId, review, setReview, onOpen, onPlan }: { head: ReactNode; onPlan?: (s: Schedule) => void; accountId?: string; review?: boolean; setReview?: (v: boolean) => void; onOpen: (t: Tx) => void }) {
   const s = useStore(), ui = useUi(), [q, setQ] = useState(''), [limit, setLimit] = useState(100), [picked, setPicked] = useState<Set<string> | null>(null), [saving, setSaving] = useState(false), [compare, setCompare] = useState(false), [tag, setTag] = useState(''), last = useRef(''), d = s.data, b = s.budget(), waiting = useReview(), t0 = q.trim().toLowerCase()
   const own = live(d.tx).filter(t => d.account.get(t.accountId) && !d.account.get(t.accountId)!.deleted && (!accountId || t.accountId === accountId)), ids = new Set(waiting.list.map(t => t.id))
   const tags = allTags(d), at = tags.some(x => x.name === tag) ? tag : '', list = own.filter(t => (!review || ids.has(t.id)) && (!at || hasTag(t, at))).filter(t => { if (!t0) return true; const l = describeTx(d, t); return `${l.title} ${l.sub} ${t.memo ?? ''} ${(t.tags ?? []).map(x => `#${x}`).join(' ')} ${money(t.amount, d.account.get(t.accountId)!.currency)}`.toLowerCase().includes(t0) })
@@ -103,13 +104,29 @@ export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPla
   }
   const ready = list.filter(t => t.review && !waiting.open.has(t.id))
   const open = (t: Tx, e?: MouseEvent) => (picked || e?.ctrlKey || e?.metaKey || e?.shiftKey ? toggle(t, e) : onOpen(t))
+  const filters = setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>
+  const approve = review && ready.length > 0 && !picked && <button className="tool text" onClick={() => ui.toast(`${ready.length} ${ready.length === 1 ? 'transaction' : 'transactions'} approved`, s.write(bulkApprove(ready).changes))}><Icon name="check" />Approve all {ready.length}</button>
+  const select = <button className={`tool ${wide ? 'text' : ''} ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />{wide && 'Select'}</button>
+  const share = !accountId && <button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button>
+  // On phones search and tags are signs beside the title. A tap opens the search field or the list of tags.
+  const [find, setFind] = useState(false), [choosing, setChoosing] = useState(false), menu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!choosing) return
+    const out = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node)) setChoosing(false) }
+    document.addEventListener('pointerdown', out)
+    return () => document.removeEventListener('pointerdown', out)
+  }, [choosing])
   return (
     <>
-      <div className="toolbar"><label className="search"><Icon name="search" /><input id="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
-        {setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>}
-        {tags.length > 0 && <span className="tag-pick"><Combo id="tag-filter" label="Filter by tag" placeholder="Tags" value={at} options={[...(at ? [{ id: '', name: 'All tags' }] : []), ...tags.map(x => ({ id: x.name, name: `#${x.name}` }))]} onChange={setTag} /></span>}
-        {review && ready.length > 0 && !picked && <button className="tool text" onClick={() => ui.toast(`${ready.length} ${ready.length === 1 ? 'transaction' : 'transactions'} approved`, s.write(bulkApprove(ready).changes))}><Icon name="check" />Approve all {ready.length}</button>}
-        {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button>{!accountId && <button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button>}</>}</div>
+      {wide ? <>{head}<div className="toolbar"><label className="search"><Icon name="search" /><input id="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>{filters}
+        {tags.length > 0 && <span className="tag-pick"><Combo id="tag-filter" label="Filter by tag" placeholder="Tags" value={at} options={[...(at ? [{ id: '', name: 'All tags' }] : []), ...tags.map(x => ({ id: x.name, name: `#${x.name}` }))]} onChange={setTag} /></span>}{approve}
+        {list.length > 0 && <>{select}{share}</>}</div></>
+      : <><div className="list-top">{head}<span className="list-tools">
+          {own.length > 0 && <button className={`tool ${find ? 'on' : ''}`} aria-label="Search" aria-expanded={find} onClick={() => { flushSync(() => { setFind(!find); setQ('') }); document.getElementById('search')?.focus() }}><Icon name="search" /></button>}
+          {tags.length > 0 && <div className="more" ref={menu}><button className={`tool ${at || choosing ? 'on' : ''}`} aria-label="Filter by tag" aria-haspopup="menu" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}><Icon name="tag" /></button>
+            {choosing && <div className="more-menu" role="menu">{[...(at ? [''] : []), ...tags.map(x => x.name)].map(x => <button key={x} role="menuitemradio" aria-checked={!!x && x === at} onClick={() => { setChoosing(false); setTag(x) }}>{x ? `#${x}` : 'All tags'}</button>)}</div>}</div>}
+          {list.length > 0 && <>{select}{share}</>}</span></div>
+        {(find || at || filters || approve) && <div className="toolbar">{find && <label className="search"><input id="search" type="search" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} /></label>}{at && <button className="active-filter" aria-label="Show all tags" onClick={() => setTag('')}>#{at}<Icon name="close" /></button>}{filters}{approve}</div>}</>}
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {onPlan && !review && !t0 && !at && !picked && <Plans accountId={accountId} onOpen={onPlan} />}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
