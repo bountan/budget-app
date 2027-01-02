@@ -49,6 +49,12 @@ export const replaceTag = (data: Data, from: string, to = ''): TagChange[] => ([
   const tags = [...new Map(x.tags!.map(t => (same(t, from) ? to : t)).filter(Boolean).map(t => [t.toLowerCase(), t])).values()]
   return { kind, id: x.id, patch: { tags } }
 }))
+// Latest purchases with a tag, parts of one entry as one amount
+export function tagged(b: Budget, tag: string, from: string, to: string, most: number): { tx: Tx; amount: number }[] {
+  const out = new Map<string, { tx: Tx; amount: number }>()
+  for (const f of b.flows) if (f.month >= from && f.month <= to && f.categoryId !== INCOME && hasTag(f.tx, tag)) { const e = out.get(f.tx.id) ?? { tx: f.tx, amount: 0 }; e.amount -= f.amount; out.set(f.tx.id, e) }
+  return [...out.values()].sort((x, y) => y.tx.date.localeCompare(x.tx.date)).slice(0, most)
+}
 // Spending per tag. An entry with several tags counts in each of them, and once in the total.
 export function byTag(b: Budget, from: string, to: string): { rows: SpendingRow[]; total: number } {
   const sums = new Map<string, SpendingRow>()

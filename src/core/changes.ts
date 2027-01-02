@@ -11,7 +11,8 @@ interface Side { count: number; sum: number; bills: number; refunds: number }
 export interface Reason { kind: 'count' | 'size' | 'bills' | 'refunds'; change: number; now: number; before: number }
 export interface Change { id: string; name: string; now: number; before: number; change: number; reasons: Reason[]; payees: { name: string; change: number }[] }
 
-export function changes(data: Data, b: Budget, all: Recurring[], month: string, against: Against) {
+// Differences below least, in the budget currency, and categories without any payment in the month are left out of the list. The sums contain them.
+export function changes(data: Data, b: Budget, all: Recurring[], month: string, against: Against, least = 1) {
   const running = month === monthOf(b.today), base = (against === 'year' ? [addMonths(month, -12)] : Array.from({ length: 6 }, (_, i) => addMonths(month, i - 6))).filter(m => m >= b.first), day = running && Number(b.today.slice(8)) < daysInMonth(month) ? b.today.slice(8) : '31', size = base.length
   const rows = new Map<string, { now: Side; before: Side; payees: Map<string, number> }>(), side = (): Side => ({ count: 0, sum: 0, bills: 0, refunds: 0 })
   const row = (id: string) => { let r = rows.get(id); if (!r) rows.set(id, r = { now: side(), before: side(), payees: new Map() }); return r }
@@ -38,11 +39,12 @@ export function changes(data: Data, b: Budget, all: Recurring[], month: string, 
     const k = `${f.tx.id}|${f.categoryId}`; if (!counted.has(k)) { counted.add(k); s.count += part }
   }
   const name = categoryNames(data, [...rows.keys()]), total = (s: Side) => s.sum + s.bills - s.refunds
-  const list = [...rows].map(([id, { now, before, payees }]): Change => {
+  const list = [...rows].map(([id, { now, before, payees }]): Change & { paid: boolean } => {
     const each = before.count ? before.sum / before.count : 0, more = now.count && before.count ? (now.count - before.count) * each : now.sum - before.sum
     const reasons: Reason[] = [{ kind: 'count', change: more, now: now.count, before: before.count }, { kind: 'size', change: now.sum - before.sum - more, now: now.count ? now.sum / now.count : 0, before: each }, { kind: 'bills', change: now.bills - before.bills, now: now.bills, before: before.bills }, { kind: 'refunds', change: before.refunds - now.refunds, now: now.refunds, before: before.refunds }]
-    return { id, name: name(id), now: Math.round(total(now)), before: Math.round(total(before)), change: Math.round(total(now)) - Math.round(total(before)), reasons: reasons.map(r => ({ ...r, change: Math.round(r.change), ...(r.kind === 'count' ? {} : { now: Math.round(r.now), before: Math.round(r.before) }) })).filter(r => r.change), payees: [...payees].map(([name, v]) => ({ name, change: Math.round(v) })).filter(p => p.change).sort((x, y) => Math.abs(y.change) - Math.abs(x.change)).slice(0, 5) }
+    // The number of purchases explains nothing when the month has none
+    return { id, name: name(id), paid: !!(now.count || now.bills || now.refunds), now: Math.round(total(now)), before: Math.round(total(before)), change: Math.round(total(now)) - Math.round(total(before)), reasons: reasons.map(r => ({ ...r, change: Math.round(r.change), ...(r.kind === 'count' ? {} : { now: Math.round(r.now), before: Math.round(r.before) }) })).filter(r => Math.abs(r.change) >= least && (r.kind !== 'count' || now.count)), payees: [...payees].map(([name, v]) => ({ name, change: Math.round(v) })).filter(p => Math.abs(p.change) >= least).sort((x, y) => Math.abs(y.change) - Math.abs(x.change)).slice(0, 5) }
   })
-  const now = list.reduce((n, r) => n + r.now, 0), before = list.reduce((n, r) => n + r.before, 0), least = Math.max(1, Math.abs(before) * 0.005)
-  return { base, running, now, before, rows: list.filter(r => Math.abs(r.change) >= least).sort((x, y) => Math.abs(y.change) - Math.abs(x.change)) }
+  const now = list.reduce((n, r) => n + r.now, 0), before = list.reduce((n, r) => n + r.before, 0)
+  return { base, running, now, before, rows: list.filter(r => r.paid && Math.abs(r.change) >= least).sort((x, y) => Math.abs(y.change) - Math.abs(x.change)) }
 }

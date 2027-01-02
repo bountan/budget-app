@@ -143,6 +143,8 @@ describe('reports', () => {
     const d = build([...base, tx('s', '2025-10-01', 10000, INCOME, { starting: true }), ...['10', '11', '12'].flatMap(m => [tx(`i${m}`, `2025-${m}-01`, 5000, INCOME), tx(`x${m}`, `2025-${m}-15`, -3000, 'c')]), tx('t', '2025-12-20', -1000, 'e', { transferId: 'u' }), tx('u', '2025-12-20', 1000, null, { accountId: 'p', transferId: 't' })]), r = savingsRate(d, computeBudget(d, rates, '2026-01-20'), ['2025-10', '2025-11', '2025-12'])
     // The opening balance is no income, and fewer than three months give no rate
     expect(r.map(x => x.rate)).toEqual([null, null, 0.4]); expect(r[2]).toMatchObject({ income: 15000, spent: 9000 })
+    // The period can be shorter
+    expect(savingsRate(d, computeBudget(d, rates, '2026-01-20'), ['2025-11', '2025-12'], 2)[1]).toMatchObject({ months: ['2025-11', '2025-12'], income: 10000, spent: 6000, rate: 0.4 })
   })
 })
 

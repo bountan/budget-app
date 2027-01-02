@@ -77,9 +77,14 @@ describe('changes of a month', () => {
     const { d, b, all } = find([pay('2025-12-09', 'Insurance', 120000), pay('2026-12-09', 'Insurance', 126000), choose('insurance', 'fixed'), ...before, ...rest, pay('2026-12-02', 'Rent', 700000), pay('2026-12-31', 'Rent', 700000), ...Array.from({ length: 6 }, (_, i) => pay(`2026-12-${10 + i}`, 'Bistro', 18000, 'food'))], '2026-12-31')
     expect(changes(d, b, all, '2026-12', 'average').rows.map(r => [r.id, r.change, r.reasons.map(x => x.kind)])).toEqual([['home', 26000, ['bills']]])
   })
+  it('leaves out small differences and categories without payments in the month', () => {
+    const { d, b, all } = find([...before, ...rest, pay('2026-12-02', 'Rent', 690000), pay('2026-11-04', 'Coat', 300000, 'fun'), pay('2026-11-05', 'Deposit', 600000), ...Array.from({ length: 6 }, (_, i) => pay(`2026-12-${10 + i}`, 'Bistro', 18500, 'food'))], '2026-12-31'), r = changes(d, b, all, '2026-12', 'average', 74600)
+    // Rent has no single purchase in the month, so their number is no reason. The sum still contains everything.
+    expect(r.rows).toMatchObject([{ id: 'home', change: -100000, reasons: [], payees: [{ name: 'Deposit', change: -100000 }] }]); expect(r.now - r.before).toBe(3000 - 50000 - 100000)
+  })
   it('shows a saving when a payment has stopped', () => {
-    const { d, b, all } = find([...year.slice(0, 9).map(m => pay(`${m}-05`, 'Gym', 30000, 'fun')), choose('gym', 'subscription'), pay('2026-11-01', 'Shop', 100, 'food')], '2026-12-31')
-    expect(changes(d, b, all, '2026-11', 'average').rows[0]).toMatchObject({ id: 'fun', change: -25000, payees: [{ name: 'Gym', change: -25000 }] })
+    const { d, b, all } = find([...year.slice(0, 9).map(m => pay(`${m}-05`, 'Gym', 30000, 'fun')), choose('gym', 'subscription'), pay('2026-11-01', 'Shop', 1000, 'fun')], '2026-12-31')
+    expect(changes(d, b, all, '2026-11', 'average').rows[0]).toMatchObject({ id: 'fun', change: -24000, payees: [{ name: 'Gym', change: -25000 }, { name: 'Shop', change: 1000 }] })
   })
   it('takes refunds as their own reason and handles a missing comparison', () => {
     const { d, b, all } = find([pay('2026-11-05', 'Shop', 50000, 'fun'), pay('2026-12-05', 'Shop', 50000, 'fun'), pay('2026-12-07', 'Shop', -20000, 'fun')], '2026-12-31')

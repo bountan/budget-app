@@ -102,9 +102,9 @@ export function balanceHistory(data: Data, b: Budget, rates: Rates, months: stri
     return { account, values: months.map(m => { const end = monthEnd(m), at = end < b.today ? end : b.today; return first > end ? null : convert(own.filter(t => t.date <= end).reduce((n, t) => n + t.amount, 0), account.currency, b.currency, at, rates) }) }
   })
 }
-// Share of income that is not spent, over the twelve months up to each month. Transfers to and from tracking accounts,
-// such as pension or investments, are neither income nor spending. Past months need three months of data.
-export function savingsRate(data: Data, b: Budget, months: string[]) {
+// Share of income that is not spent, over the given number of months up to each month. Transfers to and from tracking accounts,
+// such as pension or investments, are neither income nor spending. Past months need three months of data, or all months of a shorter period.
+export function savingsRate(data: Data, b: Budget, months: string[], size = 12) {
   const sums = new Map<string, { income: number; spent: number }>(), now = monthOf(b.today)
   for (const f of b.flows) {
     if (f.categoryId === INCOME && f.tx.starting) continue
@@ -114,8 +114,8 @@ export function savingsRate(data: Data, b: Budget, months: string[]) {
     sums.set(f.month, e)
   }
   return months.map(month => {
-    const span = Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11)).filter(m => m >= b.first), income = span.reduce((n, m) => n + (sums.get(m)?.income ?? 0), 0), spent = span.reduce((n, m) => n + (sums.get(m)?.spent ?? 0), 0)
-    return { month, months: span, income, spent, rate: income > 0 && span.length >= (month === now ? 1 : 3) ? (income - spent) / income : null }
+    const span = Array.from({ length: size }, (_, i) => addMonths(month, i + 1 - size)).filter(m => m >= b.first), income = span.reduce((n, m) => n + (sums.get(m)?.income ?? 0), 0), spent = span.reduce((n, m) => n + (sums.get(m)?.spent ?? 0), 0)
+    return { month, months: span, income, spent, rate: income > 0 && span.length >= (month === now ? 1 : Math.min(3, size)) ? (income - spent) / income : null }
   })
 }
 // Months the money in the budget accounts would last, seen from the end of each month: balance divided by the average spending
