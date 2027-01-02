@@ -38,7 +38,7 @@ export const SIGNS: Record<string, string> = {
   tick: 'M4 4h16v16H4ZM8 12l3 3 5.5-6',
   gear: 'M3 7.5h18M3 16.5h18M8 4v7M16 13v7',
   menu: 'M3.5 6h17M3.5 12h17M3.5 18h17',
-  dots: 'M3.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM10.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM17.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z',
+  dots: 'M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z',
   lines: 'M8.5 6H21M8.5 12H21M8.5 18H21M3 6h2.5M3 12h2.5M3 18h2.5',
   drag: 'M4.5 9.5h15M4.5 14.5h15',
   updown: 'M7 9.5 12 4l5 5.5M7 14.5l5 5.5 5-5.5',
@@ -54,8 +54,8 @@ export const SIGNS: Record<string, string> = {
   hbars: 'M4 3.5v17M4 7h16M4 12h10M4 17h5',
   grid: 'M4 4h6.5v6.5H4ZM13.5 4H20v6.5h-6.5ZM4 13.5h6.5V20H4ZM13.5 13.5H20V20h-6.5Z',
 }
-// Center of the circle behind a sign. Only arrows that open or step, and the handle for dragging, have none.
+// Center of the circle behind a sign. Only arrows that open or step, the handle for dragging and the three dots have none.
 export const CROWNS: Record<string, [number, number]> = {
-  plus: [14.6, 9.2], minus: [14.6, 9.6], close: [14.4, 9.3], check: [9.4, 14], menu: [8.9, 14.3], dots: [14.8, 10], lines: [14.6, 9.2], back: [14.6, 9.6], gear: [14.5, 9.5], alert: [15.3, 8.7],
+  plus: [14.6, 9.2], minus: [14.6, 9.6], close: [14.4, 9.3], check: [9.4, 14], menu: [8.9, 14.3], lines: [14.6, 9.2], back: [14.6, 9.6], gear: [14.5, 9.5], alert: [15.3, 8.7],
   budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], synced: [15.2, 8.8], unsynced: [15.2, 8.8], tick: [15.2, 8.8], save: [8.4, 9.2], share: [15.4, 8.6], rates: [15, 9], search: [13.2, 8.2], info: [15.3, 8.7], chart: [15.4, 9], hbars: [8.6, 9.2], ring: [15.4, 8.8], radial: [8.6, 8.9], grid: [15.2, 15.2],
 }
