@@ -13,7 +13,7 @@ await p.evaluate(() => { (window as any).opened = 0; HTMLInputElement.prototype.
 await p.click('.fab'); await p.fill('#amount', '75'); await p.fill('#payee', 'Green Shop'); await p.click('#date', { position: { x: 30, y: 10 } }); assert.equal(await p.evaluate(() => (window as any).opened), 1)
 await p.click('#category'); assert.deepEqual(await p.locator('.combo-list button').allInnerTexts().then((l: string[]) => l.slice(1)), ['Food', 'Fun']); await p.fill('#date', iso(4)); await choose(p, '#category', 'Food'); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
 // One row matches the manual entry, two are new
-await p.click('.rail-accounts >> text=Everyday'); await p.click('text=Import bank file')
+await p.click('.rail-accounts >> text=Everyday'); await p.click('[aria-label="Account options"]'); await p.click('.sheet >> text=Import bank file')
 await p.setInputFiles('.sheet input[type=file]', { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date;Text;Amount;Balance\n${iso(3)};GREEN SHOP 12;-75,00;1,00\n${iso(2)};Corner Bar;-40,00;1,00\n${iso(1)};Ticket Office;-55,00;1,00\n${iso(1)};Corner Bar;-22,00;1,00\n`) })
 await p.waitForSelector('text=3 new, 1 complete'); await p.click('.sheet footer .primary, .sheet .body > .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
 await p.click('.banner'); await p.waitForSelector('.reviewing .tx'); const row = (t: string) => p.locator('.reviewing .tx', { hasText: t }).first(), count = () => p.locator('.reviewing .tx').count()

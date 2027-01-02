@@ -63,7 +63,7 @@ await cell.tap(); assert.equal(await p.locator('.sheet').count(), 0); await p.ke
 assert.equal(await plainText(), 'kr. 123.45'); await cell.tap(); assert.equal(await cell.inputValue(), ''); await cell.blur(); assert.equal(await plainText(), 'kr. 123.45')
 await cell.tap(); await p.keyboard.type('0'); await cell.blur(); assert.equal(await plainText(), 'kr. 0.00'); assert.ok(await cell.evaluate((e: any) => parseFloat(getComputedStyle(e).fontSize) >= 16 && e.scrollWidth <= e.clientWidth + 1))
 // Tags of a memo that arrives with an import
-await a.tab('Accounts'); await p.click('main >> .card >> text=Main'); await p.click('text=Import bank file')
+await a.tab('Accounts'); await p.click('main >> .card >> text=Main'); await p.click('[aria-label="Account options"]'); await p.click('.sheet >> text=Import bank file')
 await p.setInputFiles('#bank-file', { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date;Payee;Memo;Amount\n${iso(1)};Cinema;Film #lake | Row 4;-90.00\n`) }); await p.click('text=/^Import 1/')
 await a.tab('Transactions'); await p.waitForSelector('.tx:has-text("Cinema") .tag >> text=#lake'); assert.match(await p.innerText('.tx:has-text("Cinema") .memo'), /Film \| Row 4/)
 // A long press selects no text, and gliding moves the note from part to part without a tap

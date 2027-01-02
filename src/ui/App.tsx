@@ -56,7 +56,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
             {!wide && <div className="apart"><button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button></div>}</div>
           {wide && <div className="rail-accounts"><div className="rail-head"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button></div>
             {sections.filter(x => x[1].length).map(([title, list]) => <div key={title}><button className="rail-group" aria-expanded={!folded.includes(title)} onClick={() => fold(title)}><Icon name={folded.includes(title) ? 'right' : 'down'} /><span>{title}{title === 'Closed' ? ` (${list.length})` : ''}</span><span className="num">{money(value(list), b.currency)}</span></button>{!folded.includes(title) && list.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>)}</div>}
-          {(wide || services) && <div className="rail-end">{(!wide || !services) && <span className="gap" />}{services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}{wide && <button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button>}</div>}
+          {(wide || services) && <div className="rail-end">{!wide && <span className="gap" />}{services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}{wide && <span className="gap" />}{wide && <button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button>}</div>}
         </nav>
         <div className="view">
           {waiting > 0 && (wide || tab === 'transactions') && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
@@ -84,11 +84,11 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
   )
 }
 
-// Tells whether every change has reached the data repository
+// Tells by sign and color of its circle whether every change has reached the data repository. Phones add the text for problems.
 function SyncLine({ onClick }: { onClick: () => void }) {
   useStore()
-  const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text] = !st.on ? ['off', 'Sync is off'] : st.offline ? ['off', open ? 'Offline, changes are stored here' : 'Offline'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed'] : st.busy ? ['wait', 'Syncing'] : open ? ['wait', 'Upload in a few seconds'] : ['ok', 'All changes synced']
-  return <button className={`sync-line ${tone}`} title={st.error || undefined} onClick={onClick}><i /><span>{text}</span></button>
+  const sv = useServices()!, st = sv.sync.state, open = sv.backend.dirty.size > 0, [tone, text, sign] = !st.on ? ['off', 'Sync is off', 'unsynced'] : st.offline ? ['off', open ? 'Offline, changes are stored here' : 'Offline', 'unsynced'] : st.error ? ['bad', open ? 'Not uploaded yet' : 'Sync failed', 'alert'] : st.busy ? ['wait', 'Syncing', 'clock'] : open ? ['wait', 'Upload in a few seconds', 'clock'] : ['ok', 'All changes synced', 'synced']
+  return <button className={`sync-line ${tone}`} aria-label={`Sync: ${text}`} title={st.error ? `${text}: ${st.error}` : text} onClick={onClick}><Icon name={sign} /><span>{text}</span></button>
 }
 
 // First start: currency of the budget, or connection to existing data

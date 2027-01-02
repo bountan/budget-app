@@ -35,8 +35,8 @@ await a.tab('Transactions'); await p.click('.plans > button'); await p.waitForSe
 await p.click('.planned >> text=Swiss magazine'); assert.equal(await p.inputValue('#amount'), '10.00'); assert.equal(await p.inputValue('#currency'), 'CHF'); await a.close()
 await a.tab('Accounts'); assert.match(await p.innerText('main'), /Swiss\s+CHF\s+SFr\.\s1100\.00/)
 // Balance check: the difference is found and entered
-await p.click('main >> .card >> text=Main'); await p.click('.toolbar >> text=Reconcile'); await p.fill('#bank-balance', '4080.00'); await p.waitForSelector('.mini >> text=Shop three'); await shot(a, 'check'); await p.click('text=Enter adjustment'); assert.match(await p.innerText('.balance'), /4080\.00[\s\S]*reconciled on/)
-await p.click('.toolbar >> text=Reconcile'); await p.fill('#bank-balance', '4080.00'); await p.click('text=Confirm for today')
+await p.click('main >> .card >> text=Main'); await p.click('[aria-label=Reconcile]'); await p.fill('#bank-balance', '4080.00'); await p.waitForSelector('.mini >> text=Shop three'); await shot(a, 'check'); await p.click('text=Enter adjustment'); assert.match(await p.innerText('.balance'), /4080\.00[\s\S]*reconciled on/)
+await p.click('[aria-label=Reconcile]'); await p.fill('#bank-balance', '4080.00'); await p.click('text=Confirm for today')
 // Several entries
 await a.tab('Transactions'); await p.fill('#search', 'shop'); await p.click('[aria-label="Select several"]'); await p.click('text=Select all 3'); await p.click('.bulk >> text=Category'); await choose(p, '#bulk-category', 'Food'); await shot(a, 'bulk'); await p.click('.sheet .primary'); await p.waitForSelector('.sheet', { state: 'detached' }); assert.equal(await p.locator('.toast').count(), 0); assert.equal(await p.locator('.tx .chip >> text=Food').count(), 3)
 await p.click('[aria-label="Select several"]'); await p.click('.tx >> text=Shop two'); await shot(a, 'select'); await p.click('.bulk >> text=Account'); await p.selectOption('#bulk-account', { label: 'Second (DKK)' }); await p.click('.sheet .primary'); await p.waitForSelector('.tx >> text=Second')
@@ -45,7 +45,7 @@ await p.click('[aria-label="Export as CSV"]'); await shot(a, 'export')
 await p.evaluate(() => { (navigator as any).canShare = () => false })
 const [csv] = await Promise.all([p.waitForEvent('download'), p.click('text=Save file')]), text = fs.readFileSync(await csv.path(), 'utf8'); assert.equal(text.trim().split('\r\n').length, 4); assert.match(text, /Second;Shop two;Daily;Food;;-70,00;DKK/)
 // Loan plan
-await a.tab('Accounts'); await p.click('main >> .card >> text=Car loan'); await p.click('text=Loan plan'); await p.fill('#loan-rate', '6'); await p.fill('#loan-payment', '1000.00'); await p.fill('#loan-extra', '500.00'); await p.waitForSelector('text=Paid off'); await shot(a, 'loan'); await p.click('text=Save plan')
+await a.tab('Accounts'); await p.click('main >> .card >> text=Car loan'); await p.click('[aria-label="Account options"]'); await p.click('.sheet >> text=Loan plan'); await p.fill('#loan-rate', '6'); await p.fill('#loan-payment', '1000.00'); await p.fill('#loan-extra', '500.00'); await p.waitForSelector('text=Paid off'); await shot(a, 'loan'); await p.click('text=Save plan')
 // A second device receives everything, including the photo
 await connect(a)
 const b = await device(true); await b.p.click('.rail-settings'); await b.p.click('.sheet >> text="Sync"'); await b.p.fill('#repo', 'o/data'); await b.p.fill('#token', 'good'); await b.p.fill('#passphrase', 'a long test phrase'); await b.p.click('.sheet .primary'); await b.p.waitForSelector('text=Last exchange', { timeout: 20000 }); await shot(b, 'sync'); await b.close()

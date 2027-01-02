@@ -10,22 +10,24 @@ import { Account, AccountKind, INCOME, Schedule, Tx, bySort, live } from '../cor
 import { Change, deleteAccount, newId, newTxId } from '../data/store'
 import { Chart } from './Reports'
 import { AmountInput, CategorySelect, Field, Icon, Money, Segments, Sheet, useServices, useStore, useUi } from './kit'
-import { TxList } from './Transactions'
+import { ExportSheet, TxList } from './Transactions'
 
 const KIND: Record<AccountKind, string> = { cash: 'Cash', credit: 'Credit', tracking: 'Tracking' }
 
 export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s: Schedule) => void; open: string | null; setOpen: (id: string | null) => void; onTx: (t: Tx) => void; onImport?: (accountId: string) => void }) {
-  const s = useStore(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), [dialog, setDialog] = useState<'check' | 'loan' | null>(null), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
+  const s = useStore(), b = s.budget(), [edit, setEdit] = useState<Account | 'new' | null>(null), [dialog, setDialog] = useState<'check' | 'loan' | 'export' | null>(null), all = live(s.data.account).sort(bySort), a = open ? s.data.account.get(open) : null
   const value = (x: Account) => convert(b.balances.get(x.id) ?? 0, x.currency, b.currency, today(), s.rates)
   if (a && !a.deleted) {
-    const total = b.balances.get(a.id) ?? 0
+    const total = b.balances.get(a.id) ?? 0, list = edit || dialog === 'export' ? live(s.data.tx).filter(t => t.accountId === a.id).sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0)) : []
+    const act = (run: () => void) => () => { setEdit(null); run() }
+    const tools: Tool[] = [...(onImport ? [['save', 'Import bank file', act(() => onImport(a.id))] as Tool] : []), ...(list.length ? [['share', 'Export as CSV', act(() => setDialog('export'))] as Tool] : []), ...(a.loan || (a.kind === 'tracking' && total < 0) ? [['trend', 'Loan plan', act(() => setDialog('loan'))] as Tool] : [])]
     return (
       <main>
-        <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1></div>
+        <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1><span className="bar-tools signs"><button className="tool text" aria-label="Account options" title="Account options" onClick={() => setEdit(a)}><Icon name="gear" /><span>Account options</span></button><button className="tool text" aria-label="Reconcile" title="Reconcile" onClick={() => setDialog('check')}><Icon name="scale" /><span>Reconcile</span></button></span></div>
         <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, reconciled on ${dateLabel(a.checked.date)}` : ''}</small></div></div>
-        <div className="toolbar wrap"><button className="tool text" onClick={() => setDialog('check')}><Icon name="tick" />Reconcile</button>{(a.loan || (a.kind === 'tracking' && total < 0)) && <button className="tool text" onClick={() => setDialog('loan')}><Icon name="trend" />Loan plan</button>}{onImport && <button className="tool text" onClick={() => onImport(a.id)}><Icon name="note" />Import bank file</button>}<button className="tool text" onClick={() => setEdit(a)}><Icon name="gear" />Edit account</button></div>
         <TxList accountId={a.id} onOpen={onTx} onPlan={onPlan} />
-        {edit && <AccountSheet account={a} onClose={() => setEdit(null)} />}
+        {edit && <AccountSheet account={a} tools={tools} onClose={() => setEdit(null)} />}
+        {dialog === 'export' && <ExportSheet list={list} account={a.name} onClose={() => setDialog(null)} />}
         {dialog === 'check' && <CheckSheet account={a} onTx={t => { setDialog(null); onTx(t) }} onClose={() => setDialog(null)} />}
         {dialog === 'loan' && <LoanSheet account={a} debt={Math.max(0, -total)} onClose={() => setDialog(null)} />}
       </main>
@@ -47,7 +49,10 @@ export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s
   )
 }
 
-export function AccountSheet({ account, onClose }: { account?: Account; onClose: () => void }) {
+// Sign, name and action of an entry in the account options
+type Tool = [string, string, () => void]
+
+export function AccountSheet({ account, tools, onClose }: { account?: Account; tools?: Tool[]; onClose: () => void }) {
   const s = useStore(), ui = useUi(), [name, setName] = useState(account?.name ?? ''), [currency, setCurrency] = useState(account?.currency ?? s.budget().currency), [kind, setKind] = useState<AccountKind>(account?.kind ?? 'cash'), [start, setStart] = useState<number | null>(null), [leave, setLeave] = useState(false), sv = useServices(), [how, setHow] = useState<CurrencyChange>('convert'), [busy, setBusy] = useState(false)
   const used = !!account && live(s.data.tx).some(t => t.accountId === account.id)
   const gone = account && leave ? deleteAccount(s.data, account.id) : null
@@ -61,7 +66,8 @@ export function AccountSheet({ account, onClose }: { account?: Account; onClose:
     onClose()
   }
   return (
-    <Sheet title={account ? 'Edit account' : 'Add account'} onClose={onClose}>
+    <Sheet title={account ? 'Account options' : 'Add account'} sub={account?.name} onClose={onClose}>
+      {!!tools?.length && <ul className="card signs">{tools.map(([icon, label, run]) => <li key={label}><button onClick={run}><Icon name={icon} /><span className="name">{label}</span><Icon name="right" /></button></li>)}</ul>}
       <Field label="Name"><input id="account-name" value={name} onChange={e => setName(e.target.value)} /></Field>
       <Field label="Currency" hint={used && account.bankId ? 'Fixed while the account is connected to the bank.' : undefined}><select id="account-currency" disabled={busy || (used && !!account.bankId)} value={currency} onChange={e => switchTo(e.target.value)}>{(MAIN.includes(currency) ? MAIN : [...MAIN, currency]).map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
       {moved && <div className="panel"><Segments label="Existing amounts" value={how} onChange={setHow} options={[['convert', `Convert from ${account!.currency}`], ['keep', `Already in ${currency}`]]} />

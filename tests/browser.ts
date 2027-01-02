@@ -15,7 +15,7 @@ await a.p.click('.row .name >> text=Food'); await a.p.click('.sheet .link'); for
 assert.match(await a.p.innerText('.ready'), /7500\.00/)
 // Bank file with a manual entry that has to be recognized
 await a.p.click('.fab'); await a.p.fill('#amount', '12.50'); await a.p.fill('#payee', 'Coop'); await a.p.click('#category'); await a.p.locator('.combo-list [role=option] button').nth(1).click(); await a.p.click('.sheet footer .primary')
-await a.tab('Accounts'); await a.p.click('main >> .card >> text=Swiss'); await a.p.click('text=Import bank file')
+await a.tab('Accounts'); await a.p.click('main >> .card >> text=Swiss'); await a.p.click('[aria-label="Account options"]'); await a.p.click('.sheet >> text=Import bank file')
 await a.p.setInputFiles('#bank-file', { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date;Text;Amount\n${iso(1)};Coop;-12.50\n${iso(2)};B\u00e4ckerei;-7.50\n`, 'latin1') })
 await a.p.waitForSelector('text=1 new, 1 complete existing entries, 0 already imported'); await a.p.waitForSelector('.import >> text=Bäckerei')
 await a.p.screenshot({ path: '/tmp/s/import.png' }); await a.p.click('text=Import 2 lines')

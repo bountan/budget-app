@@ -108,7 +108,7 @@ export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPla
         {setReview && (waiting.list.length > 0 || review) && <div className="filters" role="group" aria-label="Filter"><button aria-pressed={!!review} onClick={() => setReview(!review)}>To review<small>{waiting.list.length}</small></button></div>}
         {tags.length > 0 && <span className="tag-pick"><Combo id="tag-filter" label="Filter by tag" placeholder="Tags" value={at} options={[...(at ? [{ id: '', name: 'All tags' }] : []), ...tags.map(x => ({ id: x.name, name: `#${x.name}` }))]} onChange={setTag} /></span>}
         {review && ready.length > 0 && !picked && <button className="tool text" onClick={() => ui.toast(`${ready.length} ${ready.length === 1 ? 'transaction' : 'transactions'} approved`, s.write(bulkApprove(ready).changes))}><Icon name="check" />Approve all {ready.length}</button>}
-        {list.length > 0 && <><button className={`tool text ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button><button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button></>}</div>
+        {list.length > 0 && <><button className={`tool text signs ${picked ? 'on' : ''}`} aria-label="Select several" title="Select several transactions" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}><Icon name="tick" />Select</button>{!accountId && <button className="tool" aria-label="Export as CSV" title="Export as CSV" onClick={() => setSaving(true)}><Icon name="share" /></button>}</>}</div>
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {onPlan && !review && !t0 && !at && !picked && <Plans accountId={accountId} onOpen={onPlan} />}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
@@ -116,7 +116,7 @@ export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPla
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
       {picked && <BulkBar list={chosen} total={chosen.length ? money(sum(chosen), cur) : ''} all={list.length} onAll={() => setPicked(new Set(chosen.length === list.length ? [] : list.map(t => t.id)))} onDone={() => setPicked(null)} />}
       {compare && <DuplicateSheet pairs={doubles} onClose={() => setCompare(false)} />}
-      {saving && <ExportSheet list={list} account={accountId ? d.account.get(accountId)!.name : ''} onClose={() => setSaving(false)} />}
+      {saving && <ExportSheet list={list} account="" onClose={() => setSaving(false)} />}
     </>
   )
 }
@@ -152,13 +152,13 @@ function DuplicateSheet({ pairs, onClose }: { pairs: Pair[]; onClose: () => void
   </Sheet>
 }
 
-function ExportSheet({ list, account, onClose }: { list: Tx[]; account: string; onClose: () => void }) {
+export function ExportSheet({ list, account, onClose }: { list: Tx[]; account: string; onClose: () => void }) {
   const s = useStore(), ui = useUi(), [from, setFrom] = useState(list.at(-1)!.date), [to, setTo] = useState(list[0].date), [style, setStyle] = useState<CsvStyle>('local'), rows = list.filter(t => t.date >= from && t.date <= to)
   const save = async () => { try { await saveFile(`transactions-${account ? `${account.replace(/[^\p{L}\p{N}]+/gu, '-')}-` : ''}${from}-${to}.csv`, toCsv(s.data, s.rates, rows, style), 'text/csv'); onClose() } catch { ui.toast('The file could not be saved') } }
   return <Sheet small title="Export as CSV" sub={account || 'All accounts'} onClose={onClose}>
     <div className="pair"><Field label="From"><input id="export-from" type="date" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></Field><Field label="To"><input id="export-to" type="date" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></Field></div>
     <div className="field"><span>Format</span><Segments label="Format" value={style} onChange={setStyle} options={[['local', 'Excel, 1,50'], ['plain', 'Standard, 1.50']]} /><small>{style === 'local' ? 'Semicolon and decimal comma, for Excel with Danish or German settings' : 'Comma and decimal point, for other programs'}</small></div>
-    <p className="hint">{rows.length} {rows.length === 1 ? 'transaction' : 'transactions'}. A search or filter in the list also applies to the export. Parts of a split are separate lines.</p>
+    <p className="hint">{rows.length} {rows.length === 1 ? 'transaction' : 'transactions'}.{!account && ' A search or filter in the list also applies to the export.'} Parts of a split are separate lines.</p>
     <button className="primary" disabled={!rows.length} onClick={save}>Save file</button></Sheet>
 }
 
@@ -198,9 +198,8 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   const converted = amount === null ? null : convert(amount, cur, own, date, s.rates), native = cur === own ? amount : booked ?? converted
   const arriving = amount === null ? null : own === target ? amount : received ?? convert(amount, own, target, date, s.rates)
   const rate = s.rates.rate(cur, own, date), tracking = d.account.get(acc)?.kind === 'tracking', needsCategory = !tracking && (mode !== 'transfer' || d.account.get(to)?.kind === 'tracking')
-  // Rate behind a converted amount. A corrected amount has its own rate.
+  // Value in the budget currency. A corrected amount keeps its own rate.
   const base = s.budget().currency, based = native === null || own === base ? null : tx && !plan && native === Math.abs(tx.amount) && date === tx.date && acc === tx.accountId ? Math.abs(budgetValue(tx, own, base, s.rates)) : convert(native, own, base, date, s.rates), [rebook, setRebook] = useState(false)
-  const applied = (n: number, c: string) => { const daily = s.rates.rate(cur, c, date); return daily && amount && n === convert(amount, cur, c, date, s.rates) ? daily : n / 10 ** digits(c) / (amount! / 10 ** digits(cur)) }
   // Split parts are entered in the account currency
   const rest = splits && native !== null ? native - splits.reduce((x, p) => x + (p.amount ?? 0), 0) : 0
   // Value of a planned entry in the budget currency
@@ -245,8 +244,8 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
     ui.toast(!tx ? 'Transaction added' : next ? `Saved. The next entry is planned for ${dateLabel(next.start)}.` : follow.length ? `Saved, also applied to ${follow.length} waiting ${follow.length === 1 ? 'entry' : 'entries'}` : renamed && always ? 'Saved. The name applies to later bank entries too.' : 'Transaction updated', s.write(changes), tx && !next && follow.length ? 'note' : undefined)
     onClose()
   }
-  // Rate with two decimals, very small ones with two significant digits
-  const near = (v: number) => (v < 0.01 ? String(+v.toPrecision(2)) : v.toFixed(2))
+  // Line below the amount: value in the budget currency. Wide screens show the booked amount for an entry in the budget currency from an account in another one.
+  const shown = cur !== base ? (worth ? money(worth, base) : '') : wide && cur !== own && !planned ? (native ? money(native, own) : '') : null
   // Phones show an account without its currency unless two accounts have the same name
   const title = (a: Account) => (wide || accounts.some(x => x.id !== a.id && x.name === a.name) ? `${a.name} (${a.currency})` : a.name), splitting = needsCategory && mode !== 'transfer'
   const currency = mode !== 'transfer' && <select id="currency" aria-label="Currency" value={other === null ? cur : 'other'} onChange={e => { if (e.target.value === 'other') setOther(''); else { setOther(null); setCurrency(e.target.value) } }}>{[...new Set([...MAIN, own, ...(other === null ? [cur] : [])])].map(c => <option key={c}>{c}</option>)}<option value="other">Other</option></select>
@@ -258,14 +257,9 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       <div className={`amount-row ${mode}`}><AmountInput id="amount" label="Amount" big lead={wide || !currency ? undefined : <span className="currency">{symbol(cur)}<Icon name="down" />{currency}</span>} value={amount} currency={cur} onChange={v => { setAmount(v); setBooked(null); setReceived(null) }} />
         {wide && currency}</div>
       {other !== null && mode !== 'transfer' && <Field label="Other currency" hint={other.length === 3 && !(other in CURRENCIES) ? 'No daily rate exists for this currency. The booked amount is needed.' : 'Three-letter code, for example GBP, JPY or ISK'}><input id="other-currency" list="currencies" maxLength={3} autoCapitalize="characters" autoComplete="off" autoFocus value={other} onChange={e => { const c = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); setOther(c); if (c.length === 3) setCurrency(c) }} /><datalist id="currencies">{Object.keys(CURRENCIES).filter(c => !MAIN.includes(c)).map(c => <option key={c} value={c}>{CURRENCIES[c]}</option>)}</datalist></Field>}
-      {wide && planned && cur !== base && mode !== 'transfer' && !!worth && <p className="rate-line num">{money(worth, base)}</p>}
-      {wide ? <>
-      {cur !== own && mode !== 'transfer' && !planned && (rebook || !converted || native === null ? <Field label={`Booked in ${own}`} hint={rate ? undefined : 'No rate available for this date.'}><AmountInput id="booked" value={native || null} currency={own} onChange={setBooked} /></Field>
-        : <button className="rate-line num" title="Change the booked amount" onClick={() => { setRebook(true); setTimeout(() => document.getElementById('booked')?.focus()) }}>{money(native, own)}, 1 {cur} = {near(applied(native, own))} {own}</button>)}
-      {!planned && own !== base && cur !== base && mode !== 'transfer' && !!amount && !!based && <p className="rate-line num">{money(based, base)}, 1 {cur} = {near(applied(based, base))} {base}</p>}
-      </> : mode !== 'transfer' && (!planned && cur !== own && (rebook || !rate || (!!amount && !native)) ? <label className="booked-line"><span>Booked</span><AmountInput id="booked" value={native || null} currency={own} onChange={setBooked} />{!rate && <small>No rate available for this date.</small>}</label>
-        : cur !== base && (planned || cur === own || !amount ? <p className="rate-line num">{amount && worth ? money(worth, base) : '\u00a0'}</p>
-          : <button className="rate-line num" title="Change the booked amount" onClick={() => { setRebook(true); setTimeout(() => document.getElementById('booked')?.focus()) }}>{worth ? money(worth, base) : '\u00a0'}</button>))}
+      {mode !== 'transfer' && (!planned && cur !== own && (rebook || !rate || (!!amount && !native)) ? <label className="booked-line"><span>{wide ? `Booked in ${own}` : 'Booked'}</span><AmountInput id="booked" value={native || null} currency={own} onChange={setBooked} />{!rate && <small>No rate available for this date.</small>}</label>
+        : shown !== null && (planned || cur === own || !amount ? <p className="rate-line num">{amount && shown ? shown : '\u00a0'}</p>
+          : <button className="rate-line num" title="Change the booked amount" onClick={() => { setRebook(true); setTimeout(() => document.getElementById('booked')?.focus()) }}>{shown || '\u00a0'}</button>))}
       <div className={`rows ${wide ? '' : 'open'}`}>
       {mode !== 'transfer' && <Field icon="user" label="Payee"><PayeeField id="payee" data={d} value={payee} onChange={setPayee} onDone={p => { if (!cat && !splits) setCat(lastCategory(d, p) ?? (mode === 'in' ? INCOME : null)) }} /></Field>}
       {renamed && <label className="switch"><input id="always" type="checkbox" checked={always} onChange={e => setAlways(e.target.checked)} /><span>Always use this name for "{known}"</span></label>}

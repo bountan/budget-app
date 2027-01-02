@@ -125,7 +125,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 
 ## Currency of an account
 
-- YNAB has one currency for all accounts. During the import, or later under "Edit account", an account can move to another currency.
+- YNAB has one currency for all accounts. During the import, or later under "Account options", an account can move to another currency.
 - "Convert": the amounts are converted at the ECB rate of each date. The former amount stays as original amount, so that categories keep their values. The new balance can differ from the bank, because the bank used other rates. "Reconcile" enters the difference.
 - "Already in": the numbers stay and only the currency changes.
 - The currency is fixed while the account is connected to the bank.
@@ -140,7 +140,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 ## Tags and deleted accounts
 
 - Every #word in the memo of a transaction is a tag, for example #trip2026. Tags in use are suggested after typing #. Several selected transactions can be tagged at once. They can be searched, filtered, exported and evaluated in the report "By tag". Settings, "Tags" renames and deletes them. A YNAB import reads #words from the memos as tags and ignores flags. For entries that already exist, Settings, "Tags" offers the same.
-- A closed account can be deleted under "Edit account". Its transactions are deleted as well, also in past months. The other side of a transfer stays as an ordinary entry under "Ready to budget".
+- A closed account can be deleted under "Account options". Its transactions are deleted as well, also in past months. The other side of a transfer stays as an ordinary entry under "Ready to budget".
 
 ## Export and receipts
 

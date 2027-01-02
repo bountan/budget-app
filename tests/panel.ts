@@ -84,4 +84,9 @@ const inside = await p.locator('.report-title .segments button').evaluateAll((l:
 // All parts have their own colored tile, the runway ends with the present month
 await p.click('.pick'); await p.click('.picker >> text=By category'); await p.click('.views [aria-label=Tiles]'); await p.waitForSelector('.tiles span'); assert.notEqual(await p.locator('.tiles span').first().evaluate((e: any) => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)'); await p.hover('.tiles span'); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/)
 await p.click('.pick'); await p.click('.picker >> text=Runway'); await p.waitForSelector('text=Not available yet')
+// Account page: two actions in the title line, file import and export only in the account options
+await p.click('.rail-accounts >> text=Main'); assert.deepEqual(await p.locator('.bar-tools button').allInnerTexts(), ['Account options', 'Reconcile']); assert.deepEqual(await p.locator('.toolbar button').allInnerTexts(), ['Select'])
+await p.click('[aria-label="Account options"]'); assert.deepEqual(await p.locator('.sheet .card .name').allInnerTexts(), ['Import bank file', 'Export as CSV']); await p.click('.sheet >> text=Export as CSV'); await p.waitForSelector('.sheet h2 >> text=Export as CSV'); await a.close()
+// The state of the sync is a sign without visible text and opens the sync settings
+const state = p.locator('.rail-end .sync-line'); assert.equal(await state.getAttribute('aria-label'), 'Sync: Sync is off'); assert.ok((await state.locator('span').boundingBox())!.width <= 1); await state.click(); await p.waitForSelector('#repo'); await a.close()
 await finish('Panel run')
