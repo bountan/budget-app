@@ -55,3 +55,5 @@ main>section>.card li>button{padding-inline:2px!important}main>section>.section{
 dd .link.num{display:inline-block;color:inherit;font-weight:inherit;border-bottom:1px solid var(--mark)}
 }
 @media(hover:hover){:root:root .give:hover::after{background:var(--ink)}:root:root :is(.card li,.fund li):hover{box-shadow:inset 0 -1px var(--ink)}}
+/* Title of a transaction list on phones with the tools as signs beside it */
+@media(max-width:999px){:root:root{.list-top{display:flex;align-items:center;padding-top:6px}.list-top>.title{padding-block:0}.list-top>:first-child{flex:1;min-width:0}.list-tools{display:flex;flex:none;padding-right:6px}.list-tools .tool{position:relative;width:42px;height:44px}.list-tools .tool.on::after{content:"";position:absolute;left:10px;right:10px;bottom:3px;height:2px;background:var(--ink)}.list-tools .more-menu{max-height:min(420px,60vh);overflow-y:auto;right:-84px}.toolbar .active-filter{margin:0}.active-filter{background:none;color:var(--ink);padding:0 2px;border-bottom:2px solid var(--ink)}.list-top+.toolbar{gap:4px 14px}.list-top+.toolbar .search{flex:1 1 150px;margin:0;max-width:none}}}
