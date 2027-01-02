@@ -127,7 +127,7 @@ describe('reports', () => {
     const d = build([...base, tx('s', '2026-01-01', 5000, INCOME, { starting: true }), tx('i', '2026-01-11', 100000, INCOME), ...Array.from({ length: 10 }, (_, i) => tx(`x${i}`, '2026-01-21', -1000, 'c')), tx('r', '2026-01-22', 300, 'c'), tx('p', '2026-01-05', 9000, null, { accountId: 'p' })]), b = computeBudget(d, rates, '2026-01-31')
     expect(spending(d, b, '2026-01', '2026-01')).toEqual([{ id: 'c', name: 'C', amount: 9700 }]); expect(incomeVsSpending(b, ['2026-01'])).toEqual([{ month: '2026-01', income: 100000, spending: 9700 }]); expect(netWorth(d, b, rates, ['2026-01'])[0].net).toBe(104300)
     // Five outflows use money that is 20 days old, five use money that is 10 days old
-    expect(ageOfMoney(b, ['2025-12', '2026-01'])).toEqual([{ month: '2025-12', days: null }, { month: '2026-01', days: 15 }])
+    expect(ageOfMoney(b, ['2025-12-31', '2026-01-31'])).toEqual([{ date: '2025-12-31', days: null }, { date: '2026-01-31', days: 15 }])
   })
   it('divides the money of each month end by the average spending before it', () => {
     const d = build([...base, tx('s', '2025-09-01', 10000, INCOME, { starting: true }), ...['09', '10', '11', '12'].map(m => tx(`x${m}`, `2025-${m}-15`, -1000, 'c')), tx('n', '2026-01-10', -3000, 'c'), tx('p', '2025-09-05', 9000, null, { accountId: 'p' })]), r = runway(d, computeBudget(d, rates, '2026-01-20'), rates, ['2025-10', '2025-11', '2025-12', '2026-01'])

@@ -47,16 +47,16 @@ export function netWorth(data: Data, b: Budget, rates: Rates, months: string[]) 
   })
 }
 
-// First-in first-out age of the money spent, averaged over the last ten outflows up to each month end.
+// First-in first-out age of the money spent, averaged over the last ten outflows up to each day.
 // Opening balances supply money but are not counted as outflows. Null until ten outflows exist.
-export function ageOfMoney(b: Budget, months: string[]) {
+export function ageOfMoney(b: Budget, dates: string[]) {
   const sums = new Map<string, { date: string; amount: number; starting: boolean }>()
   for (const f of b.flows) {
     const e = sums.get(f.tx.id) ?? { date: f.date, amount: 0, starting: !!f.tx.starting }
     e.amount += f.amount; sums.set(f.tx.id, e)
   }
   const list = [...sums.values()].filter(x => x.date <= b.today).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : y.amount - x.amount))
-  const buckets: { day: number; left: number }[] = [], ages: { month: string; age: number }[] = []
+  const buckets: { day: number; left: number }[] = [], ages: { date: string; age: number }[] = []
   let head = 0
   for (const e of list) {
     if (e.amount > 0) { buckets.push({ day: dayNumber(e.date), left: e.amount }); continue }
@@ -66,11 +66,11 @@ export function ageOfMoney(b: Budget, months: string[]) {
       weighted += take * (dayNumber(e.date) - k.day); used += take; need -= take; k.left -= take
       if (!k.left) head++
     }
-    if (!e.starting && e.amount < 0) ages.push({ month: monthOf(e.date), age: used ? weighted / (used + need) : 0 })
+    if (!e.starting && e.amount < 0) ages.push({ date: e.date, age: used ? weighted / (used + need) : 0 })
   }
-  return months.map(month => {
-    const upTo = ages.filter(a => a.month <= month)
-    return { month, days: upTo.length < 10 ? null : Math.round(upTo.slice(-10).reduce((s, a) => s + a.age, 0) / 10) }
+  return dates.map(date => {
+    const upTo = ages.filter(a => a.date <= date)
+    return { date, days: upTo.length < 10 ? null : Math.round(upTo.slice(-10).reduce((s, a) => s + a.age, 0) / 10) }
   })
 }
 

@@ -2,16 +2,20 @@
 import { useAway, useGlide } from './glide'
 import { toTop } from './viewport'
 import { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { MONTHS, addDays, addMonths, dateLabel, monthLabel, monthOf, monthRange, today } from '../core/dates'
+import { MONTHS, addDays, addMonths, dateLabel, monthEnd, monthLabel, monthOf, monthRange, monthsAgo, today } from '../core/dates'
 import { Against, changes } from '../core/changes'
 import { goals } from '../core/goals'
 import { fixedCosts, recurring } from '../core/recurring'
-import { digits, money, plain, symbol } from '../core/money'
+import { CURRENCIES, digits, money, plain, symbol } from '../core/money'
 import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, runway, savingsRate, spending, spendingTrend } from '../core/reports'
 import { byTag, tagged } from '../core/tags'
 import { INCOME, Widget, bySort, live } from '../core/types'
 import { Store, newId } from '../data/store'
 import { convert } from '../core/budget'
+import { usedCurrencies } from '../core/currency'
+import { CurrencyRates, keepSelection, shownCurrencies } from './Currencies'
+import { arrange } from './names'
+import { scale } from './scale'
 import { savePicture } from './picture'
 import { AGAINST, Differences, Payments, Progress } from './Insights'
 import { Field, Icon, Segments, Sheet, isWide, useServices, useStore, useUi, useWide } from './kit'
@@ -22,13 +26,6 @@ interface Series { id?: string; name: string; color: string; values: (number | n
 // In charts with bars the note names only the part under the pointer, and totals are circles without a line.
 // share: the note of a part shows its share of the total. bare: the bars are the total, so the note has no name, nothing is highlighted and no circle is needed. onPick receives the id of a selected part.
 interface ChartProps { months: string[]; bars?: Series[]; lines?: Series[]; area?: boolean; reference?: number; fill?: boolean; share?: boolean; bare?: boolean; onPick?: (id: string) => void; axis: (v: number, compact: boolean) => string; tip: (v: number) => string }
-
-// Rounded axis steps with as little empty space as possible
-const scale = (low: number, high: number, most: number) => {
-  const span = Math.max(high - low, 1e-9), p = 10 ** Math.floor(Math.log10(span)), fits = [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10].map(k => { const step = k * p, from = Math.floor(low / step + 1e-9), n = Math.max(1, Math.ceil(high / step - 1e-9) - from); return { step, from, n } }).filter(x => x.n <= most)
-  const { step, from, n } = fits.reduce((x, y) => (y.step * y.n < x.step * x.n * 0.95 || (x.n > 5 && y.n > 2 && y.step * y.n <= x.step * x.n) ? y : x))
-  return Array.from({ length: n + 1 }, (_, i) => (from + i) * step)
-}
 
 // Curve through all points that never runs above or below its neighbors
 const curve = (p: (readonly [number, number])[]) => {
@@ -101,7 +98,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   )
 }
 
-const REPORTS = { worth: ['Net worth', 'layers'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], fixed: ['Fixed costs', 'repeat'], changed: ['What changed', 'delta'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], goals: ['Goal progress', 'target'], age: ['Money age', 'clock'] } as const
+const REPORTS = { worth: ['Net worth', 'layers'], flow: ['Cash flow', 'swap'], trends: ['Spending trends', 'trend'], fixed: ['Fixed costs', 'repeat'], changed: ['What changed', 'delta'], category: ['By category', 'folder'], payee: ['By payee', 'user'], tag: ['By tag', 'tag'], income: ['Income flow', 'receipt'], versus: ['Income vs expense', 'scale'], balances: ['Account balances', 'bank'], savings: ['Savings rate', 'pig'], runway: ['Runway', 'glass'], goals: ['Goal progress', 'target'], age: ['Money age', 'clock'], rates: ['Currency rates', 'rates'] } as const
 type Report = keyof typeof REPORTS
 const VIEWS: [string, string, string][] = [['radial', 'Radial', 'radial'], ['ring', 'Ring', 'ring'], ['bars', 'Bars', 'hbars'], ['tiles', 'Tiles', 'grid']], WORTH_VIEWS: [string, string, string][] = [['columns', 'Bars', 'chart'], ['line', 'Line', 'trend']]
 const color = (i: number) => (i < 7 ? `var(--s${i + 1})` : 'var(--other)')
@@ -112,7 +109,7 @@ const tint = (i: number) => (i < 7 ? color(i) : `color-mix(in srgb,var(--s${i % 
 type By = 'category' | 'group'
 // label names the figure, table holds the months and list the parts. flat: the list stands for the chart on the page of the report.
 // caption stands above the figure, and sub below it is always shown then. timeless: the report has no period. modes are choices with a text. when is the month of the figure in a widget.
-interface Content { title: string; label?: string; caption?: string; timeless?: boolean; when?: string; modes?: [string, string][]; figure: string; sub: string; tone?: string; grouping?: boolean; monthly?: boolean; filters?: 'all' | 'accounts'; stats?: [string, string, string?, string?][]; chart?: ChartProps; graphic?: (fill: boolean, names?: boolean) => ReactNode; badge?: [string, string, string]; views?: [string, string, string][]; view?: string; side?: boolean; flat?: boolean; table?: ReactNode; list?: ReactNode; empty?: string; focus?: (id: string) => Focus }
+interface Content { title: string; label?: string; caption?: string; timeless?: boolean; when?: string; modes?: [string, string][]; figure: string; sub: string; tone?: string; grouping?: boolean; monthly?: boolean; filters?: 'all' | 'accounts'; stats?: [string, string, string?, string?][]; chart?: ChartProps; graphic?: (fill: boolean) => ReactNode; badge?: [string, string, string]; views?: [string, string, string][]; view?: string; flat?: boolean; table?: ReactNode; list?: ReactNode; empty?: string; focus?: (id: string) => Focus }
 // Part of the spending shown on its own: a category group, a category or the combined rest
 interface Focus { name: string; ids: Set<string>; by: By; color?: string; all?: boolean }
 // Ids that are left out of a report
@@ -143,19 +140,22 @@ const tiles = (v: number[], x: number, y: number, w: number, h: number, ratio: n
   const f = sum / all, a = v.slice(0, k), z = v.slice(k)
   return w * ratio >= h ? [...tiles(a, x, y, w * f, h, ratio, at), ...tiles(z, x + w * f, y, w * (1 - f), h, ratio, at + k)] : [...tiles(a, x, y, w, h * f, ratio, at), ...tiles(z, x, y + h * f, w, h * (1 - f), ratio, at + k)]
 }
-// Shares of a total. Radial: equal angles, the length shows the amount. Ring: the angle shows the amount.
-function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; view: string; cur: string; fill?: boolean; names?: boolean }) {
+// Shares of a total with the names beside the parts. Radial: equal angles, the area shows the amount. Ring: the angle shows the amount.
+function Shares({ rows: all, view, cur, fill }: { rows: SpendingRow[]; view: string; cur: string; fill?: boolean }) {
   const ref = useRef<HTMLDivElement>(null), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const good = all.filter(x => x.amount > 0), whole = good.reduce((n, x) => n + x.amount, 0), top = view === 'tiles' ? Math.max(7, good.filter(x => x.amount >= whole * 0.008).length) : 7, rest = good.slice(top).reduce((n, x) => n + x.amount, 0), list = [...good.slice(0, top), ...(rest ? [{ id: 'rest', name: 'All others', amount: rest }] : [])], total = Math.max(1, list.reduce((n, x) => n + x.amount, 0)), part = (x: SpendingRow) => { const p = x.amount / total * 100; return p < 1 ? '<1%' : `${Math.round(p)}%` }
-  const h = fill ? Math.max(70, tall) : w > 620 ? 440 : 300, named = w > 480 && h > 230, x = w / 2, y = h / 2, R = Math.max(30, Math.min(h / 2 - (named ? 34 : 6), w / 2 - (named ? 165 : 6))), inner = view === 'ring' ? R * 0.58 : R * 0.22, most = Math.max(1, ...list.map(k => k.amount)), hover = (i: number) => ({ 'data-part': i, onPointerEnter: () => setAt(i), onPointerDown: () => setAt(i) })
-  let sum = 0
-  const slices = list.map((k, i) => { const a = view === 'ring' ? sum / total : i / list.length, z = view === 'ring' ? (sum += k.amount) / total : (i + 1) / list.length; return { k, i, a, z, r: view === 'ring' ? R : inner + Math.max(3, (R - inner) * k.amount / most) } })
+  const h = fill ? Math.max(70, tall) : w > 620 ? 440 : 270, x = w / 2, y = h / 2, round = view === 'ring' || view === 'radial', most = Math.max(1, ...list.map(k => k.amount)), hover = (i: number) => ({ 'data-part': i, onPointerEnter: () => setAt(i), onPointerDown: () => setAt(i) })
+  // A dominant part of the ring lies at the bottom, so the small ones have room for their names at the top
+  const hole = view === 'ring' ? 0.58 : 0.22, lead = (list[0]?.amount ?? 0) / total
+  let sum = view === 'ring' && list.length > 2 && lead > 0.35 ? 0.5 - lead / 2 : 0
+  const shape = list.map((k, i) => { const a = view === 'ring' ? sum : i / list.length, z = view === 'ring' ? (sum += k.amount / total) : (i + 1) / list.length; return { i, a, z, reach: view === 'ring' ? 1 : Math.max(hole + 0.04, Math.sqrt(hole ** 2 + (1 - hole ** 2) * k.amount / most)), name: k.name, note: part(k), long: `${part(k)}, ${money(k.amount, cur)}` } })
+  const { R, two, names } = useMemo(() => (round ? arrange(shape, w, h, matchMedia('(min-width:1000px)').matches ? 11.5 : 13) : { R: 0, two: false, names: [] }), [all, view, cur, w, h]), inner = R * hole, slices = shape.map(s => ({ ...s, k: list[s.i], r: R * s.reach }))
   useAway(ref, at !== null, () => setAt(null))
   // In a circle the direction from the center decides, so short parts are reached as well
   useGlide(ref, (cx, cy) => {
     const svg = ref.current!.querySelector('svg')
-    if (svg && slices.length) { const r = svg.getBoundingClientRect(), turn = (Math.atan2(cx - r.left - x, y - (cy - r.top)) / 2 / Math.PI + 1) % 1; return setAt(slices.find(s => turn < s.z)?.i ?? slices.length - 1) }
+    if (svg && slices.length) { const r = svg.getBoundingClientRect(), turn = (Math.atan2(cx - r.left - x, y - (cy - r.top)) / 2 / Math.PI + 1) % 1; return setAt(slices.find(s => (turn - s.a + 2) % 1 < s.z - s.a)?.i ?? slices.length - 1) }
     const e = document.elementFromPoint(cx, cy)?.closest<HTMLElement>('[data-part]')
     if (e && ref.current!.contains(e)) setAt(Number(e.dataset.part))
   })
@@ -166,11 +166,11 @@ function Shares({ rows: all, view, cur, fill, names }: { rows: SpendingRow[]; vi
     {view === 'bars' ? <div className="hbars">{list.map((k, i) => <div key={k.id} {...hover(i)}><i style={{ width: `${k.amount / most * 100}%`, background: color(i) }} /><span>{k.name}, {part(k)}</span></div>)}</div>
       : view === 'tiles' ? <div className="tiles" style={{ height: h }}>{plates.map(t => <div key={t.i} style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }} {...hover(t.i)}><span className={list[t.i].id === 'rest' ? 'rest' : t.i < 7 ? `on-s${t.i + 1}` : t.i > 13 && t.i < 21 && light(t.i) ? 'deep' : ''} style={{ background: paint(t.i) }}>{t.w * w > 5200 && t.h * h > 4000 && <><b>{list[t.i].name}</b><small>{part(list[t.i])}</small></>}</span></div>)}</div>
         : <svg width={w} height={h} role="img" aria-label={list.map(k => `${k.name} ${part(k)}`).join(', ')}>{slices.map(({ k, i, a, z, r }) => {
-          const mid = (a + z) / 2, right = mid <= 0.5, [x1, y1] = point(x, y, r + 5, mid), [x2, y2] = point(x, y, R + 12, mid), x3 = x2 + (right ? 12 : -12)
-          return <g key={k.id} {...hover(i)}><path d={sector(x, y, inner, r, a, z, list.length > 1 ? 3 : 0)} fill={color(i)} opacity={at === null || at === i ? 1 : 0.55} />{named && z - a > 0.03 && <><path d={`M${x1} ${y1}L${x2} ${y2}H${x3}`} className="lead" /><text x={x3 + (right ? 6 : -6)} y={y2} textAnchor={right ? 'start' : 'end'}><tspan className="strong">{k.name.length > 20 ? `${k.name.slice(0, 19)}...` : k.name}</tspan><tspan x={x3 + (right ? 6 : -6)} dy="1.25em">{part(k)}</tspan></text></>}</g> })}{view === 'ring' && R > 60 && <text x={x} y={y + 6} textAnchor="middle" className="strong" style={{ fontSize: Math.min(20, R / 6.2) }}>{money(total, cur)}</text>}</svg>}
+          const n = names.find(t => t.i === i)
+          return <g key={k.id} {...hover(i)}><path d={sector(x, y, inner, r, a, z, list.length > 1 ? 3 : 0)} fill={color(i)} opacity={at === null || at === i ? 1 : 0.55} />{n && <>{n.line && <path d={n.line} className="lead" />}<text x={n.x} y={n.y + (two ? -2 : 4)} textAnchor={n.right ? 'start' : 'end'}><tspan className="strong">{n.name}</tspan>{two ? <tspan x={n.x} dy="1.2em">{n.note}</tspan> : ` ${n.note}`}</text></>}</g> })}{view === 'ring' && R > 60 && <text x={x} y={y + 6} textAnchor="middle" className="strong" style={{ fontSize: Math.min(20, R / 6.2) }}>{money(total, cur)}</text>}</svg>}
     {at !== null && list[at] && spot && <div className="tip part-tip" style={{ left: left!, top: spot[1], '--x': `${spot[0] - left!}px` } as CSSProperties}><span>{list[at].name}</span><b className="num">{money(list[at].amount, cur)}</b><small>{(list[at].amount / total * 100).toFixed(1)}% of total</small></div>}
     {at !== null && list[at] && !spot && <div className="tip" style={{ left: '50%' }}><span><i style={{ background: color(at) }} />{list[at].name}<em className="num">{money(list[at].amount, cur)}, {part(list[at])}</em></span></div>}
-  </div>{names && <ul className="share-names">{list.slice(0, 6).map((k, i) => <li key={k.id}><i style={{ background: color(i) }} /><span>{k.name}</span><em className="num">{part(k)}</em></li>)}</ul>}</>
+  </div></>
 }
 
 // Smallest difference in the report on changes, in euro cents
@@ -224,9 +224,8 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
         graphic: g.length ? () => <Progress list={g} cur={cur} today={today()} brief /> : undefined, list: g.length ? <Progress list={g} cur={cur} today={today()} /> : undefined }
     }
     case 'category': {
-      const r = spending(s.data, part, from, months.at(-1)!, by), good = r.filter(x => x.amount > 0), sum = good.reduce((n, x) => n + x.amount, 0), shown = VIEWS.some(v => v[0] === view) ? view : 'radial'
-      return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, side: shown !== 'bars', flat: shown === 'bars', empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? (fill, names) => <Shares rows={good} view={shown} cur={cur} fill={fill} names={names} /> : undefined,
-        stats: good.length ? [[by === 'group' ? 'Top category group' : 'Top category', good[0].name], ['Share', `${Math.round(good[0].amount / sum * 100)}%`]] : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? tint : color) }
+      const r = spending(s.data, part, from, months.at(-1)!, by), good = r.filter(x => x.amount > 0), shown = VIEWS.some(v => v[0] === view) ? view : 'radial'
+      return { title: 'Spending by category', figure: tip(r.reduce((n, x) => n + x.amount, 0)), sub: from === months.at(-1) ? monthLabel(from) : period, grouping: true, filters: 'all', views: VIEWS, view: shown, when: from === months.at(-1) ? monthLabel(from) : period, flat: shown === 'bars', empty: good.length ? '' : 'No spending in this period.', graphic: good.length ? fill => <Shares rows={good} view={shown} cur={cur} fill={fill} /> : undefined, list: rows(by === 'group' ? 'Category groups' : 'Categories', r, cur, '', shown === 'tiles' ? tint : color) }
     }
     case 'payee': case 'income': {
       const income = report === 'income', r = byPayee(b, from, until, income ? 'income' : 'spending')
@@ -254,16 +253,20 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
       return { title: 'Runway', figure: length === null ? 'Not available yet' : `${length.toFixed(1)} months`, sub: length === null ? 'At least one full month is needed.' : `${tip(l.average)} average spending per month`, stats: length === null ? undefined : [['Money in the accounts', tip(l.cash)], [`Average spending, ${range(l.months)}`, tip(l.average)], ...(months.at(-1) === now ? [['Lasts until', length > 600 ? 'More than 50 years' : monthLabel(monthOf(addDays(today(), Math.floor(length * 30.44))))] as [string, string]] : [])],
         chart: length === null ? undefined : { ...base, area: true, axis: x => String(+x.toFixed(1)), tip: x => `${x.toFixed(1)} months`, lines: [{ name: 'Runway', color: 'var(--chart)', values: v }] } }
     }
+    case 'rates': {
+      const to = monthEnd(until) < today() ? monthEnd(until) : today(), since = !span || view === 'custom' ? `${from}-01` : monthsAgo(to, span), codes = shownCurrencies(s.data, cur)
+      return { title: 'Currency rates', figure: '', sub: `${dateLabel(since)} to ${dateLabel(to)}`, flat: true, empty: codes.length ? '' : 'No other currency selected.', graphic: codes.length ? () => <CurrencyRates codes={codes} base={cur} from={since} to={to} brief /> : undefined, list: codes.length ? <CurrencyRates codes={codes} base={cur} from={since} to={to} /> : undefined }
+    }
     case 'age': {
-      const v = ageOfMoney(b, months).map(x => x.days), d = v.at(-1)!, before = v.at(-2) ?? null, diff = d === null || before === null ? 0 : d - before
-      return { title: 'Money age', badge: diff ? [`${diff > 0 ? '+' : ''}${diff} ${Math.abs(diff) === 1 ? 'day' : 'days'}`, diff > 0 ? 'green' : 'red', `since the end of ${monthLabel(months.at(-2)!)}`] : undefined, figure: d === null ? 'Not available yet' : `${d} days`, sub: d === null ? 'Ten outflows are needed.' : 'Time between receiving and spending money', chart: d === null ? undefined : { ...base, area: true, axis: x => String(Math.round(x)), tip: x => `${x} days`, lines: [{ name: 'Money age', color: 'var(--chart)', values: v }] }, table: monthly('Money age', v, x => `${x} days`) }
+      const last = monthEnd(until) < today() ? monthEnd(until) : today(), ages = ageOfMoney(b, [...months.map(monthEnd), monthsAgo(last, 3)]).map(x => x.days), v = ages.slice(0, -1), d = v.at(-1)!, before = ages.at(-1)!, diff = d === null || before === null ? 0 : d - before
+      return { title: 'Money age', badge: diff ? [`${diff > 0 ? '+' : ''}${diff} ${Math.abs(diff) === 1 ? 'day' : 'days'}`, diff > 0 ? 'green' : 'red', 'vs 3 months ago'] : undefined, figure: d === null ? 'Not available yet' : `${d} days`, sub: d === null ? 'Ten outflows are needed.' : 'Time between receiving and spending money', chart: d === null ? undefined : { ...base, area: true, axis: x => String(Math.round(x)), tip: x => `${x} days`, lines: [{ name: 'Money age', color: 'var(--chart)', values: v }] }, table: monthly('Money age', v, x => `${x} days`) }
     }
   }
 }
 
 // In the first week of a month there is little to compare, so the report on changes opens with the month before
 const opening = (r: Report) => (r === 'changed' && Number(today().slice(8)) < 8 ? addMonths(monthOf(today()), -1) : monthOf(today()))
-const GROUPING: [By, string][] = [['group', 'Groups'], ['category', 'Categories']], SPANS = [6, 12, 24], CUSTOM = -1
+const GROUPING: [By, string][] = [['group', 'Groups'], ['category', 'Categories']], SPANS = [6, 12, 24], RATE_SPANS = [1, 3, 6, 12, 24, 60], CUSTOM = -1, spanLabel = (n: number) => (n === 1 ? '1 month' : n === 60 ? '5 years' : `${n} months`)
 // Start and end month of a custom period. A start after the end moves the end along, and the other way around.
 function CustomPeriod({ from, to, first, onChange }: { from: string; to: string; first: string; onChange: (v: { from: string; to: string }) => void }) {
   const all = monthRange(first, monthOf(today())).reverse(), field = (label: string, value: string, set: (v: string) => void) => <select aria-label={label} value={value} onChange={e => set(e.target.value)}>{all.map(m => <option key={m} value={m}>{short(m)}</option>)}</select>
@@ -287,31 +290,32 @@ function Filter({ name, parts, hidden, onChange }: { name: string; parts: { name
 
 // The overview shows the dashboard, the reports show one report at a time
 export function Reports({ overview, onReport, onBudget }: { overview: boolean; onReport: () => void; onBudget: () => void }) {
-  const s = useStore(), now = monthOf(today()), [picked, setReport] = useState<Report>('trends'), report = overview ? 'dashboard' as const : picked, [open, setOpen] = useState(false), [views, setViews] = useState<Record<string, string>>({ category: 'radial', worth: 'columns', changed: 'average' }), view = views[picked] ?? '', setView = (v: string, r: string = picked) => setViews(x => ({ ...x, [r]: v })), [spans, setSpans] = useState({ other: 12, category: 1 }), scope = report === 'category' ? 'category' as const : 'other' as const, choice = spans[scope], setSpan = (n: number, k = scope as string) => setSpans(x => ({ ...x, [k]: n })), [single, setSingle] = useState(now), [custom, setCustom] = useState({ other: { from: now, to: now }, category: { from: now, to: now } }), [month, setMonth] = useState(now), [by, setBy] = useState<By>('group'), [edit, setEdit] = useState(false), [add, setAdd] = useState(false), list = useOutside(open, () => setOpen(false)), [hidden, setHidden] = useState<Hidden>({ categories: new Set(), accounts: new Set() }), [path, setPath] = useState<Focus[]>([])
+  const s = useStore(), now = monthOf(today()), [picked, setReport] = useState<Report>('trends'), report = overview ? 'dashboard' as const : picked, [open, setOpen] = useState(false), [views, setViews] = useState<Record<string, string>>({ category: 'radial', worth: 'columns', changed: 'average' }), view = views[picked] ?? '', setView = (v: string, r: string = picked) => setViews(x => ({ ...x, [r]: v })), [spans, setSpans] = useState({ other: 12, category: 1, rates: 12 }), scope = report === 'category' || report === 'rates' ? report : 'other' as const, choice = spans[scope], setSpan = (n: number, k = scope as string) => setSpans(x => ({ ...x, [k]: n })), [single, setSingle] = useState(now), [custom, setCustom] = useState({ other: { from: now, to: now }, category: { from: now, to: now }, rates: { from: now, to: now } }), [month, setMonth] = useState(now), [by, setBy] = useState<By>('group'), [edit, setEdit] = useState(false), [add, setAdd] = useState(false), list = useOutside(open, () => setOpen(false)), [hidden, setHidden] = useState<Hidden>({ categories: new Set(), accounts: new Set() }), [path, setPath] = useState<Focus[]>([])
   // The arrows move single months only. Longer periods end with the current month or have a chosen start and end.
-  const first = s.budget().first < now ? s.budget().first : now, own = custom[scope], until = choice === CUSTOM ? own.to : choice === 1 ? single : now, span = choice === CUSTOM ? monthRange(own.from, own.to).length : choice
+  const first = report === 'rates' ? addMonths(now, -240) : s.budget().first < now ? s.budget().first : now, own = custom[scope], until = choice === CUSTOM ? own.to : choice === 1 && scope !== 'rates' ? single : now, span = choice === CUSTOM ? monthRange(own.from, own.to).length : choice
   const choose = (n: number) => { if (n === CUSTOM) { const start = span ? addMonths(until, 1 - span) : first; setCustom({ ...custom, [scope]: { from: start < first ? first : start, to: until < first ? first : until } }) } setSpan(n); setSingle(now) }
-  const show = (r: Report) => { setReport(r); setPath([]); setOpen(false); setEdit(false); setSingle(now); setMonth(opening(r)) }, [name, icon] = REPORTS[picked], c = report === 'dashboard' ? null : content(s, report, span, month, by, until, hidden, view, path.at(-1))
+  const show = (r: Report) => { setReport(r); setPath([]); setOpen(false); setEdit(false); setSingle(now); setMonth(opening(r)) }, [name, icon] = REPORTS[picked], c = report === 'dashboard' ? null : content(s, report, span, month, by, until, hidden, report === 'rates' && choice === CUSTOM ? 'custom' : view, path.at(-1))
   const groups = useMemo(() => [...live(s.data.group).sort(bySort).map(g => ({ name: g.name, items: live(s.data.category).filter(x => x.groupId === g.id).sort(bySort) })), { name: '', items: [{ id: '', name: 'Without category' }] }], [s.version]), accounts = live(s.data.account).filter(a => c?.filters !== 'all' || a.kind !== 'tracking').sort(bySort)
-  const pick = (r: Report) => { onReport(); show(r); toTop() }, sheet = useRef<HTMLElement>(null), ui = useUi()
+  const pick = (r: Report) => { onReport(); show(r); toTop() }, sheet = useRef<HTMLElement>(null), ui = useUi(), [, redraw] = useState(0)
+  const cur = s.budget().currency, used = report === 'rates' ? usedCurrencies(s.data).filter(x => x !== cur) : [], item = (id: string) => ({ id, name: `${id}, ${CURRENCIES[id]}` })
   return (
     <main className="reports">
       {overview && <Snapshot onBudget={onBudget} onReport={pick} tools={<><button className="tool text" onClick={() => setAdd(true)}><Icon name="plus" />Add widget</button><button className={`tool text ${edit ? 'on' : ''}`} onClick={() => setEdit(!edit)}><Icon name={edit ? 'check' : 'gear'} />{edit ? 'Done' : 'Edit'}</button></>} />}
       {!overview && <div className="toolbar"><div className="picker" ref={list}><button className="pick" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={icon} /><b>{name}</b><Icon name="updown" /></button>
         {open && <ul role="listbox" aria-label="Report">{(Object.entries(REPORTS) as [Report, readonly [string, string]][]).map(([r, [label, i]]) => <li key={r} role="option" aria-selected={r === report}><button onClick={() => show(r)}><Icon name={i} />{label}{r === report && <Icon name="check" />}</button></li>)}</ul>}</div>
-        {c && !c.monthly && !c.timeless && choice === 1 && <div className="range"><button aria-label="Earlier month" onClick={() => setSingle(addMonths(single, -1))}><Icon name="left" /></button><span>{short(single)}</span><button aria-label="Later month" disabled={single >= now} onClick={() => setSingle(addMonths(single, 1))}><Icon name="right" /></button></div>}
-        {c && !c.timeless ? !c.monthly || c.chart ? <select id="span" className="tool-select" aria-label="Period" value={choice} onChange={e => choose(Number(e.target.value))}>{report === 'category' && <option value={1}>1 month</option>}{SPANS.map(n => <option key={n} value={n}>{n} months</option>)}<option value={0}>All dates</option><option value={CUSTOM}>Custom</option></select> : null
+        {c && !c.monthly && !c.timeless && choice === 1 && report !== 'rates' && <div className="range"><button aria-label="Earlier month" onClick={() => setSingle(addMonths(single, -1))}><Icon name="left" /></button><span>{short(single)}</span><button aria-label="Later month" disabled={single >= now} onClick={() => setSingle(addMonths(single, 1))}><Icon name="right" /></button></div>}
+        {c && !c.timeless ? !c.monthly || c.chart ? <select id="span" className="tool-select" aria-label="Period" value={choice} onChange={e => choose(Number(e.target.value))}>{report === 'category' && <option value={1}>1 month</option>}{(report === 'rates' ? RATE_SPANS : SPANS).map(n => <option key={n} value={n}>{spanLabel(n)}</option>)}<option value={0}>All dates</option><option value={CUSTOM}>Custom</option></select> : null
           : null}
         {c && !c.timeless && (!c.monthly || c.chart) && choice === CUSTOM && <CustomPeriod {...own} first={first} onChange={v => setCustom({ ...custom, [scope]: v })} />}
+        {report === 'rates' && <Filter name="currencies" parts={[{ name: 'In this budget', items: used.map(item) }, { name: 'Others', items: Object.keys(CURRENCIES).filter(x => x !== cur && !used.includes(x)).map(item) }]} hidden={new Set(Object.keys(CURRENCIES).filter(x => !shownCurrencies(s.data, cur).includes(x)))} onChange={h => { keepSelection({ add: Object.keys(CURRENCIES).filter(x => !h.has(x) && !used.includes(x) && x !== cur), hide: used.filter(x => h.has(x)) }); redraw(n => n + 1) }} />}
         {c?.filters === 'all' && <Filter name="categories" parts={groups} hidden={hidden.categories} onChange={categories => setHidden({ ...hidden, categories })} />}{c?.filters && <Filter name="accounts" parts={[{ name: '', items: accounts }]} hidden={hidden.accounts} onChange={v => setHidden({ ...hidden, accounts: v })} />}</div>}
       {!c ? <Dashboard edit={edit} adding={add} closeAdd={() => setAdd(false)} onOpen={(r, w) => { onReport(); show(r); if (r !== 'category') setSpan(w.span, 'other'); if (r === 'worth') setView(w.view ?? 'columns', r); if (r === 'category') setView(w.view ?? 'radial', r); if (r === 'changed') setView(w.view ?? 'average', r); setBy(w.by ?? 'group'); toTop() }} /> : <>
-        <section ref={sheet} className={`report ${c.side ? 'with-side' : ''} ${c.flat ? 'flat' : ''}`}><div>
-          <div className="report-title">{path.length && c.focus ? <h2 className="crumbs"><button onClick={() => setPath([])}>{c.title}</button>{path.map((f, i) => <span key={i}><Icon name="right" />{i < path.length - 1 ? <button onClick={() => setPath(path.slice(0, i + 1))}>{f.name}</button> : f.name}</span>)}</h2> : <h2>{c.title}</h2>}{c.grouping && !(path.length && c.focus) && <Segments label="Group by" value={by} onChange={setBy} options={GROUPING} />}{c.modes && <Segments label="Compare with" value={c.view ?? ''} onChange={v => setView(v)} options={c.modes} />}{c.views && <Views views={c.views} value={c.view} onChange={v => setView(v)} />}{!c.empty && <button className="icon-button picture" aria-label="Save as image" title="Save as image" onClick={() => savePicture(sheet.current!, `${c.title.toLowerCase().replace(/\W+/g, '-')}-${c.monthly ? month : until}`).catch(e => ui.toast(`The image could not be saved. ${(e as Error).message}`))}><Icon name="save" /></button>}</div>{c.caption && <p className="sub">{c.caption}</p>}{c.label ? <div className="headline"><div><p className="sub">{c.label}</p><p className="figure num">{c.figure}</p></div>{c.stats?.map(([k, v]) => <div key={k}><p className="sub">{k}</p><p className="figure num">{v}</p></div>)}</div> : <p className={`figure num ${c.tone ?? ''}`}>{c.figure}</p>}{(!c.chart || c.side || c.caption) && report !== 'runway' && <p className="sub">{c.sub}</p>}
+        <section ref={sheet} className={`report ${c.flat ? 'flat' : ''}`}><div>
+          <div className="report-title">{path.length && c.focus ? <h2 className="crumbs"><button onClick={() => setPath([])}>{c.title}</button>{path.map((f, i) => <span key={i}><Icon name="right" />{i < path.length - 1 ? <button onClick={() => setPath(path.slice(0, i + 1))}>{f.name}</button> : f.name}</span>)}</h2> : <h2>{c.title}</h2>}{c.grouping && !(path.length && c.focus) && <Segments label="Group by" value={by} onChange={setBy} options={GROUPING} />}{c.modes && <Segments label="Compare with" value={c.view ?? ''} onChange={v => setView(v)} options={c.modes} />}{c.views && <Views views={c.views} value={c.view} onChange={v => setView(v)} />}{!c.empty && <button className="icon-button picture" aria-label="Save as image" title="Save as image" onClick={() => savePicture(sheet.current!, `${c.title.toLowerCase().replace(/\W+/g, '-')}-${c.monthly ? month : until}`).catch(e => ui.toast(`The image could not be saved. ${(e as Error).message}`))}><Icon name="save" /></button>}</div>{c.caption && <p className="sub">{c.caption}</p>}{c.label ? <div className="headline"><div><p className="sub">{c.label}</p><p className="figure num">{c.figure}</p></div>{c.stats?.map(([k, v]) => <div key={k}><p className="sub">{k}</p><p className="figure num">{v}</p></div>)}</div> : c.figure && <p className={`figure num ${c.tone ?? ''}`}>{c.figure}</p>}{(!c.chart || c.caption) && report !== 'runway' && <p className="sub">{c.sub}</p>}
           {c.badge && <p className="sub"><em className={`badge-text ${c.badge[1]}`}>{c.badge[0]}</em> {c.badge[2]}</p>}
           {c.monthly && <div className="stepper"><button className="icon-button" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button><b>{monthLabel(month)}</b><button className="icon-button" aria-label="Next month" disabled={month >= now} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button></div>}
-          {c.stats && !c.side && !c.label && <div className={`figures ${c.caption ? 'even' : ''}`}>{c.stats.map(([k, v, t, mark]) => <div key={k}><small>{mark && <i style={{ background: mark }} />}{k}</small><b className={`num ${t ?? ''}`}>{v}</b></div>)}</div>}{c.empty && <p className="empty">{c.empty}</p>}{c.flat ? c.list : c.graphic?.(false)}{c.chart && <Chart {...c.chart} onPick={c.focus && (id => setPath([...path, c.focus!(id)]))} />}</div>
-          {c.side && <div className="report-side">{c.stats && <div className="top-part"><small>{c.stats[0][0]}</small><b>{c.stats[0][1]}</b><small>{c.stats[1][1]} of the spending</small></div>}{c.list}</div>}</section>
-        <div className="report-tables">{c.table && <section className="report">{c.table}</section>}{c.list && !c.side && !c.focus && !c.flat && report !== 'balances' && <section className="report">{c.list}</section>}</div></>}
+          {c.stats && !c.label && <div className={`figures ${c.caption ? 'even' : ''}`}>{c.stats.map(([k, v, t, mark]) => <div key={k}><small>{mark && <i style={{ background: mark }} />}{k}</small><b className={`num ${t ?? ''}`}>{v}</b></div>)}</div>}{c.empty && <p className="empty">{c.empty}</p>}{c.flat ? c.list : c.graphic?.(false)}{c.chart && <Chart {...c.chart} onPick={c.focus && (id => setPath([...path, c.focus!(id)]))} />}</div></section>
+        <div className="report-tables">{c.table && <section className="report">{c.table}</section>}{c.list && !c.focus && !c.flat && report !== 'balances' && report !== 'category' && <section className="report">{c.list}</section>}</div></>}
     </main>
   )
 }
@@ -335,7 +339,7 @@ const THIRD = 4 / 3, START: Omit<Widget, 'id'>[] = [
 const WIDTHS: [number, string][] = [[1, '1/4'], [THIRD, '1/3'], [2, '1/2'], [2 * THIRD, '2/3'], [3, '3/4'], [4, 'Full']], step = (w: number) => WIDTHS.reduce((n, x, i) => (Math.abs(x[0] - w) < Math.abs(WIDTHS[n][0] - w) ? i : n), 0)
 const PARTS: [Widget['part'], string][] = [['figure', 'Figure'], ['chart', 'Chart'], ['list', 'List']]
 // A figure in a widget of more than one row leaves room for the chart, so the chart is shown as well
-const partOf = (w: { part: Widget['part']; h: number }, c: Content) => (w.part === 'figure' && w.h > 1 && (c.chart || c.graphic) ? 'chart' : w.part)
+const partOf = (w: { part: Widget['part']; h: number }, c: Content) => (!c.figure || (w.part === 'figure' && w.h > 1 && (c.chart || c.graphic)) ? 'chart' : w.part)
 const SIZES = { figure: { w: 1, h: 1 }, chart: { w: 2, h: 3 }, list: { w: 1, h: 3 } }, MAX_H = 6, within = (v: number, max: number) => Math.min(max, Math.max(1, v))
 const START_LIST: Widget[] = START.map((w, i) => ({ ...w, id: `start-${i}` })), spare = new Map<string, string>()
 // Every device has its own layout per budget. Without one, the layout from the time when all devices shared it applies.
@@ -381,8 +385,8 @@ function Dashboard({ edit, adding, closeAdd, onOpen }: { edit: boolean; adding: 
         const r = w.report as Report, c = content(s, r, r === 'category' ? 1 : w.span, opening(r), w.by ?? 'group', now, undefined, w.view), part = partOf(w, c)
         return <section key={w.id} data-id={w.id} className={`widget ${w.w > 1 ? 'broad' : ''} ${w.id === held ? 'held' : ''}`} style={{ gridRowEnd: `span ${w.h}`, '--span': Math.round(WIDTHS[step(w.w)][0] * 3) } as CSSProperties}>
           <header><button className="widget-title" onClick={() => edit ? setOptions(w.id) : onOpen(r, w)}>{c.title}</button><button className="icon-button" aria-label={`Options for ${c.title}`} onClick={() => setOptions(w.id)}><Icon name="dots" /></button></header>
-          {part === 'chart' && c.side && <p className="sub">{c.sub}</p>}{part !== 'list' && !(part === 'chart' && c.view === 'ring' && w.h > 3) && <p className={`figure num ${c.tone ?? ''}`}>{c.figure}{part === 'chart' && (c.label ?? c.when) && <small>{c.label ?? c.when}</small>}</p>}{part === 'chart' && c.badge && <p className="sub"><em className={`badge-text ${c.badge[1]}`}>{c.badge[0]}</em> {c.badge[2]}</p>}{part === 'figure' && (c.label ?? c.caption ?? c.sub) && <p className="sub">{c.label ?? c.caption ?? c.sub}</p>}
-          {part === 'chart' && <div className="widget-body">{c.empty && <p className="empty">{c.empty}</p>}{c.graphic?.(true, w.h > 3) || (c.chart && <Chart {...c.chart} fill />)}</div>}
+          {part !== 'list' && c.figure && !(part === 'chart' && c.view === 'ring' && w.h > 3) && <p className={`figure num ${c.tone ?? ''}`}>{c.figure}{part === 'chart' && (c.label ?? c.when) && <small>{c.label ?? c.when}</small>}</p>}{part === 'chart' && (!c.figure || (c.view === 'ring' && w.h > 3)) && c.sub && <p className="sub">{c.sub}</p>}{part === 'chart' && c.badge && <p className="sub"><em className={`badge-text ${c.badge[1]}`}>{c.badge[0]}</em> {c.badge[2]}</p>}{part === 'figure' && (c.label ?? c.caption ?? c.sub) && <p className="sub">{c.label ?? c.caption ?? c.sub}</p>}
+          {part === 'chart' && <div className="widget-body">{c.empty && <p className="empty">{c.empty}</p>}{c.graphic?.(true) || (c.chart && <Chart {...c.chart} fill />)}</div>}
           {part === 'list' && <div className="widget-body scroll">{c.empty && <p className="empty">{c.empty}</p>}{c.list ?? c.table}</div>}
           {edit && <><i className="widget-drag" aria-hidden="true" onPointerDown={e => drag(e, w.id)} /><i className="widget-size" aria-hidden="true" onPointerDown={e => resize(e, w.id)} /></>}
         </section> })}</div>

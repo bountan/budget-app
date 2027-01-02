@@ -120,6 +120,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 - Reports cover 6, 12 or 24 months or all dates. The arrows move the period. Spending trends, spending by category and net worth can be limited to categories or accounts.
 - "Runway" is the money in the budget accounts (without tracking accounts) divided by the average spending of the up to twelve full months before. The curve shows it for the end of each month up to the present one.
 - "Fixed costs" lists planned payments and payments that return regularly in past entries. Each one is set to fixed, subscription or variable there, or ignored. The selection is synced and has no effect on categories. Payments for several months are spread over the months they pay for. A yearly payment is found after the second one.
+- "Currency rates" shows the daily ECB rate of every currency in the budget as a line, in the budget currency, for 1 month to 5 years, all dates or a custom period. Other currencies can be added in the currency list. These rates are loaded when the report opens and are not stored. Periods above about two years use weekly rates.
 - "What changed" compares one month with the average of the 6 months before or with the same month of the previous year. Fixed costs and subscriptions are compared with their expected amount. Differences below 0.5 percent of the spending are left out.
 - "Goal progress" shows the month in which each goal with an amount to reach is complete, based on the average amount budgeted in the last 3 full months.
 
