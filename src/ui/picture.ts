@@ -20,7 +20,7 @@ const paint = (e: Element, key: 'fill' | 'stroke' | 'stop', css: string, opacity
 
 // Distance from the top of a text box to its baseline
 const rise = (s: CSSStyleDeclaration) => { pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return pen.measureText('x').fontBoundingBoxAscent }
-const family = (s: CSSStyleDeclaration) => `${s.fontFamily.split(',')[0].replace(/["']/g, '')}, Figtree, Helvetica, Arial, sans-serif`
+const family = (s: CSSStyleDeclaration) => `${s.fontFamily.split(',')[0].replace(/["']/g, '')}, Figtree, Concealed, Helvetica, Arial, sans-serif`
 const font = (e: Element, s: CSSStyleDeclaration) => { e.setAttribute('font-family', family(s)); e.setAttribute('font-size', n(parseFloat(s.fontSize))); e.setAttribute('font-weight', s.fontWeight); if (parseFloat(s.letterSpacing)) e.setAttribute('letter-spacing', n(parseFloat(s.letterSpacing))); if (s.fontVariantNumeric !== 'normal') e.setAttribute('style', `font-variant-numeric:${s.fontVariantNumeric}`) }
 
 // Charts and signs keep their shapes. Styles from rules and variables become attributes.

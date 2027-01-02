@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { dateLabel } from '../core/dates'
 import { FileKind, ImportRow, decode, fileKind, guessMapping, importChanges, matchRows, openingShift, parseCsv, readCamt, readCsv, readOfx, readQif } from '../core/import'
-import { money } from '../core/money'
+import { money } from './amounts'
 import { Account, CsvMapping } from '../core/types'
 import { Change, newTxId } from '../data/store'
 import { CategorySelect, Field, Sheet, useStore, useUi } from './kit'

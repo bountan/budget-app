@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { convert } from '../core/budget'
 import { monthOf, today } from '../core/dates'
-import { MAIN, currencyLabel, money } from '../core/money'
+import { MAIN, currencyLabel } from '../core/money'
+import { money, useConcealed } from './amounts'
 import { Account, Schedule, Tx, bySort, live } from '../core/types'
 import { Approval } from '../data/bank'
 import { Change, store } from '../data/store'
@@ -14,13 +15,15 @@ import { Reports } from './Reports'
 import { Page, Settings } from './Settings'
 import { TxList, TxSheet, useReview } from './Transactions'
 import { toTop } from './viewport'
-import { Field, Icon, Notice, UiContext, useServices, useStore, useWide, touchPad } from './kit'
+import { Conceal, Field, Icon, Notice, UiContext, useServices, useStore, useWide, touchPad } from './kit'
 import { Keypad } from './Keypad'
 
 type Tab = 'budget' | 'transactions' | 'reports' | 'accounts'
 const TABS: [Tab, string, string][] = [['budget', 'Budget', 'budget'], ['transactions', 'All transactions', 'transactions'], ['reports', 'Reports', 'reports']]
 
 export function App({ approval, notice }: { approval?: Approval | null; notice?: string }) {
+  // Hiding amounts draws every page again
+  useConcealed()
   const s = useStore(), wide = useWide(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] | (() => void) } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[] | (() => void), kind?: Notice) => { const narrow = !matchMedia('(min-width:1000px)').matches; if (narrow && (kind === 'edit' || (undo && !kind))) return; setToast({ text, undo: narrow && kind === 'note' ? undefined : undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
@@ -57,7 +60,7 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
             {!wide && <div className="apart"><button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button></div>}</div>
           {wide && <div className="rail-accounts"><div className="rail-head"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button></div>
             {sections.filter(x => x[1].length).map(([title, list]) => <div key={title}><button className="rail-group" aria-expanded={!folded.includes(title)} onClick={() => fold(title)}><Icon name={folded.includes(title) ? 'right' : 'down'} /><span>{title}{title === 'Closed' ? ` (${list.length})` : ''}</span><span className="num">{money(value(list), b.currency)}</span></button>{!folded.includes(title) && list.map(a => <button key={a.id} aria-current={tab === 'accounts' && account === a.id ? 'page' : undefined} onClick={() => go('accounts', a.id)}><span className="name">{a.name}</span><span className="num">{money(b.balances.get(a.id) ?? 0, a.currency)}</span></button>)}</div>)}</div>}
-          {(wide || services) && <div className="rail-end">{!wide && <span className="gap" />}{services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}{wide && <span className="gap" />}{wide && <button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button>}</div>}
+          <div className="rail-end">{!wide && <><span className="gap" /><Conceal /></>}{services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}{wide && <><span className="gap" /><Conceal /></>}{wide && <button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button>}</div>
         </nav>
         <div className="view">
           {waiting > 0 && (wide || tab === 'transactions') && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><Icon name="alert" /><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}

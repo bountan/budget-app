@@ -34,6 +34,11 @@ export function apply(v = scheme(), mode = appearance()) {
   root.style.setProperty('--hue', hue.toFixed(1)); root.style.setProperty('--chroma', Math.min(chroma, 0.17).toFixed(3))
   root.style.setProperty('--ground-hue', v.ground === 'tinted' ? hue.toFixed(1) : '70'); root.style.setProperty('--ground', v.ground === 'neutral' ? '0' : v.ground === 'tinted' ? String(Math.min(0.012, chroma)) : '0.004')
   if (v.side) { const side = sideOf(v.side, mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)); root.dataset.side = side.text; root.style.setProperty('--rail', side.color) } else { delete root.dataset.side; root.style.removeProperty('--rail') }
+  // The circle behind the sign for hidden amounts has the color of the other icons. Palettes of fonts take no variables, so it is written out.
+  const probe = document.body.appendChild(document.createElement('i')), pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')
+  probe.style.color = 'var(--crown)'; if (pen) { pen.fillStyle = getComputedStyle(probe).color; pen.fillRect(0, 0, 1, 1) }
+  const [r, g, b, a] = pen?.getImageData(0, 0, 1, 1).data ?? [158, 176, 201, 173], sheet = document.getElementById('sign-color') ?? document.head.appendChild(Object.assign(document.createElement('style'), { id: 'sign-color' })); probe.remove()
+  sheet.textContent = `@font-palette-values --sign{font-family:"Concealed";override-colors:0 rgba(${r},${g},${b},${(a / 255).toFixed(2)})}`
   // The bar of the browser or the installed app takes the background color
   const color = getComputedStyle(document.body).backgroundColor
   document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.setAttribute('content', color); m.removeAttribute('media') })
