@@ -7,6 +7,14 @@ export const SCHEMES: [string, string][] = [['Slate', '#4a5b6d'], ['Plum', '#726
 export const PLAIN = SCHEMES[0][1]
 const KEY = 'budget-appearance', COLORS = 'budget-scheme', read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, keep = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* The choice then lasts until the app is closed */ } }
 
+// Text size on wide screens from -1, smaller, to 1, larger. The style sheets multiply their font sizes by the scale.
+const TEXT = 'budget-text'
+export const textSize = () => Math.max(-1, Math.min(1, Number(read(TEXT)) || 0))
+const scaleOf = (v: number) => 1 + v * (v < 0 ? .08 : .15), showText = (v: number) => document.documentElement.style.setProperty('--text-size', String(scaleOf(v)))
+export const textScale = () => (matchMedia('(min-width:1000px)').matches ? scaleOf(textSize()) : 1)
+export const setTextSize = (v: number) => { keep(TEXT, String(v)); showText(v) }
+showText(textSize())
+
 export const appearance = (): Appearance => { const v = read(KEY); return v === 'light' || v === 'dark' ? v : 'system' }
 export const setAppearance = (v: Appearance) => { keep(KEY, v); apply() }
 // A stored side bar color counts for the whole scheme. A stored color without one keeps its plain side bar.

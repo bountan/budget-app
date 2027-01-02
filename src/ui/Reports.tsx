@@ -19,6 +19,7 @@ import { arrange } from './names'
 import { scale } from './scale'
 import { savePicture } from './picture'
 import { AGAINST, CostList, Differences, Progress } from './Insights'
+import { textScale } from './theme'
 import { Field, Icon, Segments, Sheet, isWide, useServices, useStore, useUi, useWide } from './kit'
 
 const range = (m: string[]) => (m.length > 1 ? `${short(m[0])} - ${short(m.at(-1)!)}` : m.map(short).join(''))
@@ -43,8 +44,8 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   const side = (i: number, s: 1 | -1) => bars.reduce((n, b) => { const v = Math.max(0, s * (b.values[i] ?? 0)); return n + v }, 0), dots = lines.flatMap(l => l.values).filter((v): v is number => v !== null)
   const low = Math.min(0, ...dots, ...months.map((_, i) => -side(i, -1))), high = Math.max(0, ...dots, ...months.map((_, i) => side(i, 1))), steps = scale(low, high, fill && tall < 170 ? 3 : fill || w < 620 ? 4 : 6)
   // On phones the chart ends with the highest and lowest value instead of the next step of the axis
-  const phone = !useWide(), inner = steps.filter(t => t >= low && t <= high), tight = phone && inner.length > 1, ticks = tight ? inner : steps, min = tight ? low : ticks[0], max = tight ? high : ticks.at(-1)!
-  const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.ceil(Math.max(...labels.map(l => breadth(l, phone ? 13 : 11.5)))) + (phone ? 10 : 16), top = phone ? 8 : 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
+  const phone = !useWide(), scaled = textScale(), inner = steps.filter(t => t >= low && t <= high), tight = phone && inner.length > 1, ticks = tight ? inner : steps, min = tight ? low : ticks[0], max = tight ? high : ticks.at(-1)!
+  const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.ceil(Math.max(...labels.map(l => breadth(l, phone ? 13 : 11.5 * scaled)))) + (phone ? 10 : 16), top = phone ? 8 : 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
   const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2.5 : 4.2) : band < 40 ? 5 : 7.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill && !plain, sections = bars.length > 0
   // A long legend only names the six largest parts and the combined rest. The note names every part.
   const keys = (bars.length ? [...bars].reverse() : lines).filter((s, i, l) => l.length <= 8 || i < 6 || s.id === 'rest')
@@ -154,7 +155,7 @@ function Shares({ rows: all, view, cur, fill }: { rows: SpendingRow[]; view: str
   const hole = view === 'ring' ? 0.58 : 0.22, lead = (list[0]?.amount ?? 0) / total
   let sum = view === 'ring' && list.length > 2 && lead > 0.35 ? 0.5 - lead / 2 : 0
   const shape = list.map((k, i) => { const a = view === 'ring' ? sum : i / list.length, z = view === 'ring' ? (sum += k.amount / total) : (i + 1) / list.length; return { i, a, z, reach: view === 'ring' ? 1 : Math.max(hole + 0.04, Math.sqrt(hole ** 2 + (1 - hole ** 2) * k.amount / most)), name: k.name, note: part(k), long: `${part(k)}, ${money(k.amount, cur)}` } })
-  const { R, two, names } = useMemo(() => (round ? arrange(shape, w, h, matchMedia('(min-width:1000px)').matches ? 11.5 : 13) : { R: 0, two: false, names: [] }), [all, view, cur, w, h, concealed()]), inner = R * hole, slices = shape.map(s => ({ ...s, k: list[s.i], r: R * s.reach }))
+  const { R, two, names } = useMemo(() => (round ? arrange(shape, w, h, isWide() ? 11.5 * textScale() : 13) : { R: 0, two: false, names: [] }), [all, view, cur, w, h, concealed(), textScale()]), inner = R * hole, slices = shape.map(s => ({ ...s, k: list[s.i], r: R * s.reach }))
   useAway(ref, at !== null, () => setAt(null))
   // In a circle the direction from the center decides, so short parts are reached as well
   useGlide(ref, (cx, cy) => {

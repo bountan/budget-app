@@ -61,3 +61,5 @@ dd .link.num{display:inline-block;color:inherit;font-weight:inherit;border-botto
 :root:not([data-keys]) :is(:focus,:focus-visible,:focus-within):not(.held){outline:none!important}
 :root:not([data-keys]) :is(.sheet:not(.page) :is(input:not([type=checkbox],[type=range],[type=search],.cell),select,textarea):focus,.sheet:not(.page) .amount:focus-within,.page .rows .field:focus-within,.tool-select:focus,.toolbar .tag-pick input:focus){box-shadow:0 1px 0 var(--ink)}
 :root:not([data-keys]) .amount input:focus{box-shadow:none!important}
+/* Fields of the entry form show the strong line with the Tab key too, because a ring would cover their names */
+:root:root:root .page .rows .field :is(input,select,textarea):is(:focus,:focus-visible){outline:none!important}:root:root:root .page .rows .field:focus-within{box-shadow:0 1px 0 var(--ink)}

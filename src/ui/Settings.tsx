@@ -1,5 +1,5 @@
 // Currency, sync, migration, payee rules and backup.
-import { useEffect, useMemo, useState } from 'react'
+import { CSSProperties, useEffect, useMemo, useState } from 'react'
 import { dateLabel, today } from '../core/dates'
 import { decode } from '../core/import'
 import { MAIN, currencyLabel, group } from '../core/money'
@@ -15,7 +15,7 @@ import { budgetTables, toWorkbook } from '../core/workbook'
 import { isZip, unzip } from '../core/zip'
 import { loadPlan, loadPlans } from '../data/ynabapi'
 import { Change, newId, newTxId } from '../data/store'
-import { PLAIN, SCHEMES, appearance, scheme, setAppearance, setScheme, sideOf } from './theme'
+import { PLAIN, SCHEMES, appearance, scheme, setAppearance, setScheme, setTextSize, sideOf, textSize } from './theme'
 import { ICONS, SEASONS, Season, seasonOf, icon, iconPage, iconUrl, setIcon } from './icons'
 import { BankPage, bankLabel } from './Bank'
 import { BudgetsPage } from './Budgets'
@@ -24,14 +24,14 @@ import { TagsPage } from './Tags'
 import { LockPage, lockLabel } from './Lock'
 import { Backend } from '../data/backend'
 import { Backup, OwnData } from '../data/sync'
-import { CategorySelect, Conceal, Field, Icon, PayeeField, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
+import { CategorySelect, Conceal, Field, Icon, PayeeField, Segments, Services, Sheet, saveFile, useServices, useStore, useUi, useWide } from './kit'
 
 declare const __BUILT__: string
 export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank' | 'budgets' | 'tags'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () => void; onAccount: () => void; start?: Page }) {
-  const s = useStore(), sv = useServices(), b = s.budget(), [mode, setMode] = useState(appearance()), [look, setLook] = useState(scheme()), [page, setPage] = useState<Page>(start), used = [...new Set(live(s.data.account).map(a => a.currency))].filter(c => c !== b.currency), sync = sv?.sync.state
+  const s = useStore(), sv = useServices(), b = s.budget(), [mode, setMode] = useState(appearance()), wide = useWide(), [size, setSize] = useState(textSize), [look, setLook] = useState(scheme()), [page, setPage] = useState<Page>(start), used = [...new Set(live(s.data.account).map(a => a.currency))].filter(c => c !== b.currency), sync = sv?.sync.state
   const link = (p: Page, title: string, text = '') => <li><button onClick={() => setPage(p)}><span className="name">{title}{text && <small>{text}</small>}</span><Icon name="right" /></button></li>
   const plain = !look.side && look.color === PLAIN, own = !plain && !SCHEMES.some(x => x[1] === look.side)
   const pick = (p: Partial<typeof look>) => { const v = { ...look, ...p }; setLook(v); setScheme(v) }
@@ -46,6 +46,7 @@ export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () =
       {used.length > 0 && <><h3>{s.preview ? 'Sample exchange rates' : 'Exchange rates'}</h3><dl>{used.map(c => { const day = [s.rates.lastDate(c), s.rates.lastDate(b.currency)].filter(x => x !== null).sort()[0]; return <div key={c}><dt>1 {c}{day && <small>{dateLabel(day)}</small>}</dt><dd className="num">{s.rates.rate(c, b.currency, today())?.toFixed(4) ?? 'not available'} {b.currency}</dd></div> })}</dl>
         {sv && <>{sv.rateError() && <p className="note bad">{sv.rateError()}</p>}<small>ECB reference rates, published on working days, loaded from frankfurter.dev.</small><button className="plain" onClick={() => sv.refreshRates([], true)}>Update rates now</button></>}</>}
       <div className="field"><span>Appearance</span><Segments label="Appearance" value={mode} onChange={m => { setMode(m); setAppearance(m) }} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
+      {wide && <div className="field"><span>Text size</span><div className="text-size"><i aria-hidden="true">A</i><input id="text-size" type="range" min={-10} max={10} value={Math.round(size * 10)} aria-label="Text size" aria-valuetext={size < 0 ? 'Smaller' : size ? 'Larger' : 'Standard'} style={{ '--part': `${size * 50 + 50}%` } as CSSProperties} onChange={e => { const v = Number(e.target.value) / 10; setSize(v); setTextSize(v) }} /><i aria-hidden="true">A</i></div></div>}
       <div className="field"><span>Color scheme</span><div className="swatches" role="group" aria-label="Color scheme"><button className="none" aria-label="Plain" title="Plain" aria-pressed={plain} onClick={() => pick({ color: PLAIN, side: undefined })}>{plain && <Icon name="check" />}</button>{SCHEMES.map(([name, color]) => <button key={name} aria-label={name} title={name} aria-pressed={look.side === color} style={{ background: color, color: sideOf(color, false).text === 'light' ? '#111' : '#fff' }} onClick={() => pick({ color, side: color })}>{look.side === color && <Icon name="check" />}</button>)}
         <label className={`swatch-own ${own ? 'on' : ''}`} style={own ? { background: look.color, color: sideOf(look.color, false).text === 'light' ? '#111' : '#fff' } : undefined} title="Own color"><Icon name="plus" /><input type="color" aria-label="Own color" value={look.color} onChange={e => pick({ color: e.target.value, side: e.target.value })} /></label></div></div>
       <div className="field"><span>Background</span><Segments label="Background" value={look.ground} onChange={ground => pick({ ground })} options={[['warm', 'Warm'], ['neutral', 'Neutral'], ['tinted', 'Tinted']]} /><small>Appearance and colors apply to this device only.</small></div>

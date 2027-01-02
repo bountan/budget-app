@@ -26,9 +26,11 @@ export function Sheet({ title, onClose, children, action, foot, sub, small, page
     el.focus()
     const release = page ? followKeyboard(el.parentElement!, el.querySelector<HTMLElement>(':scope > .body')!) : null
     // Enter in a field triggers the main button. Forms submit by themselves.
+    // The entry form on wide screens also saves from a closed selection list, the type of entry and the form itself.
+    const closed = (x: HTMLElement) => x.tagName === 'SELECT' && !(CSS.supports('selector(:open)') && x.matches(':open'))
     const enter = (e: KeyboardEvent) => {
       const field = e.target as HTMLInputElement
-      if (field.tagName !== 'INPUT' || /^(checkbox|radio|file|color|button)$/.test(field.type) || field.closest('form')) return
+      if (!(page && wideQuery.matches && (field === el || field === document.body || closed(field) || field.closest('.mode'))) && (field.tagName !== 'INPUT' || /^(checkbox|radio|file|color|button)$/.test(field.type) || field.closest('form'))) return
       const find = () => [field.closest('.panel'), el.querySelector(':scope > footer'), el.querySelector(':scope > .body')].map(x => x?.querySelector<HTMLButtonElement>('button.primary:not([type=button])')).find(Boolean)
       if (!find() || find()!.dataset.enter === 'off') return
       e.preventDefault()
@@ -36,14 +38,20 @@ export function Sheet({ title, onClose, children, action, foot, sub, small, page
       field.blur()
       setTimeout(() => { const b = find(); if (b?.disabled) { setMissing(b.dataset.missing ?? 'Required information is missing.'); field.focus() } else b?.click() })
     }
+    // The Tab key starts at the amount of the entry form, also after a click on the type of entry. The line below the amount is no stop on the way to the payee.
+    let tabbed = false
+    const pointed = () => { tabbed = false }, amount = () => (page ? el.querySelector<HTMLElement>('.amount.big input') : null)
+    el.addEventListener('pointerdown', pointed)
     const key = (e: KeyboardEvent) => {
       const open = document.querySelectorAll('.sheet')
       if (open[open.length - 1] !== el || document.querySelector('.lock')) return
       if (e.key === 'Escape') close.current()
       if (e.key === 'Enter' && !e.defaultPrevented && !e.isComposing && !e.repeat) enter(e)
       if (e.key !== 'Tab') return
-      const f = [...el.querySelectorAll<HTMLElement>('button,input,select,textarea,summary,a[href]')].filter(x => !x.hasAttribute('disabled')), a = document.activeElement
-      if (e.shiftKey && (a === f[0] || a === el)) { e.preventDefault(); f.at(-1)?.focus() } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0]?.focus() }
+      const f = [...el.querySelectorAll<HTMLElement>('button,input,select,textarea,summary,a[href]')].filter(x => !x.hasAttribute('disabled')), a = document.activeElement, first = amount(), next = first && a === first ? f[f.indexOf(first) + 1] : null
+      const to = e.shiftKey || !first ? null : a === el || a === document.body || (!tabbed && a?.closest('.mode')) ? first : next?.matches('.rate-line') ? f[f.indexOf(next) + 1] : null
+      tabbed = true
+      if (to) { e.preventDefault(); to.focus() } else if (e.shiftKey && (a === f[0] || a === el)) { e.preventDefault(); f.at(-1)?.focus() } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0]?.focus() }
     }
     document.addEventListener('keydown', key)
     return () => { release?.(); document.removeEventListener('keydown', key); if (!before?.isConnected) return; if (!ring) { before.dataset.quiet = ''; before.addEventListener('blur', () => delete before.dataset.quiet, { once: true }) } before.focus?.() }
@@ -113,7 +121,7 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
   const fits = same ? [] : free ? found.slice(0, SHOWN) : found, mark = at >= 0 ? at : !free && q && fits.length ? 0 : -1, shown = open && (fits.length > 0 || (!free && !!q))
   const close = () => { setOpen(false); setTyped(null); setAt(-1) }
   // The field is inside a label. Safari would focus it again after a choice because the chosen entry no longer exists, so the click must not reach the label.
-  // A choice by tap or click ends the entry and closes the keyboard. After a choice by key the next Enter saves the form.
+  // A choice by tap or click ends the entry and closes the keyboard. After a choice by key the next Enter saves the form, in the entry form the same one.
   const pick = (o: Option, keys = false) => { flushSync(() => { onChange(o.id); close() }); if (free) onDone?.(o.name); if (!wide || !keys) input.current?.blur() }
   const leave = () => {
     // An emptied field removes the choice, a complete name chooses it, other text is discarded
@@ -126,7 +134,7 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!shown) setOpen(true); else if (fits.length) setAt((mark + (e.key === 'ArrowDown' ? 1 : mark < 0 ? 0 : -1) + fits.length) % fits.length) }
     // On phones Enter always ends the entry: with the marked name, otherwise with the text as typed
     else if (e.key === 'Enter' && !wide) { e.preventDefault(); if (shown && fits[mark] && (at >= 0 || q)) pick(fits[mark], true); else input.current?.blur() }
-    else if (e.key === 'Enter' && shown && (fits[mark] || !free) && (at >= 0 || q)) { e.preventDefault(); if (fits[mark]) pick(fits[mark], true) }
+    else if (e.key === 'Enter' && shown && (fits[mark] || !free) && (at >= 0 || q)) { if (!fits[mark] || !input.current?.closest('.sheet.page')) e.preventDefault(); if (fits[mark]) pick(fits[mark], true) }
     else if (e.key === 'Tab' && shown && fits[mark] && (at >= 0 || !free)) pick(fits[mark], true)
     else if (e.key === 'Escape' && shown) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close() }
   }
@@ -157,7 +165,8 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     // Focus without scrolling keeps iOS from moving the full-screen form
     onMouseDown={e => { const el = e.currentTarget; if (touchPad && el.closest('.page') && document.activeElement !== el) { e.preventDefault(); el.focus({ preventScroll: true }) } }}
     onFocus={e => { setOpen(true); if (!free && !touchPad) e.target.select() }} onClick={() => setOpen(true)} onBlur={leave} onChange={e => { setOpen(true); setAt(-1); setTyped(e.target.value); if (free) onChange(e.target.value) }} />
-    {shown && <ul className="combo-list" id={`${id}-list`} role="listbox" ref={list} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
+    {/* Chrome makes scrollable lists a stop of the Tab key unless a tabIndex says otherwise */}
+    {shown && <ul tabIndex={-1} className="combo-list" id={`${id}-list`} role="listbox" ref={list} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
       {fits.map((o, i) => <Fragment key={o.id}>{!q && o.group && o.group !== fits[i - 1]?.group && <li className="combo-group" role="presentation">{o.group}</li>}
         <li role="option" aria-selected={i === mark} aria-current={!free && o.id === value ? true : undefined}><button type="button" tabIndex={-1} onClick={e => { e.preventDefault(); pick(o) }}><span>{o.name}</span>{q && o.group && <small>{o.group}</small>}</button></li></Fragment>)}
       {!fits.length && <li className="combo-group">Nothing found</li>}</ul>}</span>
