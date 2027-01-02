@@ -5,7 +5,8 @@ import { CategoryMonth, EMPTY, MonthResult, convert, monthResult } from '../core
 import { MONTHS, addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { NONE, plannedFor, spare } from '../core/planned'
 import { REPEAT } from '../core/schedule'
-import { calculate, digits, editable, money, pressCents, symbol, plain, sumOf, typeSum } from '../core/money'
+import { calculate, digits, editable, pressCents, symbol, sumOf, typeSum } from '../core/money'
+import { money, plain, spoken } from './amounts'
 import { AUTO_LABELS, AutoOption, autoAssign, dueMonth, isMuted, orderedCategories, toggleMuted, underfunded } from '../core/targets'
 import { Category, Target, TargetType } from '../core/types'
 import { Change, monthNote, newId, setAssigned, setMonthNote, store } from '../data/store'
@@ -125,7 +126,7 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
 }
 
 // Width of an amount in digits
-const room = (v: string) => [...v].reduce((n, x) => n + (/\d/.test(x) ? 1 : /[a-z]/i.test(x) ? 0.9 : 0.5), 0.4)
+const room = (v: string) => [...v].reduce((n, x) => n + (/\d/.test(x) ? 1 : x === '\ue000' ? 3.7 : /[a-z]/i.test(x) ? 0.9 : 0.5), 0.4)
 // Amount that is edited directly in the table. Enter and the arrow keys move between rows.
 // On phones typed digits are cents. The field starts empty with the present amount in light print, which stays when nothing is typed.
 function BudgetCell({ id, name, value, currency, month, wide }: { id: string; name: string; value: number; currency: string; month: string; wide: boolean }) {
@@ -186,7 +187,7 @@ function MoveSheet({ c, month, onClose }: { c: Category; month: string; onClose:
     <Sheet title={into ? `Add money to ${c.name}` : `Move money from ${c.name}`} onClose={onClose}>
       <div className="segments" role="group" aria-label="Direction"><button aria-pressed={into} onClick={() => setInto(true)}>Add</button><button aria-pressed={!into} onClick={() => setInto(false)}>Take away</button></div>
       <Field label="Amount"><AmountInput id="move-amount" big value={amount} currency={cur} onChange={setAmount} /></Field>
-      <Field label={into ? 'From' : 'To'}><select id="move-other" value={other} onChange={e => setOther(e.target.value)}><option value="">Select</option><option value="ready">Ready to budget ({money(r.ready, cur)})</option>{options.map(({ group, cats }) => <optgroup key={group.id} label={group.name}>{cats.map(k => <option key={k.id} value={k.id}>{k.name} ({money(r.cats.get(k.id)?.available ?? 0, cur)}{into && kept(k.id) > 0 ? `, ${money(kept(k.id), cur)} planned` : ''})</option>)}</optgroup>)}</select></Field>
+      <Field label={into ? 'From' : 'To'}><select id="move-other" value={other} onChange={e => setOther(e.target.value)}><option value="">Select</option><option value="ready">Ready to budget ({spoken(r.ready, cur)})</option>{options.map(({ group, cats }) => <optgroup key={group.id} label={group.name}>{cats.map(k => <option key={k.id} value={k.id}>{k.name} ({spoken(r.cats.get(k.id)?.available ?? 0, cur)}{into && kept(k.id) > 0 ? `, ${spoken(kept(k.id), cur)} planned` : ''})</option>)}</optgroup>)}</select></Field>
       {other && v > 0 && <dl className="changes"><Diff label={c.name} from={m.available} to={m.available + sign * v} c={cur} /><Diff label={other === 'ready' ? 'Ready to budget' : s.data.category.get(other)?.name ?? ''} from={from} to={from - sign * v} c={cur} /></dl>}
       <button className="primary" data-missing="Enter an amount and select a category." disabled={!other || v <= 0} onClick={move}>Move{v > 0 ? ` ${money(v, cur)}` : ''}</button>
     </Sheet>
@@ -240,7 +241,7 @@ function CoverSheet({ month, r, onClose }: { month: string; r: MonthResult; onCl
   const take = (id: string, m: CategoryMonth, v: number) => { setOpen(''); ui.toast(`${money(v, cur)} taken back`, s.write([setAssigned(month, id, m.assigned - v, cur)])); if (v === missing) onClose() }
   return <Sheet title="Cover the shortfall" sub="Take money back from categories with money left" onClose={onClose}><div className="entry"><b className={`num ${missing ? 'neg' : ''}`}>{money(-missing, cur)}</b></div>
     <ul className="card fund">{rows.map(({ c, m, free, kept }) => { const full = Math.min(free, missing || free), steps = Math.ceil(full / step), on = open === c.id && missing > 0, v = on ? Math.min(at * step, full) : full; return <li key={c.id} className={on ? 'sliding' : ''}><span className="name">{c.name}<small className="num">{money(m.available, cur)} available{kept > 0 && `, ${money(kept, cur)} needed for planned payments`}</small></span>{free > 0 && <button className="give num" disabled={!missing} onClick={() => { if (on || steps < 2) take(c.id, m, v); else { setOpen(c.id); setAt(steps) } }}>Take {money(v, cur)}</button>}
-      {on && <div className="slide"><input type="range" min={1} max={steps} value={Math.min(at, steps)} aria-label={`Amount from ${c.name}`} aria-valuetext={money(v, cur)} style={{ '--part': `${steps > 1 ? (Math.min(at, steps) - 1) / (steps - 1) * 100 : 100}%` } as CSSProperties} onChange={e => setAt(Number(e.target.value))} /><small className="num">{v < missing ? `${money(missing - v, cur)} still missing` : 'Covers the whole shortfall'}</small></div>}</li> })}</ul></Sheet>
+      {on && <div className="slide"><input type="range" min={1} max={steps} value={Math.min(at, steps)} aria-label={`Amount from ${c.name}`} aria-valuetext={spoken(v, cur)} style={{ '--part': `${steps > 1 ? (Math.min(at, steps) - 1) / (steps - 1) * 100 : 100}%` } as CSSProperties} onChange={e => setAt(Number(e.target.value))} /><small className="num">{v < missing ? `${money(missing - v, cur)} still missing` : 'Covers the whole shortfall'}</small></div>}</li> })}</ul></Sheet>
 }
 
 function MonthSheet({ month, onPick, onClose }: { month: string; onPick: (m: string) => void; onClose: () => void }) {
@@ -263,7 +264,7 @@ function CategoryDetails({ c, month, onMove, onBudgeted }: { c: Category; month:
       {!target && c.target && (x.muted || c.target.type !== 'bydate' || c.target.due) && <button className="plain" aria-pressed={x.muted} onClick={() => s.write([{ kind: 'category', id: c.id, patch: { muted: toggleMuted(c, month) } }])}>{x.muted ? `Unmute for ${monthLabel(month)}` : `Mute for ${monthLabel(month)}`}</button>}</Section>
     <Section title="Note"><NoteBox id="category-note" label={`Note for ${c.name}`} value={c.note ?? ''} onSave={note => s.write([{ kind: 'category', id: c.id, patch: { note } }])} /></Section>
     <Section title="Auto-budget" open={false}><AutoBudget month={month} only={c.id} /></Section>
-    <Section title="Spending, six months"><div className="spark" role="img" aria-label={past.map((p, i) => `${monthLabel(p)}: ${money(spent[i], cur)}`).join(', ')}>{past.map((p, i) => <span key={p} title={`${monthLabel(p)}: ${money(spent[i], cur)}`}><i style={{ height: `${spent[i] / top * 78}%` }} className={p === month ? 'now' : ''} /><small>{MONTHS[Number(p.slice(5)) - 1]}</small></span>)}</div></Section>
+    <Section title="Spending, six months"><div className="spark" role="img" aria-label={past.map((p, i) => `${monthLabel(p)}: ${spoken(spent[i], cur)}`).join(', ')}>{past.map((p, i) => <span key={p} title={`${monthLabel(p)}: ${spoken(spent[i], cur)}`}><i style={{ height: `${spent[i] / top * 78}%` }} className={p === month ? 'now' : ''} /><small>{MONTHS[Number(p.slice(5)) - 1]}</small></span>)}</div></Section>
     <Section title={`Transactions in ${monthLabel(month)}`} value={<span className="hint">{flows.length}</span>}>{flows.length ? <ul className="mini">{flows.map((f, i) => <li key={i}><span>{f.tx.payee}<small>{dateLabel(f.date)}</small></span><span className="num">{money(f.amount, cur)}</span></li>)}</ul> : <p className="empty">None.</p>}</Section>
   </>
 }

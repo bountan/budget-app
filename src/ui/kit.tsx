@@ -2,7 +2,8 @@
 import { CSSProperties, Fragment, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BAR, followKeyboard } from './viewport'
 import { flushSync } from 'react-dom'
-import { digits, editable, money, isSum, parseAmount, sumOf, symbol, typeSum } from '../core/money'
+import { digits, editable, isSum, parseAmount, sumOf, symbol, typeSum } from '../core/money'
+import { conceal, money, useConcealed } from './amounts'
 import { Data, INCOME, live } from '../core/types'
 import { orderedCategories } from '../core/targets'
 import type { Backend } from '../data/backend'
@@ -170,6 +171,11 @@ export function PayeeField({ data, ...rest }: { data: Data; id: string; value: s
 export const Segments = <T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) =>
   <div className="segments" role="group" aria-label={label}>{options.map(([v, text]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}</div>
 
+// Hides or shows all amounts on this device
+export function Conceal() {
+  const on = useConcealed(), label = on ? 'Show amounts' : 'Hide amounts'
+  return <button className="icon-button conceal" aria-label={label} title={label} aria-pressed={on} onClick={() => conceal(!on)}><Icon name={on ? 'eyeoff' : 'eye'} /></button>
+}
 export const Money = ({ v, c }: { v: number; c: string }) => <span className={`num ${v < 0 ? 'neg' : ''}`}>{money(v, c)}</span>
 
 // Device storage, sync and rate loading. Absent in the preview.

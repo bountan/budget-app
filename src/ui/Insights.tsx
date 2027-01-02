@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Against, Reason, changes } from '../core/changes'
 import { MONTHS, addMonths, monthDiff, monthOf } from '../core/dates'
 import { Goal } from '../core/goals'
-import { money } from '../core/money'
+import { gain, money } from './amounts'
 import { CostRow } from '../core/costs'
 import { Cost } from '../core/types'
 import { useStore, useUi } from './kit'
 
 const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`
-const signed = (v: number, cur: string) => `${v > 0 ? '+' : ''}${money(v, cur)}`
+const signed = (v: number, cur: string) => gain(v, money(v, cur))
 const TYPES: [Cost, string, string][] = [['fixed', 'Fixed', 'Fixed'], ['subscription', 'Subscription', 'Subscriptions'], ['variable', 'Variable', 'Variable']]
 
 // Categories with their average per month, in one section per type. Another type moves the category to its section.
