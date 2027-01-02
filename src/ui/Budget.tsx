@@ -56,10 +56,12 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
     if (!wide && by < 0) view!.scrollTop += by
   }
   const needing = count('needs'), over = count('overspent'), current = selected ? s.data.category.get(selected) : null, chosen = current && !current.deleted ? current : null
-  const notice = over > 0 && <button className="ready-line red" onClick={() => setFilter('overspent')}><Icon name="alert" />{over} {over === 1 ? 'category' : 'categories'} overspent<Icon name="right" /></button>
+  // A click on the active filter shows all categories again
+  const show = (f: Filter) => setFilter(f === filter ? 'all' : f)
+  const notice = over > 0 && <button className="ready-line red" onClick={() => show('overspent')}><Icon name="alert" />{over} {over === 1 ? 'category' : 'categories'} overspent<Icon name="right" /></button>
   const pick = (id: string) => (wide ? setSelected(id === selected ? null : id) : setDialog({ type: 'category', id }))
   const names: [Filter, string][] = [['all', wide ? 'All' : 'All categories'], ['needs', 'Needs money'], ['overspent', 'Overspent'], ['available', 'Available'], ['goals', wide ? 'Goals' : 'With goals']]
-  const chips = <div className="filters" role="group" aria-label="Filter">{names.map(([f, label]) => <button key={f} aria-pressed={f === filter} onClick={() => setFilter(f)}>{label}{f !== 'all' && <small>{count(f)}</small>}</button>)}</div>
+  const chips = <div className="filters" role="group" aria-label="Filter">{names.map(([f, label]) => <button key={f} aria-pressed={f === filter} onClick={() => show(f)}>{label}{f !== 'all' && <small>{count(f)}</small>}</button>)}</div>
   const target = dialog && 'id' in dialog ? s.data.category.get(dialog.id) : undefined
   return (
     <div className="split-view">
@@ -69,12 +71,12 @@ export function Budget({ month, setMonth }: { month: string; setMonth: (m: strin
             <h1><button onClick={() => setDialog({ type: 'month' })}>{monthLabel(month)}</button></h1><button className="icon-button" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button>
             {!wide && <div className="more" ref={more}><button className={`icon-button ${menu || filter !== 'all' ? 'on' : ''}`} aria-label="Adjust and filter" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="dots" /></button>
               {menu && <div className="more-menu" role="menu"><button role="menuitem" onClick={() => { setMenu(false); setDialog({ type: 'adjust' }) }}><Icon name="gear" />Adjust budget</button><h4>Show</h4>
-                {names.map(([f, label]) => <button key={f} role="menuitemradio" aria-checked={f === filter} onClick={() => { setMenu(false); setFilter(f) }}>{label}{f !== 'all' && <small>{count(f)}</small>}</button>)}</div>}</div>}</div>
+                {names.map(([f, label]) => <button key={f} role="menuitemradio" aria-checked={f === filter} onClick={() => { setMenu(false); show(f) }}>{label}{f !== 'all' && <small>{count(f)}</small>}</button>)}</div>}</div>}</div>
           <div className="ready-bar" ref={bar}><div className={`ready ${r.ready < 0 ? 'red' : r.ready ? 'open' : 'done'}`}>
-            <button className="ready-main" onClick={() => setDialog({ type: !wide && r.ready < 0 ? 'cover' : 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Fully budgeted'}{wide && <Icon name="info" />}</span></button>
+            <button className="ready-main" onClick={() => setDialog({ type: !wide && r.ready < 0 ? 'cover' : 'ready' })}><b className="num">{money(r.ready, cur)}</b><span>{r.ready < 0 ? 'Overbudgeted' : r.ready ? 'Ready to budget' : 'Fully budgeted'}</span></button>
             {wide && r.ready !== 0 && <button className="cover" onClick={() => setDialog({ type: r.ready < 0 ? 'cover' : 'ready' })}>{r.ready < 0 ? 'Cover' : 'Budget'}</button>}
-            {notice}
-            {wide && needing > over && <button className="ready-line" onClick={() => setFilter('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}
+            {(notice || (wide && needing > over)) && <div className="ready-lines">{notice}
+            {wide && needing > over && <button className="ready-line" onClick={() => show('needs')}><Icon name="target" />{needing - over} {needing - over === 1 ? 'goal needs' : 'goals need'} money<Icon name="right" /></button>}</div>}
           </div></div>
         </div>
         {monthNote(s.data, month) && <button className="month-note" onClick={() => (wide ? setSelected(null) : setDialog({ type: 'overview' }))}><Icon name="note" /><span>{monthNote(s.data, month)}</span></button>}

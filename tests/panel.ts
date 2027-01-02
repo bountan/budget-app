@@ -31,6 +31,11 @@ await p.click('.side >> text=/^Mute for /'); await books.locator('.title-line >>
 await p.click('[aria-label="Next month"]'); await books.locator('.title-line >> text=/needed$/').waitFor(); await p.click('[aria-label="Previous month"]'); await p.reload(); await books.locator('.title-line >> text=Goal muted').waitFor()
 await books.locator('.name').click(); await p.click('.side >> text=/^Unmute for /'); await books.locator('.title-line >> text=/needed$/').waitFor()
 await p.fill('#budget-search', 'Sports'); const sports = p.locator('.row', { hasText: 'Sports' }); await sports.locator('input.cell').fill('-1000'); await sports.locator('input.cell').press('Enter'); await sports.locator('.pill.red').waitFor(); assert.equal((await sports.innerText()).includes('Overspent'), false); await shot('overspent')
+const on = () => p.locator('.filters [aria-pressed=true]').innerText()
+// A click on the active filter or on its notice shows all categories again; the card fills the row beside the month without a sign at the amount
+for (const press of [() => p.click('.ready-line.red'), () => p.click('.filters >> text=Available'), () => p.click('.filters >> text=Goals')]) { await press(); assert.notEqual(await on(), 'All'); await press(); assert.equal(await on(), 'All') }
+const side = (q: string) => p.locator(q).first().evaluate((e: any) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom].map(Math.round) }), [month, card, table] = [await side('.month'), await side('.ready'), await side('.columns')]
+assert.ok(card[0] - month[1] < 30 && card[1] === table[1] && card[2] < month[3] && card[3] > month[2], `${month} ${card} ${table}`); assert.equal(await p.locator('.ready-main .icon').count(), 0); await shot('header')
 await sports.locator('input.cell').fill('5'); await sports.locator('input.cell').press('Enter'); await p.fill('#budget-search', ''); assert.equal(await p.locator('.budget .goal, .row .icon').count(), 0)
 await p.click('.row .name >> text=Trip'); assert.equal(await p.locator('.rail-head button').count(), 1); assert.equal(await p.locator('.rail-end [aria-label=Undo], .rail-end [aria-label=Redo]').count(), 0)
 await p.click('.rail-settings'); await shot('settings');
