@@ -30,7 +30,20 @@ export function followKeyboard(veil: HTMLElement, body: HTMLElement) {
   if (!view) return () => {}
   // Scroll position at the time the field was entered
   let start: number | null = null
+  // While the keyboard leaves, iOS reports several heights and its bar stays visible for a moment.
+  // The form then takes its full size at once, and its button returns when the keyboard is gone.
+  let leaving = 0
+  const shut = () => Math.max(innerHeight, document.documentElement.clientHeight) - view.height <= KEYBOARD
+  const settle = (rounds: number) => { leaving = window.setTimeout(() => { if (!shut() && rounds) return settle(rounds - 1); veil.classList.add('calm'); veil.classList.remove('keys'); leaving = 0; fit() }, 350) }
+  const leave = () => {
+    if (leaving || !veil.classList.contains('keys') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) return
+    stop(); veil.style.height = `${Math.max(innerHeight, document.documentElement.clientHeight)}px`; settle(2)
+  }
+  // The next field is active only after the event, and the first height can be reported before this timer
+  const soon = () => setTimeout(leave)
   const fit = () => {
+    leave()
+    if (leaving) { veil.style.top = `${view.offsetTop}px`; return }
     const open = Math.max(innerHeight, document.documentElement.clientHeight) - view.height > KEYBOARD && matchMedia('(max-width:999px)').matches, s = veil.style
     veil.classList.toggle('keys', open)
     s.top = open ? `${view.offsetTop}px` : ''; s.height = open ? `${view.height}px` : ''; s.bottom = open ? 'auto' : ''
@@ -42,10 +55,10 @@ export function followKeyboard(veil: HTMLElement, body: HTMLElement) {
   }
   // iOS can scroll to the field once more after the keyboard has opened. A touch by the user ends the correction.
   let late: number[] = []
-  const stop = () => { late.forEach(clearTimeout); late = []; start = null }, enter = () => { stop(); start = body.scrollTop; late = [120, 400, 700].map(ms => window.setTimeout(fit, ms)) }
-  body.addEventListener('focusin', enter); body.addEventListener('touchstart', stop, { passive: true })
+  const stop = () => { late.forEach(clearTimeout); late = []; start = null }, enter = () => { clearTimeout(leaving); leaving = 0; veil.classList.remove('calm'); stop(); start = body.scrollTop; late = [120, 400, 700].map(ms => window.setTimeout(fit, ms)) }
+  body.addEventListener('focusin', enter); body.addEventListener('focusout', soon); body.addEventListener('touchstart', stop, { passive: true })
   fit(); view.addEventListener('resize', fit); view.addEventListener('scroll', fit)
-  return () => { stop(); body.removeEventListener('focusin', enter); body.removeEventListener('touchstart', stop); view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit) }
+  return () => { clearTimeout(leaving); stop(); body.removeEventListener('focusin', enter); body.removeEventListener('focusout', soon); body.removeEventListener('touchstart', stop); view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit) }
 }
 // Height of the bar with arrows and checkmark that iOS shows above the keyboard
 export const BAR = 64

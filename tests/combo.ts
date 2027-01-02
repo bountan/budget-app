@@ -20,6 +20,10 @@ await Promise.all([false, true].map(async wide => {
     await p.click('.page h2'); await p.waitForTimeout(350)
     // iOS also moves the page up and can scroll the form. Title, field and list still stay in the visible area.
     const keyboard = (top: number, height: number) => p.evaluate(([top, height]) => { const v = window.visualViewport! as any; if (height) { Object.defineProperty(v, 'height', { configurable: true, get: () => height }); Object.defineProperty(v, 'offsetTop', { configurable: true, get: () => top }) } else { delete v.height; delete v.offsetTop } v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('scroll')) }, [top, height])
+    // While the keyboard leaves in several steps the form already has its full size, and the button returns only afterwards
+    const state = () => p.evaluate(() => { const v = document.querySelector('.page')!.getBoundingClientRect(); return [Math.round(v.height), getComputedStyle(document.querySelector('.page footer')!).display === 'none'] }), [size] = await state()
+    await p.click('#category'); await keyboard(120, 450); assert.deepEqual(await state(), [450, true]); await p.waitForTimeout(450); await p.locator('.combo-list button').first().click(); await p.waitForTimeout(20); assert.notEqual(await focus(), 'category'); for (const h of [520, 640, 700]) { await keyboard(0, h); assert.deepEqual(await state(), [size, true]); await p.waitForTimeout(40) }
+    await keyboard(0, 0); assert.deepEqual(await state(), [size, true]); await p.waitForTimeout(450); assert.deepEqual(await state(), [size, false])
     for (const id of ['payee', 'category', 'memo']) for (const top of [0, 120, 300]) {
       const rest = (await p.locator(`#${id}`).boundingBox())!.y; await p.click(`#${id}`); await keyboard(top, 450); await p.evaluate(() => { document.querySelector('.page .body')!.scrollTop = 9999 }); await p.waitForTimeout(750)
       const f = (await p.locator(`#${id}`).boundingBox())!, h = (await p.locator('.page h2').boundingBox())!, l = id === 'category' ? (await p.locator('.combo-list').boundingBox())! : f, room = top + 450 - 56

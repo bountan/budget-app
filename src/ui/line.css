@@ -63,3 +63,8 @@ dd .link.num{display:inline-block;color:inherit;font-weight:inherit;border-botto
 :root:not([data-keys]) .amount input:focus{box-shadow:none!important}
 /* Fields of the entry form show the strong line with the Tab key too, because a ring would cover their names */
 :root:root:root .page .rows .field :is(input,select,textarea):is(:focus,:focus-visible){outline:none!important}:root:root:root .page .rows .field:focus-within{box-shadow:0 1px 0 var(--ink)}
+/* Categories in lists on phones have no line below */
+@media(max-width:999px){:root:root .tx .chip{border-bottom-color:transparent!important}}
+/* Parts of a split with the amount that is left. In the full-screen form each part has one line below in place of a box. */
+p.left{display:flex;justify-content:flex-end;align-items:baseline;gap:10px;margin:0;padding:8px 2px 2px;font-size:15px;color:var(--dim)}p.left b{color:var(--ink);font-size:17px}p.left.none b{color:var(--dim);font-weight:500}p.left.over b{color:var(--red-ink)}
+@media(max-width:999px){:root:root{.page .split{align-items:center;border-bottom:1px solid var(--line)}.page .split:focus-within{border-bottom-color:var(--ink)}.page .split .amount{border-color:transparent!important;outline:0!important;box-shadow:none!important;justify-content:flex-end;padding-right:2px}.page .split .amount{padding-right:2px!important}.page .split .amount input:not(#x#y#z){text-align:right;padding-right:0!important}}}
