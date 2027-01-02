@@ -1,7 +1,7 @@
 // Saves a report as an SVG file. Texts, areas and charts become plain vector elements with fixed colors, so drawing and office programs can open and edit the file.
 import { saveFile } from './kit'
 
-const NS = 'http://www.w3.org/2000/svg', EDGE = 12
+const NS = 'http://www.w3.org/2000/svg', EDGE = 28
 // Controls that have no meaning in a picture
 const TOOLS = '.segments,.views,.stepper,.tip,.lit,.picture,select'
 const n = (v: number) => String(+v.toFixed(2))
@@ -67,7 +67,7 @@ function walk(el: Element, out: Element, left: number, top: number, above: numbe
   if (s.display === 'none' || s.visibility === 'hidden' || !opacity) return
   if (el instanceof SVGSVGElement) { out.append(drawing(el, q.left - left, q.top - top, opacity)); return }
   if (s.display !== 'contents' && q.width && q.height) {
-    const x = q.left - left, y = q.top - top, sides = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat), full = sides.every(b => b > 0 && b === sides[0]), b = full ? sides[0] : 0, r = Math.max(0, Math.min((s.borderTopLeftRadius.endsWith('%') ? parseFloat(s.borderTopLeftRadius) / 100 * q.width : parseFloat(s.borderTopLeftRadius)) - b / 2, q.width / 2, q.height / 2))
+    const x = q.left - left, y = q.top - top, sides = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat), tones = [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor], full = sides.every((b, i) => b > 0 && b === sides[0] && tones[i] === tones[0]) && color(tones[0])[1] > 0, b = full ? sides[0] : 0, r = Math.max(0, Math.min((s.borderTopLeftRadius.endsWith('%') ? parseFloat(s.borderTopLeftRadius) / 100 * q.width : parseFloat(s.borderTopLeftRadius)) - b / 2, q.width / 2, q.height / 2))
     if (full || color(s.backgroundColor)[1]) {
       const e = make('rect', { x: x + b / 2, y: y + b / 2, width: q.width - b, height: q.height - b, ...(r ? { rx: r } : {}) })
       if (color(s.backgroundColor)[1]) paint(e, 'fill', s.backgroundColor, opacity); else e.setAttribute('fill', 'none')
@@ -94,7 +94,7 @@ async function fonts() {
 
 export async function savePicture(part: HTMLElement, name: string) {
   const css = await fonts(), frame = document.createElement('main'), copy = part.cloneNode(true) as HTMLElement
-  copy.querySelectorAll(TOOLS).forEach(e => e.remove()); copy.style.cssText = `margin:0;max-width:none;width:${part.offsetWidth}px`
+  copy.querySelectorAll(TOOLS).forEach(e => e.remove()); copy.style.cssText = `margin:0;padding:0;border:0;max-width:none;width:${part.offsetWidth}px`; copy.querySelectorAll<HTMLElement>('.report-title').forEach(e => { e.style.minHeight = '0' })
   // The copy without controls is measured and removed again before the page is drawn
   frame.className = 'reports'; frame.style.cssText = 'position:fixed;left:0;top:0;margin:0;padding:0'; frame.append(copy); part.closest('.reports')!.parentElement!.append(frame)
   const box = copy.getBoundingClientRect(), w = box.width + 2 * EDGE, h = box.height + 2 * EDGE, svg = make('svg', { width: w, height: h, viewBox: `0 0 ${n(w)} ${n(h)}` }), ground = make('rect', { width: w, height: h })

@@ -84,7 +84,8 @@ export interface Schedule { id: string; accountId: string; amount: number; payee
   splits?: Split[] | null
 }
 // Part of the report dashboard. Width counts columns of a grid with four columns, height counts rows.
-export interface Widget { id: string; report: string; part: 'figure' | 'chart' | 'list'; w: number; h: number; span: number; view?: string; by?: 'group' | 'category' }
+// period replaces span: number of months, 0 for all dates, and the last month when the period does not end today.
+export interface Widget { id: string; report: string; part: 'figure' | 'chart' | 'list'; w: number; h: number; span: number; period?: { span: number; to?: string }; view?: string; by?: 'group' | 'category' }
 // Type of a category in the report on fixed costs
 export type Cost = 'fixed' | 'subscription' | 'variable'
 // The record main holds the settings. Records with the id note:YYYY-MM hold the note of a month, the record bank the bank connection

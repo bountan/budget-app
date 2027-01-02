@@ -1,0 +1,41 @@
+// Dashboard page with one period for all widgets, options of the reports that stay on the device, and the sidebar. Run after the build: node tests/board.ts
+import assert from 'node:assert/strict'
+import { device, finish } from './device.ts'
+
+const now = new Date(), month = (n: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - n, 1)).toISOString().slice(0, 7), name = (n: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - n, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+const at = '000000000000001-0000-test', rec = (k: string, id: string, f: object) => ({ k, id, f: Object.fromEntries(Object.entries(f).map(([x, v]) => [x, [v, at]])) })
+const records: unknown[] = [rec('settings', 'main', { currency: 'DKK' }), rec('account', 'a', { name: 'Everyday account', currency: 'DKK', kind: 'cash', sort: 0 }), rec('group', 'g', { name: 'Home', sort: 0 }), rec('category', 'rent', { name: 'Rent', groupId: 'g', sort: 0 }), rec('category', 'food', { name: 'Groceries', groupId: 'g', sort: 1 })]
+let n = 0; const tx = (m: number, f: object) => records.push(rec('tx', `${month(m)}-${n++}`, { accountId: 'a', date: `${month(m)}-01`, ...f }))
+tx(20, { amount: 9000000, payee: 'Opening balance', categoryId: 'income', starting: true }); for (let m = 20; m >= 0; m--) { tx(m, { amount: -500000, payee: 'Harbor Housing', categoryId: 'rent' }); tx(m, { amount: -100000 - m * 1000, payee: 'Corner Market', categoryId: 'food' }); tx(m, { amount: 800000, payee: 'Payroll', categoryId: 'income' }) }
+const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'budget', version: 1, records })) }
+
+await Promise.all([true, false].map(async wide => {
+  const a = await device(wide), p = a.p, shot = (x: string) => p.screenshot({ path: `/tmp/s/board-${wide ? 'w' : 'p'}-${x}.png` }), open = async (t: string) => { await p.waitForTimeout(80); if (wide) await p.click(`.rail-main [title="${t}"], .rail-main >> text="${t}"`); else await a.tab('Reports'); await p.waitForTimeout(250) }, report = async (t: string) => { await p.click('.reports .pick >> nth=0'); await p.click(`.picker [role=option] >> text="${t}"`); await p.waitForTimeout(200) }
+  await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', file); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await p.locator('.sheet').waitFor({ state: 'detached' }).catch(() => a.close())
+  // Wide screens have an own page for the dashboard, and the reports start with Net worth. Phones start with the dashboard.
+  await open('Reports'); if (wide) { assert.equal(await p.innerText('.report h2'), 'Net worth'); await p.click('.reports .pick >> nth=0'); assert.equal(await p.locator('.picker [role=option] >> text=Dashboard').count(), 0); await p.keyboard.press('Escape') } else { await p.waitForSelector('.snapshot'); await report('Net worth') }
+  const pressed = () => p.locator('.report-title [aria-pressed=true]').evaluateAll((l: any[]) => l.map(e => e.getAttribute('aria-label') ?? e.innerText))
+  await p.click('.views [aria-label=Line]'); await p.selectOption('#span', '24'); await report('Spending trends'); await p.click('.report-title >> text=Categories'); await p.click('.filter .pick >> nth=0'); await p.click('.filter label >> text=Rent'); await p.keyboard.press('Escape'); await report('By category'); await p.click('.views [aria-label=Tiles]'); await p.selectOption('#span', '-1'); await p.selectOption('[aria-label="First month"]', month(4)); await p.selectOption('[aria-label="Last month"]', month(2))
+  // The options of a widget do not replace those of the report
+  await open('Dashboard'); await p.click('.widget-title >> text=Net worth'); await p.waitForSelector('.report h2 >> text=Net worth'); assert.deepEqual(await pressed(), ['Columns']); assert.equal(await p.inputValue('#span'), '12')
+  await p.reload(); await open('Reports'); if (wide) assert.equal(await p.innerText('.report h2'), 'Net worth'); await report('Net worth'); assert.deepEqual(await pressed(), ['Line']); assert.equal(await p.inputValue('#span'), '24'); await report('Spending trends'); assert.deepEqual(await pressed(), ['Categories']); assert.match(await p.innerText('.filter .pick >> nth=0'), /^2 of 3 categories/)
+  await report('By category'); assert.ok((await pressed()).includes('Tiles')); assert.deepEqual([await p.inputValue('[aria-label="First month"]'), await p.inputValue('[aria-label="Last month"]')], [month(4), month(2)])
+  // One period for all widgets
+  await open('Dashboard'); await p.click('.toolbar >> text=Edit'); assert.equal(await p.locator('#dash-span option:checked').innerText(), 'Different periods'); const trends = p.locator('.widget', { hasText: 'Spending trends' }), share = p.locator('.widget', { hasText: 'Spending by category' }), bars = () => trends.locator('.chart line.tick').count(), year = await bars()
+  await p.selectOption('#dash-span', '6'); await p.waitForTimeout(250); assert.ok(await bars() < year); assert.match(await share.innerText(), new RegExp(`${name(5)} `)); await shot('six')
+  await p.selectOption('#dash-span', '-1'); await p.selectOption('[aria-label="First month"]', month(9)); await p.selectOption('[aria-label="Last month"]', month(7)); await p.waitForTimeout(250); assert.match(await share.innerText(), new RegExp(`${name(9)} [^]*${name(7)} `)); await shot('custom'); await p.click('.toolbar >> text=Done'); assert.equal(await p.locator('.dash-period').count(), 0)
+  await p.reload(); await open('Dashboard'); assert.match(await share.innerText(), new RegExp(`${name(9)} `)); await share.locator('.widget-title').click(); await p.waitForSelector('.report h2 >> text=Spending by category'); assert.equal(await p.inputValue('[aria-label="Last month"]'), month(7))
+  // A widget can leave the common period
+  await open('Dashboard'); await share.locator('header .icon-button').click(); await p.click('.sheet [aria-label=Period] >> text="1 month"'); await a.close(); await p.click('.toolbar >> text=Edit'); assert.equal(await p.inputValue('#dash-span'), ''); await p.click('.toolbar >> text=Done')
+  if (!wide) return
+  // The sidebar follows the pointer, keeps its width, and is reduced to signs by dragging, by its button and in narrow windows
+  const size = async () => Math.round((await p.locator('.rail').boundingBox())!.width), edge = async () => Math.round((await p.locator('.view').boundingBox())!.x), drag = async (to: number) => { await p.mouse.move(await size(), 400); await p.mouse.down(); await p.mouse.move(to + 30, 400); await p.mouse.move(to, 400); await p.mouse.up(); await p.waitForTimeout(80) }
+  const start = await size(); await drag(330); assert.equal(await size(), 330); assert.equal(await edge(), 330); await p.reload(); await p.waitForSelector('.rail-accounts'); assert.equal(await size(), 330); await shot('broad')
+  await drag(70); assert.ok(await size() < 64); assert.equal(await edge(), await size()); assert.equal(await p.locator('.rail-accounts').count(), 0); await open('Accounts'); await p.waitForSelector('main >> text=Everyday account'); await shot('slim'); await p.reload(); await p.waitForSelector('.rail.slim')
+  assert.ok(await p.locator('.rail').evaluate((e: any) => [...e.querySelectorAll('button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= e.getBoundingClientRect().right && b.getAttribute('title') })))
+  await p.click('.rail-fold'); assert.equal(await size(), 330); await p.dblclick('.nav-handle'); assert.equal(await size(), start); await p.focus('.nav-handle'); await p.keyboard.press('ArrowRight'); assert.equal(await size(), start + 20)
+  await p.setViewportSize({ width: 1080, height: 820 }); await p.waitForSelector('.rail.slim'); await p.click('.rail-fold'); assert.equal(await size(), start + 20); await p.click('.rail-fold'); await p.setViewportSize({ width: 1360, height: 820 }); await p.waitForSelector('.rail-accounts'); assert.equal(await size(), start + 20)
+  // An empty amount shows no number
+  await p.click('.rail-main >> text=Budget'); await p.click('.fab'); assert.equal((await p.getAttribute('#amount', 'placeholder'))!.trim(), ''); await shot('form')
+}))
+await finish('Dashboard run')

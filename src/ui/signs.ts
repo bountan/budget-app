@@ -36,6 +36,8 @@ export const SIGNS: Record<string, string> = {
   up: 'M4 15.5l8-8 8 8',
   search: 'M3.5 10.5a7 7 0 1 0 14 0a7 7 0 1 0 -14 0ZM15.5 15.5 21 21',
   tick: 'M4 4h16v16H4ZM8 12l3 3 5.5-6',
+  fold: 'M3.5 5h17v14h-17ZM9.5 5v14M16.5 9.5 14 12l2.5 2.5',
+  unfold: 'M3.5 5h17v14h-17ZM9.5 5v14M14 9.5l2.5 2.5-2.5 2.5',
   eye: 'M2.5 12C5 7.7 8.3 5.6 12 5.6s7 2.1 9.5 6.4c-2.5 4.3-5.8 6.4-9.5 6.4S5 16.3 2.5 12ZM9.1 12a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0Z',
   eyeoff: 'M2.5 12C5 7.7 8.3 5.6 12 5.6s7 2.1 9.5 6.4c-2.5 4.3-5.8 6.4-9.5 6.4S5 16.3 2.5 12ZM9.1 12a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0ZM4.5 19.5l15 -15',
   gear: 'M3 7.5h18M3 16.5h18M8 4v7M16 13v7',
@@ -58,6 +60,6 @@ export const SIGNS: Record<string, string> = {
 }
 // Center of the circle behind a sign. Only arrows that open or step, the handle for dragging and the three dots have none.
 export const CROWNS: Record<string, [number, number]> = {
-  plus: [14.6, 9.2], minus: [14.6, 9.6], close: [14.4, 9.3], check: [9.4, 14], menu: [8.9, 14.3], lines: [14.6, 9.2], back: [14.6, 9.6], gear: [14.5, 9.5], eye: [15.2, 9.2], eyeoff: [15.2, 9.2], alert: [15.3, 8.7],
+  plus: [14.6, 9.2], minus: [14.6, 9.6], close: [14.4, 9.3], check: [9.4, 14], menu: [8.9, 14.3], lines: [14.6, 9.2], back: [14.6, 9.6], gear: [14.5, 9.5], fold: [15.4, 9], unfold: [15.4, 9], eye: [15.2, 9.2], eyeoff: [15.2, 9.2], alert: [15.3, 8.7],
   budget: [14.6, 8.2], cal: [7.4, 12], transactions: [8.6, 9], overview: [14, 7.8], reports: [15.6, 9.1], bank: [14.5, 8.1], user: [13.3, 7.6], folder: [8.6, 8.9], split: [7.5, 10.9], repeat: [15.4, 15.1], note: [15.3, 15.3], camera: [15.4, 8.9], tag: [8.6, 15.1], target: [15.4, 8.9], lock: [15.3, 15.3], layers: [16.6, 11.4], receipt: [16.3, 13.6], trend: [15, 15.5], scale: [7.9, 14.2], pig: [7.9, 9.9], glass: [14.9, 15.6], clock: [8.6, 8.9], swap: [15.6, 9.1], delta: [15.3, 8.7], synced: [15.2, 8.8], unsynced: [15.2, 8.8], tick: [15.2, 8.8], save: [8.4, 9.2], share: [15.4, 8.6], rates: [15, 9], search: [13.2, 8.2], info: [15.3, 8.7], chart: [15.4, 9], hbars: [8.6, 9.2], ring: [15.4, 8.8], radial: [8.6, 8.9], grid: [15.2, 15.2],
 }

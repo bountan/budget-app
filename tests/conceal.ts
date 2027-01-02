@@ -13,7 +13,7 @@ tx(0, `${month(0)}-01`, { accountId: 'e', amount: -4567, payee: 'Coat Shop', cat
 const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'budget', version: 1, records })) }
 
 for (const wide of process.env.WIDTH ? [process.env.WIDTH === 'wide'] : [false, true]) {
-  const a = await device(wide), p = a.p, shot = (x: string) => p.screenshot({ path: `/tmp/s/hide-${wide ? 'w' : 'p'}-${x}.png` }), eye = () => p.locator(".rail-end .conceal"), open = async (t: string) => { await p.waitForTimeout(80); if (wide) await p.click(t === 'Accounts' ? '.rail-title' : `.rail-main >> text=${t}`); else await a.tab(t); await p.waitForTimeout(350) }
+  const a = await device(wide), p = a.p, shot = (x: string) => p.screenshot({ path: `/tmp/s/hide-${wide ? 'w' : 'p'}-${x}.png` }), eye = () => p.locator(wide ? '.sheet .conceal' : '.rail-end .conceal'), open = async (t: string) => { await p.waitForTimeout(80); if (wide) await p.click(t === 'Accounts' ? '.rail-title' : `.rail-main >> text=${t}`); else await a.tab(t); await p.waitForTimeout(350) }
   await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', file); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await p.locator('.sheet').waitFor({ state: 'detached' }).catch(() => a.close())
   // Text, field values, placeholders and labels without any amount. Fields with an amount must be covered.
   const AMOUNT = /(kr\.|SFr\.|EUR|DKK)\s*-?\d|\d[.,]\d\d(?!\d|%)|\b\d+(\.\d)?K\b/
@@ -24,7 +24,7 @@ for (const wide of process.env.WIDTH ? [process.env.WIDTH === 'wide'] : [false, 
     const bad = found.filter(x => AMOUNT.test(x)); assert.deepEqual(bad, [], `${where}: ${bad.slice(0, 5).join(' | ')}`)
   }
   await open('Budget'); assert.match(await p.innerText('.view'), /kr\.\s6900\.00/)
-  if (!wide) await p.click('.tabs [aria-label=Menu]'); await eye().click(); await p.waitForTimeout(300); assert.equal(await eye().getAttribute('aria-pressed'), 'true'); await shot('menu'); if (!wide) await p.keyboard.press('Escape')
+  if (wide) { assert.equal(await p.locator('.rail .conceal').count(), 0); await p.click('.rail-settings') } else await p.click('.tabs [aria-label=Menu]'); await eye().click(); await p.waitForTimeout(300); assert.equal(await eye().getAttribute('aria-pressed'), 'true'); await shot('menu'); if (wide) await a.close(); else await p.keyboard.press('Escape')
   await p.waitForTimeout(300); await clean('budget'); await shot('budget')
   await p.click('.ready-main'); await p.waitForTimeout(200); await clean('ready to budget'); await a.close()
   await p.click(wide ? '.row .name >> text=Summer trip' : '.row >> text=Summer trip'); await p.waitForTimeout(300); await clean('category'); await shot('category'); if (!wide) await a.close()
@@ -33,7 +33,7 @@ for (const wide of process.env.WIDTH ? [process.env.WIDTH === 'wide'] : [false, 
   await open('All transactions'); await clean('transactions'); await shot('transactions')
   await p.locator('.txs >> text=Corner Market').first().click(); await p.waitForTimeout(300); await p.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await p.waitForTimeout(100); await clean('entry'); await shot('entry')
   await p.keyboard.press('Escape'); await p.waitForTimeout(200); await open('Accounts'); await clean('accounts'); await shot('accounts')
-  await open('Reports'); await clean('dashboard'); await shot('dashboard')
+  await open(wide ? 'Dashboard' : 'Reports'); await clean('dashboard'); await shot('dashboard'); if (wide) await open('Reports')
   await p.click('.reports .pick >> nth=0'); const names = (await p.locator('.picker [role=option]').allInnerTexts()).map(x => x.trim()); await p.keyboard.press('Escape'); assert.ok(names.length > 8)
   for (const name of names) { await p.click('.reports .pick >> nth=0'); await p.click(`.picker [role=option] >> text="${name}"`); await p.waitForTimeout(250); if (name === 'Currency rates') continue; await clean(name); const c = await p.locator('.chart svg').count() ? await p.locator('.chart svg').first().boundingBox() : null; if (c) { await p.mouse.move(c.x + c.width * 0.6, c.y + c.height * 0.6); await p.waitForTimeout(60); await clean(`${name}, note`) } if (name === 'Net worth' || name === 'Spending trends' || name === 'Cash flow') await shot(name.replace(' ', '-')) }
   // The choice stays after a restart, and the sign in the settings shows the amounts again

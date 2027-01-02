@@ -25,7 +25,7 @@ export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s
     return (
       <main>
         <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1><span className="bar-tools"><button className="tool text" aria-label="Account options" title="Account options" onClick={() => setEdit(a)}><Icon name="gear" /><span>Account options</span></button><button className="tool text" aria-label="Reconcile" title="Reconcile" onClick={() => setDialog('check')}><Icon name="scale" /><span>Reconcile</span></button></span></div>
-        <TxList head={<div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, reconciled on ${dateLabel(a.checked.date)}` : ''}</small></div></div>} accountId={a.id} onOpen={onTx} onPlan={onPlan} />
+        <TxList head={<div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? money(value(a), b.currency) : 'Balance'}{a.checked ? `, reconciled on ${dateLabel(a.checked.date)}` : ''}</small></div></div>} accountId={a.id} onOpen={onTx} onPlan={onPlan} />
         {edit && <AccountSheet account={a} tools={tools} onClose={() => setEdit(null)} />}
         {dialog === 'export' && <ExportSheet list={list} account={a.name} onClose={() => setDialog(null)} />}
         {dialog === 'check' && <CheckSheet account={a} onTx={t => { setDialog(null); onTx(t) }} onClose={() => setDialog(null)} />}
@@ -124,7 +124,7 @@ function LoanSheet({ account: a, debt, onClose }: { account: Account; debt: numb
   return (
     <Sheet title="Loan plan" sub={a.name} onClose={onClose}>
       <dl><div><dt>Current debt</dt><dd className="num">{money(debt, c)}</dd></div></dl>
-      <Field label="Interest rate per year, in percent"><input id="loan-rate" inputMode="decimal" autoComplete="off" placeholder="0.00" value={text} onChange={e => setText(e.target.value)} /></Field>
+      <Field label="Interest rate per year, in percent"><input id="loan-rate" inputMode="decimal" autoComplete="off" value={text} onChange={e => setText(e.target.value)} /></Field>
       <div className="pair"><Field label="Payment per month"><AmountInput id="loan-payment" value={payment} currency={c} onChange={setPayment} /></Field><Field label="Extra per month"><AmountInput id="loan-extra" value={extra} currency={c} onChange={setExtra} /></Field></div>
       {r && r.months === null && <p className="note bad">The payment does not repay the loan. The interest of this month is {money(interest, c)}.</p>}
       {r?.months && <>

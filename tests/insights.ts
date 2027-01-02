@@ -41,7 +41,7 @@ for (const wide of [false, true]) {
   await p.click('.segments >> text=Previous year'); await p.waitForTimeout(150); assert.match(await text('.report'), /compared to \w+ \d{4}/)
   await report('Goal progress'); const states = await p.locator('.goals .badge-text').allInnerTexts(); assert.match(states[0], /months? late/); assert.deepEqual(states.slice(1), ['On time', 'Paused', 'Reached']); assert.match(await text('.goals'), /per month instead of kr\.\s600\.00 restores the date/); assert.equal(await p.locator('#span').count(), 0); await fits(); await shot('goals')
   // All three as widgets
-  if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports')
+  if (wide) await p.click('.rail-main >> text=Dashboard'); else await a.tab('Reports')
   for (const r of ['fixed', 'changed', 'goals']) { await p.click('text=Add widget'); await p.selectOption('#widget-report', r); await p.click('.sheet .primary') }
   await p.waitForTimeout(300); assert.equal(await p.locator('.widget').count(), 11); await p.locator('.widget').last().scrollIntoViewIfNeeded(); await p.screenshot({ path: `/tmp/s/ins-${wide ? 'w' : 'p'}-widgets.png` })
   if (!wide) continue

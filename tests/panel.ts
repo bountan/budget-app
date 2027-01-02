@@ -83,7 +83,7 @@ await p.click('.pick'); await p.click('[role=option] >> text=Account balances');
 // Payees are listed once
 await p.click('.pick'); await p.click('[role=option] >> text=By payee'); assert.equal(await p.locator('.hbars').count(), 0); assert.equal(await p.locator('.report').count(), 1); assert.ok(await p.locator('.report .shares li').count() > 0)
 // A figure in a widget of more than one row shows its chart
-await p.click('.rail-main >> text=Reports'); await p.click('[aria-label="Options for Net worth"] >> nth=0'); await p.click('.segments >> text=Figure'); const charts = await p.locator('.dash .chart').count(); await p.click('[aria-label="Increase height"]'); assert.equal(await p.locator('.dash .chart').count(), charts + 1); await p.keyboard.press('Escape'); await p.click('.rail-main >> text=Reports')
+await p.click('.rail-main >> text=Dashboard'); await p.click('[aria-label="Options for Net worth"] >> nth=0'); await p.click('.segments >> text=Figure'); const charts = await p.locator('.dash .chart').count(); await p.click('[aria-label="Increase height"]'); assert.equal(await p.locator('.dash .chart').count(), charts + 1); await p.keyboard.press('Escape'); await p.click('.rail-main >> text=Reports')
 await p.click('.pick'); await p.click('[role=option] >> text=Spending trends'); assert.equal(await lines(), 0)
 const inside = await p.locator('.report-title .segments button').evaluateAll((l: any[]) => l.every(e => e.scrollWidth <= e.clientWidth)); assert.ok(inside)
 // All parts have their own colored tile, the runway ends with the present month

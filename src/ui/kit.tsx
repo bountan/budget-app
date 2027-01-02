@@ -74,6 +74,7 @@ export const touchPad = matchMedia('(pointer: coarse)').matches
 // Text input that reports a valid integer amount, or null while the text is not a number.
 // On phones the typed digits are cents. Pasted text is read as a normal amount.
 // lead stands before the number in place of the currency sign.
+// An empty field shows no number. Its blank placeholder lets the style sheet tell it from a filled one.
 export function AmountInput({ value, currency, onChange, onCommit, id, big, label, lead }: { lead?: ReactNode; value: number | null; currency: string; onChange?: (v: number | null) => void; onCommit?: (v: number) => void; id: string; big?: boolean; label?: string }) {
   const show = (v: number | null) => (v === null ? '' : editable(v, currency)), [text, setText] = useState(show(value)), typed = useRef(value), cents = !useWide(), input = useRef<HTMLInputElement>(null)
   // The cursor stays behind the last digit after the text was formatted
@@ -87,7 +88,7 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   const commit = () => { const v = cents && isSum(text) ? sumOf(text, currency) : parseAmount(text, currency); if (cents && isSum(text)) setText(show(v)); if (onCommit && v !== null && v !== value) onCommit(v); else if (v === null && onCommit) setText(show(value)) }
   return (
     <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/[\d+-]/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current && (e.target as HTMLElement).tagName !== 'SELECT') input.current?.focus() }}>{lead ?? <i>{symbol(currency)}</i>}
-      <input id={id} aria-label={label} ref={input} inputMode={cents ? (touchPad ? 'none' : 'numeric') : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => { if (!cents || !touchPad) e.target.select() }}
+      <input id={id} aria-label={label} ref={input} inputMode={cents ? (touchPad ? 'none' : 'numeric') : 'decimal'} autoComplete="off" placeholder=" " value={text} onFocus={e => { if (!cents || !touchPad) e.target.select() }}
         onChange={e => type(e.target.value, (e.nativeEvent as InputEvent).inputType)}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && onCommit) (e.target as HTMLElement).blur() }} />
     </span>
@@ -212,6 +213,30 @@ export async function saveFile(name: string, content: string | Uint8Array<ArrayB
   // Installed iPhone apps save files through the share menu
   if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] }) && !matchMedia('(pointer: fine)').matches) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') throw e } return }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+
+// Width of the sidebar on wide screens, per device. It is reduced to signs by hand, and by itself in narrow windows.
+const NAV = 'budget-nav', NAV_SLIM = 'budget-nav-slim', NAV_WIDTH = 252, NAV_MIN = 200, NAV_MAX = 400, SLIM = 58, narrowQuery = matchMedia('(max-width: 1179px)')
+const noted = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }, note = (key: string, v: string) => { try { localStorage.setItem(key, v) } catch { /* The state then lasts until the app is closed */ } }
+export function useNav() {
+  const [width, setWidth] = useState(() => Number(noted(NAV)) || NAV_WIDTH), [small, setSmall] = useState(() => noted(NAV_SLIM) === '1'), [opened, setOpened] = useState(false)
+  const narrow = useSyncExternalStore(f => { narrowQuery.addEventListener('change', f); return () => narrowQuery.removeEventListener('change', f) }, () => narrowQuery.matches), slim = narrow ? !opened : small
+  useLayoutEffect(() => document.documentElement.style.setProperty('--nav', `${slim ? SLIM : width}px`), [slim, width])
+  const fold = (v: boolean) => { if (narrow) setOpened(!v); else { setSmall(v); note(NAV_SLIM, v ? '1' : '0') } }
+  // Below the smallest width only the signs remain
+  const put = (w: number) => { const less = w < NAV_MIN - 50; if (less !== slim) fold(less); if (!less) { const v = Math.round(Math.min(NAV_MAX, Math.max(NAV_MIN, w))); setWidth(v); note(NAV, String(v)) } }
+  return { width: slim ? SLIM : width, slim, fold, put }
+}
+export function NavHandle({ width, put }: { width: number; put: (w: number) => void }) {
+  const [held, setHeld] = useState(false), last = useRef(put)
+  last.current = put
+  const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button) return
+    const el = e.currentTarget, move = (m: PointerEvent) => last.current(m.clientX), end = () => { el.removeEventListener('pointermove', move); el.removeEventListener('lostpointercapture', end); setHeld(false) }
+    e.preventDefault(); el.setPointerCapture(e.pointerId); setHeld(true); el.addEventListener('pointermove', move); el.addEventListener('lostpointercapture', end)
+  }
+  return <div className={`nav-handle ${held ? 'held' : ''}`} role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" aria-valuenow={width} aria-valuemin={SLIM} aria-valuemax={NAV_MAX} tabIndex={0} onPointerDown={drag} onDoubleClick={() => put(NAV_WIDTH)}
+    onKeyDown={e => { const by = e.key === 'ArrowRight' ? 20 : e.key === 'ArrowLeft' ? -20 : 0; if (by) { e.preventDefault(); put(width === SLIM ? (by > 0 ? NAV_MIN : 0) : width === NAV_MIN && by < 0 ? 0 : width + by) } }} />
 }
 
 // Handle on the edge of the side panel. The width is kept per device; a double click restores the original one.
