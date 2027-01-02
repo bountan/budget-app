@@ -19,6 +19,7 @@ import { EnterPage, InstallPage } from './ui/Link'
 import { apply } from './ui/theme'
 import '@fontsource-variable/figtree/wght.css'
 import './ui/style.css'
+import './ui/line.css'
 
 const approval = takeApproval()
 apply()

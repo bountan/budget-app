@@ -8,6 +8,7 @@ import { App } from './ui/App'
 import { apply } from './ui/theme'
 import '@fontsource-variable/figtree/wght.css'
 import './ui/style.css'
+import './ui/line.css'
 
 apply()
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply())

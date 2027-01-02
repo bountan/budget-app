@@ -31,7 +31,7 @@ const appIcons = (): Plugin => ({
     for (const { id } of icons) {
       const manifest = id === DEFAULT ? 'manifest.webmanifest' : `${id}.webmanifest`
       for (const size of [180, 512]) fs.copyFileSync(`icons/${id}-${size}.png`, `docs/icons/${id}-${size}.png`)
-      fs.writeFileSync(`docs/${manifest}`, JSON.stringify({ name: 'Budget', short_name: 'Budget', start_url: './', scope: './', display: 'standalone', background_color: '#f5f3f1', theme_color: '#f5f3f1', icons: [180, 512].map(n => ({ src: `icons/${id}-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' })) }))
+      fs.writeFileSync(`docs/${manifest}`, JSON.stringify({ name: 'Budget', short_name: 'Budget', start_url: './', scope: './', display: 'standalone', background_color: '#ffffff', theme_color: '#ffffff', icons: [180, 512].map(n => ({ src: `icons/${id}-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' })) }))
       const page = (name: string) => html.replace('</head>', `<link rel="manifest" href="./${manifest}">\n<link rel="icon" href="./icons/${id}-180.png">\n<link rel="apple-touch-icon" href="./icons/${id}-180.png">\n${name}</head>`)
       fs.writeFileSync(`docs/app-${id}.html`, page(`<meta name="budget-icon" content="${id}">\n`))
       if (id === DEFAULT) fs.writeFileSync('docs/index.html', page(''))
