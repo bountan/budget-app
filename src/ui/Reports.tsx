@@ -5,11 +5,11 @@ import { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, useEffect,
 import { MONTHS, addDays, addMonths, dateLabel, monthEnd, monthLabel, monthOf, monthRange, monthsAgo, today } from '../core/dates'
 import { Against, changes } from '../core/changes'
 import { goals } from '../core/goals'
-import { fixedCosts, recurring } from '../core/recurring'
+import { bills, costs } from '../core/costs'
 import { CURRENCIES, digits, money, plain, symbol } from '../core/money'
 import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, runway, savingsRate, spending, spendingTrend } from '../core/reports'
 import { byTag, tagged } from '../core/tags'
-import { INCOME, Widget, bySort, live } from '../core/types'
+import { Cost, INCOME, Widget, bySort, live } from '../core/types'
 import { Store, newId } from '../data/store'
 import { convert } from '../core/budget'
 import { usedCurrencies } from '../core/currency'
@@ -17,7 +17,7 @@ import { CurrencyRates, keepSelection, selection, shownCurrencies } from './Curr
 import { arrange } from './names'
 import { scale } from './scale'
 import { savePicture } from './picture'
-import { AGAINST, Differences, Payments, Progress } from './Insights'
+import { AGAINST, CostList, Differences, Progress } from './Insights'
 import { Field, Icon, Segments, Sheet, isWide, useServices, useStore, useUi, useWide } from './kit'
 
 const range = (m: string[]) => (m.length > 1 ? `${short(m[0])} - ${short(m.at(-1)!)}` : m.map(short).join(''))
@@ -25,7 +25,7 @@ const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}
 interface Series { id?: string; name: string; color: string; values: (number | null)[] }
 // In charts with bars the note names only the part under the pointer, and totals are circles without a line.
 // share: the note of a part shows its share of the total. bare: the bars are the total, so the note has no name, nothing is highlighted and no circle is needed. onPick receives the id of a selected part.
-interface ChartProps { months: string[]; bars?: Series[]; lines?: Series[]; area?: boolean; reference?: number; fill?: boolean; share?: boolean; bare?: boolean; onPick?: (id: string) => void; axis: (v: number, compact: boolean) => string; tip: (v: number) => string }
+interface ChartProps { months: string[]; bars?: Series[]; lines?: Series[]; area?: boolean; reference?: number; fill?: boolean; share?: boolean; bare?: boolean; plain?: boolean; onPick?: (id: string) => void; axis: (v: number, compact: boolean) => string; tip: (v: number) => string }
 
 // Curve through all points that never runs above or below its neighbors
 const curve = (p: (readonly [number, number])[]) => {
@@ -33,7 +33,7 @@ const curve = (p: (readonly [number, number])[]) => {
   return p.reduce((d, q, i) => { if (!i) return `M${q[0]} ${q[1]}`; const o = p[i - 1], h = (q[0] - o[0]) / 3; return `${d}C${o[0] + h} ${o[1] + m[i - 1] * h} ${q[0] - h} ${q[1] - m[i] * h} ${q[0]} ${q[1]}` }, '')
 }
 // Wide bars with the total as a circle. The first bar series is the lowest part of the stack.
-export function Chart({ months, bars = [], lines = [], area, reference, axis, tip, fill, share, bare, onPick }: ChartProps) {
+export function Chart({ months, bars = [], lines = [], area, reference, axis, tip, fill, share, bare, plain, onPick }: ChartProps) {
   const ref = useRef<HTMLDivElement>(null), shade = useId(), [[w, tall], setSize] = useState([320, 200]), [at, setAt] = useState<number | null>(null), [part, setPart] = useState<{ i: number; k: number } | null>(null), touch = useRef(false)
   useEffect(() => { const ro = new ResizeObserver(e => setSize([Math.max(120, e[0].contentRect.width), e[0].contentRect.height])); ro.observe(ref.current!); return () => ro.disconnect() }, [])
   const side = (i: number, s: 1 | -1) => bars.reduce((n, b) => { const v = Math.max(0, s * (b.values[i] ?? 0)); return n + v }, 0), dots = lines.flatMap(l => l.values).filter((v): v is number => v !== null)
@@ -41,7 +41,7 @@ export function Chart({ months, bars = [], lines = [], area, reference, axis, ti
   // On phones the chart ends with the highest and lowest value instead of the next step of the axis
   const phone = !useWide(), inner = steps.filter(t => t >= low && t <= high), tight = phone && inner.length > 1, ticks = tight ? inner : steps, min = tight ? low : ticks[0], max = tight ? high : ticks.at(-1)!
   const small = fill || w < 620, labels = ticks.map(t => axis(t, small)), h = fill ? Math.max(70, tall) : w > 620 ? 440 : 260, left = Math.max(...labels.map(l => l.length)) * (small ? 6.4 : 6.9) + (phone ? 14 : 22), top = phone ? 8 : 14, bottom = 30, band = (w - left) / months.length, y = (v: number) => top + (h - top - bottom) * (1 - (v - min) / (max - min)), cx = (i: number) => left + band * (i + 0.5)
-  const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2.5 : 4.2) : band < 40 ? 5 : 7.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill, sections = bars.length > 0
+  const thick = Math.min(64, band * 0.52), every = Math.ceil(months.length / Math.max(2, Math.floor((w - left) / 62))), radius = small ? (band < 16 ? 2.5 : 4.2) : band < 40 ? 5 : 7.5, single = lines.length === 1, series = [...bars].reverse().concat(lines), legend = bars.length + (single ? 0 : lines.length) > 1 && !fill && !plain, sections = bars.length > 0
   // A long legend only names the six largest parts and the combined rest. The note names every part.
   const keys = (bars.length ? [...bars].reverse() : lines).filter((s, i, l) => l.length <= 8 || i < 6 || s.id === 'rest')
   // Height of the circle with the total: the top of the bar for parts of a whole, otherwise the value itself. Refunds lie below zero.
@@ -207,14 +207,14 @@ function content(s: Store, report: Report, span: number, month: string, by: By, 
         focus: id => { const at = t.series.findIndex(x => x.id === id); return id === 'rest' ? { name: 'All others', by: level, all: true, ids: new Set(t.rows.filter(x => !t.series.some(y => y.id === x.id)).flatMap(x => ids(x.id))) } : { name: t.series[at].name, by: 'category', ids: new Set(ids(id)), color: tone(at) } } }
     }
     case 'fixed': {
-      const f = fixedCosts(s.data, b, s.rates, months), sum = f.fixed + f.subscription, of = (k: 'fixed' | 'subscription' | 'variable') => f.months.map((x, i) => (months[i] < b.first ? null : x[k])), bar = (name: string, i: number, k: Parameters<typeof of>[0]): Series => ({ name, color: color(i), values: of(k) })
+      const f = costs(s.data, b, s.rates, months), sum = f.fixed + f.subscription, of = (k: Cost) => f.months.map((x, i) => (months[i] < b.first ? null : x[k])), bar = (name: string, i: number, k: Cost): Series => ({ name, color: color(i), values: of(k) }), subs = f.rows.some(r => r.type === 'subscription')
       const lasts = (n: number | null) => (n === null ? 'Not available yet' : n > 600 ? 'More than 50 years' : `${n.toFixed(1)} months`)
-      return { title: 'Fixed costs', caption: 'Fixed and subscriptions, per month', figure: tip(sum), sub: `${f.share === null ? '' : `${Math.round(f.share * 100)}% of average spending, `}${tip(sum * 12)} per year`, list: <Payments all={f.all} cur={cur} />,
-        stats: [['Fixed', tip(f.fixed), '', color(0)], ['Subscriptions', tip(f.subscription), '', color(1)], ['Variable, average', tip(f.variable), '', color(2)], ['Runway, all spending', lasts(f.length)], ['Runway, fixed costs only', lasts(f.fixedLength)]],
-        chart: { ...base, share: true, bars: [bar('Fixed', 0, 'fixed'), bar('Subscriptions', 1, 'subscription'), bar('Variable', 2, 'variable')], lines: [{ name: 'Total', color: 'var(--ink)', values: f.months.map((x, i) => (months[i] < b.first ? null : x.fixed + x.subscription + x.variable)) }] } }
+      return { title: 'Fixed costs', caption: subs ? 'Fixed and subscriptions, per month' : 'Per month', figure: tip(sum), sub: `${f.share === null ? '' : `${Math.round(f.share * 100)}% of average spending, `}${tip(sum * 12)} per year`, list: f.rows.length ? <CostList rows={f.rows} cur={cur} /> : undefined,
+        stats: [['Fixed', tip(f.fixed), '', color(0)], ...(subs ? [['Subscriptions', tip(f.subscription), '', color(1)] as [string, string, string, string]] : []), ['Variable', tip(f.variable), '', color(2)], ['Runway, all spending', lasts(f.length)], ['Runway, fixed costs only', lasts(f.fixedLength)]],
+        chart: { ...base, share: true, plain: true, bars: [bar('Fixed', 0, 'fixed'), ...(subs ? [bar('Subscriptions', 1, 'subscription')] : []), bar('Variable', 2, 'variable')], lines: [{ name: 'Total', color: 'var(--ink)', values: f.months.map((x, i) => (months[i] < b.first ? null : x.fixed + x.subscription + x.variable)) }] } }
     }
     case 'changed': {
-      const against: Against = view === 'year' ? 'year' : 'average', least = Math.max(1, Math.round(convert(LEAST, 'EUR', cur, today(), s.rates))), r = changes(s.data, b, recurring(s.data, b, s.rates), month, against, least), diff = r.now - r.before, n = r.base.length, day = r.running ? ` up to day ${Number(today().slice(8))}` : ''
+      const against: Against = view === 'year' ? 'year' : 'average', least = Math.max(1, Math.round(convert(LEAST, 'EUR', cur, today(), s.rates))), r = changes(s.data, b, bills(s.data, b, s.rates), month, against, least), diff = r.now - r.before, n = r.base.length, day = r.running ? ` up to day ${Number(today().slice(8))}` : ''
       return { title: 'What changed', monthly: true, when: monthLabel(month), modes: AGAINST, view: against, flat: true, caption: n ? `${monthLabel(month)}${day}, compared to ${against === 'year' ? monthLabel(r.base[0]) : n === 1 ? 'the month before' : `the average of ${n} months`}` : monthLabel(month), figure: n ? plus(diff) : tip(r.now), tone: !n || !diff ? '' : diff > 0 ? 'red' : 'green', sub: n ? `${tip(r.now)} instead of ${tip(r.before)}` : '',
         empty: !n ? 'No earlier month to compare with.' : r.rows.length ? '' : `No differences of at least ${LEAST / 100} EUR.`, graphic: n && r.rows.length ? () => <Differences result={r} cur={cur} brief /> : undefined, list: n && r.rows.length ? <Differences key={`${month}${against}`} result={r} cur={cur} /> : undefined }
     }

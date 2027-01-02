@@ -33,6 +33,8 @@ export interface Category {
   id: string; name: string; groupId: string; sort: number; hidden?: boolean; target?: Target | null; note?: string; deleted?: boolean
   // Months YYYY-MM in which the goal asks for no money
   muted?: string[] | null
+  // Type in the report on fixed costs
+  cost?: Cost | null
 }
 export interface Split { categoryId: string | null; amount: number; memo?: string }
 export interface Tx {
@@ -83,10 +85,10 @@ export interface Schedule { id: string; accountId: string; amount: number; payee
 }
 // Part of the report dashboard. Width counts columns of a grid with four columns, height counts rows.
 export interface Widget { id: string; report: string; part: 'figure' | 'chart' | 'list'; w: number; h: number; span: number; view?: string; by?: 'group' | 'category' }
-// Type of a recurring payment, used only in the report on fixed costs
+// Type of a category in the report on fixed costs
 export type Cost = 'fixed' | 'subscription' | 'variable'
 // The record main holds the settings. Records with the id note:YYYY-MM hold the note of a month, the record bank the bank connection
-// and records with the id recurring:KEY the type that was selected for a recurring payment.
+// and records with the id recurring:KEY the type that was selected for a recurring payment before categories had one.
 export interface Settings { id: string; currency: string; dashboard?: Widget[] | null; note?: string; link?: BankLink | null; recurring?: Cost | 'ignored' | null; deleted?: boolean }
 
 export interface Data {

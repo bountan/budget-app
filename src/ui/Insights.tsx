@@ -4,27 +4,18 @@ import { Against, Reason, changes } from '../core/changes'
 import { MONTHS, addMonths, monthDiff, monthOf } from '../core/dates'
 import { Goal } from '../core/goals'
 import { money } from '../core/money'
-import { EVERY, Recurring, choiceId } from '../core/recurring'
+import { CostRow } from '../core/costs'
 import { Cost } from '../core/types'
-import { Icon, Segments, useStore, useUi } from './kit'
+import { useStore, useUi } from './kit'
 
 const short = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`
 const signed = (v: number, cur: string) => `${v > 0 ? '+' : ''}${money(v, cur)}`
-export const TYPES: [Cost, string][] = [['fixed', 'Fixed'], ['subscription', 'Subscription'], ['variable', 'Variable']]
-const CHOICES: [Cost | 'ignored', string][] = [...TYPES, ['ignored', 'Ignore']]
+const TYPES: [Cost, string, string][] = [['fixed', 'Fixed', 'Fixed'], ['subscription', 'Subscription', 'Subscriptions'], ['variable', 'Variable', 'Variable']]
 
-// Recurring payments with the type of each one. New finds stand first, so the next one moves to the place of the one just answered.
-export function Payments({ all, cur }: { all: Recurring[]; cur: string }) {
-  const s = useStore(), ui = useUi(), now = all.filter(r => r.active), found = now.filter(r => !r.planned && !r.choice), known = now.filter(r => r.type), ignored = now.filter(r => r.choice === 'ignored')
-  const set = (r: Recurring, v: Cost | 'ignored') => ui.toast(`${r.name}: ${v === 'ignored' ? 'Ignored' : CHOICES.find(c => c[0] === v)![1]}`, s.write([{ kind: 'settings', id: choiceId(r.key), patch: { recurring: v, deleted: false } }]))
-  const detail = (r: Recurring) => { const { label, months } = EVERY[r.every]; return `${months === 1 ? label : `${money(r.amount, cur)} ${label.toLowerCase()}${r.every === 'year' && r.payments.length ? `, ${MONTHS[Number(r.payments.at(-1)!.month.slice(5)) - 1]}` : ''}`}${r.varies ? ', amount varies' : ''}` }
-  const line = (r: Recurring) => <><span className="name">{r.name}</span><b className="num">{money(r.monthly, cur)}</b><small>{detail(r)}{r.before && <em className={r.before.change > 0 ? 'red' : 'green'}>{money(r.before.amount, r.before.currency)} until {short(r.before.until)}, {r.before.change > 0 ? '+' : ''}{(r.before.change * 100).toFixed(Math.abs(r.before.change) < 0.1 ? 1 : 0)}%</em>}</small></>
-  const pick = (r: Recurring, value: string) => <select aria-label={`Type of ${r.name}`} value={value} onChange={e => set(r, e.target.value as Cost)}>{CHOICES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-  return <div className="payments">
-    {found.length > 0 && <><h3>Possible recurring payments <em className="badge-text yellow">{found.length} new</em></h3><ul className="found">{found.map(r => <li key={r.key}>{line(r)}<Segments label={`Type of ${r.name}`} value={'' as Cost | 'ignored'} options={CHOICES} onChange={v => set(r, v)} /></li>)}</ul></>}
-    <h3>Recurring payments</h3>{known.length ? <ul>{known.map(r => <li key={r.key}>{line(r)}{pick(r, r.type!)}</li>)}</ul> : <p className="sub">None selected.</p>}
-    {ignored.length > 0 && <details className="section-box"><summary><Icon name="down" /><b>Ignored</b><small>{ignored.length}</small></summary><ul>{ignored.map(r => <li key={r.key}>{line(r)}{pick(r, 'ignored')}</li>)}</ul></details>}
-  </div>
+// Categories with their average per month, in one section per type. Another type moves the category to its section.
+export function CostList({ rows, cur }: { rows: CostRow[]; cur: string }) {
+  const s = useStore(), ui = useUi(), set = (r: CostRow, cost: Cost) => ui.toast(`${r.name}: ${TYPES.find(t => t[0] === cost)![1]}`, s.write([{ kind: 'category', id: r.id, patch: { cost } }]))
+  return <div className="payments">{TYPES.map(([type, , title]) => { const list = rows.filter(r => r.type === type); return list.length > 0 && <section key={type} aria-label={title}><h3>{title}</h3><ul>{list.map(r => <li key={r.id}><span className="name">{r.name}</span><b className="num">{money(r.monthly, cur)}</b>{r.id ? <select aria-label={`Type of ${r.name}`} value={type} onChange={e => set(r, e.target.value as Cost)}>{TYPES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select> : <i />}</li>)}</ul></section> })}</div>
 }
 
 // Differences as bars to both sides of a line. Without details the list only shows the largest ones.

@@ -27,13 +27,14 @@ for (const wide of [false, true]) {
   await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', file); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await p.locator('.sheet').waitFor({ state: 'detached' }).catch(() => a.close())
   if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports')
   await report('Fixed costs')
-  assert.match(await text('.report'), /Fixed and subscriptions, per month\s+kr\.\s6900\.00/); assert.match(await text('.payments'), /Possible recurring payments\s+5 new/); await fits(); await shot('fixed-new')
-  const found = (name: string) => p.locator('.found li', { hasText: name }), known = (name: string) => p.locator('.payments > ul:not(.found) li', { hasText: name })
-  await found('Nordic Power').locator('text=Fixed').click(); await found('Contents insurance').locator('text=Fixed').click(); await found('Film streaming').locator('text=Subscription').click(); await found('Podcast app').locator('text=Ignore').click(); await found('Coat Shop').locator('text=Ignore').click(); await p.waitForTimeout(150)
-  assert.equal(await p.locator('.found').count(), 0); assert.match(await known('Contents insurance').innerText(), /kr\.\s310\.00[\s\S]*kr\.\s3720\.00 yearly/); assert.match(await known('Film streaming').innerText(), /kr\.\s129\.00 until \w+ \d{4}, \+16%/); assert.match(await text('.payments'), /Ignored\s*2/); await fits()
-  await p.mouse.move(5, 5); await shot('fixed')
-  // The type can be changed on the payment, and a change can be taken back
-  const figure = await text('.report .figure'); await known('Film streaming').locator('select').selectOption('variable'); await p.waitForTimeout(100); assert.notEqual(await text('.report .figure'), figure); if (wide) await p.click('.toast >> text=Undo'); else { await p.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await p.keyboard.press('Control+z') } await p.waitForTimeout(100); assert.equal(await text('.report .figure'), figure)
+  const part = (name: string) => p.locator(`.payments section[aria-label="${name}"]`), type = (name: string) => p.locator(`[aria-label="Type of ${name}"]`)
+  // Types follow from the payments until one is selected
+  assert.match(await part('Fixed').innerText(), /Rent[\s\S]*Electricity/); assert.match(await part('Variable').innerText(), /Groceries[\s\S]*Restaurant/); assert.equal(await part('Subscriptions').count(), 0); await fits(); await shot('fixed-new')
+  await type('Film and music').selectOption('subscription'); await type('Insurance').selectOption('fixed'); await type('Clothing').selectOption('variable'); await p.waitForTimeout(150)
+  assert.match(await part('Subscriptions').innerText(), /Film and music/); assert.match(await part('Fixed').innerText(), /Insurance\s+kr\.\s310\.00/); assert.match(await text('.report'), /Fixed and subscriptions, per month/); await fits()
+  await p.mouse.move(5, 5); await shot('fixed'); await p.locator('.payments li').last().scrollIntoViewIfNeeded(); await shot('fixed-list')
+  // A change moves the figure and can be taken back
+  const figure = await text('.report .figure'); await type('Groceries').selectOption('fixed'); await p.waitForTimeout(100); assert.notEqual(await text('.report .figure'), figure); if (wide) await p.click('.toast >> text=Undo'); else { await p.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await p.keyboard.press('Control+z') } await p.waitForTimeout(100); assert.equal(await text('.report .figure'), figure)
   await report('What changed'); if (now.getDate() > 7) await p.click('[aria-label="Previous month"]'); await p.waitForTimeout(150)
   const rows = await p.locator('.differences .name').allInnerTexts(); assert.ok(rows.includes('Restaurant') && !rows.includes('Insurance') && !rows.includes('Rent'), rows.join())
   await p.click('.differences >> text=Restaurant'); assert.match(await text('.reasons'), /More purchases\s+9 instead of 6\s+\+kr\.\s540\.00[\s\S]*Amount per purchase\s+kr\.\s190\.00 instead of kr\.\s180\.00\s+\+kr\.\s90\.00[\s\S]*Pizzeria/); await fits(); await shot('changed')

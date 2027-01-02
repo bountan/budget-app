@@ -4,7 +4,8 @@ import { changes } from '../src/core/changes'
 import { addMonths } from '../src/core/dates'
 import { Rates } from '../src/core/fx'
 import { goals } from '../src/core/goals'
-import { choiceId, fixedCosts, recurring } from '../src/core/recurring'
+import { bills, costTypes, costs } from '../src/core/costs'
+import { choiceId, recurring } from '../src/core/recurring'
 import { INCOME, emptyData } from '../src/core/types'
 
 type Row = [any, string, any]
@@ -47,17 +48,29 @@ describe('recurring payments', () => {
     const { all } = find([...monthly('Gym', () => 29900), choose('gym', 'subscription'), plan('s1', { payee: 'Gym', amount: -29900 }), plan('s2', { payee: 'Lease', amount: -120000, every: 'quarter' }), plan('s3', { payee: '', amount: -140000, toAccountId: 'p' }), plan('s4', { payee: 'Employer', amount: 1000000, categoryId: INCOME }), plan('s5', { payee: 'Once', amount: -5, every: 'once' })])
     expect(all.map(r => [r.name, r.type, r.monthly, r.payments.length, r.planned])).toEqual([['Pension', 'fixed', 140000, 0, true], ['Lease', 'fixed', 40000, 0, true], ['Gym', 'subscription', 29900, 12, true]])
   })
-  it('spreads payments and adds up to the spending', () => {
-    const { d, b } = find([['tx', '2026-01-open', { accountId: 'a', date: '2026-01-01', amount: 20000000, payee: 'Opening balance', categoryId: INCOME, starting: true }], ...monthly('Rent', () => 690000), ...monthly('Film', () => 14900), pay('2025-03-04', 'Insurance', 120000), pay('2026-03-04', 'Insurance', 120000), ...year.map(m => pay(`${m}-11`, 'Shop', 250000, 'food')), choose('rent', 'fixed'), choose('film', 'subscription'), choose('insurance', 'fixed'), choose('shop', 'ignored')])
-    const f = fixedCosts(d, b, rates, year)
-    // One of the twelve full months is from the year before and has no purchases
-    expect([f.fixed, f.subscription, f.variable]).toEqual([700000, 14900, Math.round(250000 * 11 / 12)]); expect(f.share).toBeCloseTo(0.757, 2)
-    expect(f.months.every(m => m.fixed === 700000 && m.subscription === 14900 && m.variable === 250000)).toBe(true)
-    expect(f.fixedLength!).toBeGreaterThan(f.length!)
+})
+
+describe('fixed costs by category', () => {
+  const open: Row = ['tx', '2026-01-open', { accountId: 'a', date: '2026-01-01', amount: 20000000, payee: 'Opening balance', categoryId: INCOME, starting: true }], shop = year.flatMap((m, i) => ['04', '11', '19', '26'].map(d => pay(`${m}-${d}`, 'Shop', 50000 + i * 100, 'food'))), type = (id: string, cost: string): Row => ['category', id, { name: id, groupId: 'g', cost }]
+  it('takes the whole spending of a category and agrees with the months', () => {
+    const { d, b } = find([open, ...monthly('Rent', () => 690000), ...shop, pay('2026-05-08', 'Repair', 120000), pay('2026-03-03', 'Film', 11000, 'fun'), pay('2026-04-03', 'Cash', 22000, null), type('home', 'fixed'), type('fun', 'subscription')]), f = costs(d, b, rates, year)
+    // Eleven months are complete, December is not, and the budget starts in January
+    expect([f.fixed, f.subscription, f.variable]).toEqual([690000 + Math.round(120000 / 11), 1000, 202000 + 2000])
+    expect([f.months[4].fixed, f.months[2].subscription, f.months[3].variable]).toEqual([810000, 11000, 201200 + 22000])
+    expect(f.rows.map(r => [r.name, r.type])).toEqual([['home', 'fixed'], ['food', 'variable'], ['Without category', 'variable'], ['fun', 'subscription']])
+    expect(f.share).toBeCloseTo((f.fixed + f.subscription) / (f.fixed + f.subscription + f.variable), 6); expect(f.fixedLength!).toBeGreaterThan(f.length!)
   })
-  it('counts nothing as fixed without a selection', () => {
-    const { d, b } = find(monthly('Rent', () => 690000)), f = fixedCosts(d, b, rates, year)
-    expect([f.fixed, f.subscription, f.variable, f.fixedLength]).toEqual([0, 0, 690000, null])
+  it('starts with a type that follows from the payments', () => {
+    const types = (rows: Row[]) => { const { d, b } = find(rows); return Object.fromEntries(costTypes(d, b, rates)) }
+    // The payee of the rent differs every month, only the total stays the same
+    expect(types([...year.map((m, i) => pay(`${m}-0${1 + i % 9}`, `Transfer ${'abcdefghijkl'[i]}`, 690000 + i * 1000)), ...shop, pay('2026-03-03', 'Book', 9000, 'fun')])).toEqual({ home: 'fixed', food: 'variable', fun: 'variable' })
+    // An earlier selection for the payee gives the type, a selection for the category comes first
+    const film = year.map(m => pay(`${m}-09`, 'Film', 14900, 'fun'))
+    expect(types([...film, choose('film', 'subscription')])).toEqual({ fun: 'subscription' }); expect(types([...film, choose('film', 'subscription'), type('fun', 'variable')])).toEqual({ fun: 'variable' })
+  })
+  it('counts nothing as fixed when all categories are variable', () => {
+    const { d, b } = find([...monthly('Rent', () => 690000), type('home', 'variable')]), f = costs(d, b, rates, year)
+    expect([f.fixed, f.subscription, f.variable, f.fixedLength]).toEqual([0, 0, 690000, null]); expect(bills(d, b, rates).map(r => r.type)).toEqual([null])
   })
 })
 

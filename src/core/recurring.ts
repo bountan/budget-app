@@ -1,9 +1,8 @@
 // Recurring payments: planned ones and those found in past entries, with their costs per month.
 import { Budget, convert } from './budget'
-import { addDays, addMonths, dayNumber, monthOf } from './dates'
+import { addDays, dayNumber } from './dates'
 import { Rates } from './fx'
 import { payeeCore } from './payee'
-import { incomeVsSpending, runway } from './reports'
 import { planOf } from './schedule'
 import { Cost, Data, INCOME, Schedule, Tx, live } from './types'
 
@@ -110,16 +109,4 @@ export function recurring(data: Data, b: Budget, rates: Rates): Recurring[] {
   }
   out.sort((x, y) => y.monthly - x.monthly || x.name.localeCompare(y.name)); results.set(b, out)
   return out
-}
-
-// Spending per month in three parts. Payments for several months are spread over the months they pay for, beginning with the month of the payment.
-export function fixedCosts(data: Data, b: Budget, rates: Rates, months: string[]) {
-  const all = recurring(data, b, rates), now = monthOf(b.today), run = runway(data, b, rates, [now])[0], span = [...new Set([...months, ...run.months, now])].sort(), parts = new Map(incomeVsSpending(b, span).map(x => [x.month, { fixed: 0, subscription: 0, variable: x.spending }]))
-  for (const r of all) if (r.type === 'fixed' || r.type === 'subscription') for (const p of r.payments) {
-    const n = Math.max(1, Math.round(EVERY[r.every].months)), at = parts.get(p.month)
-    if (at) at.variable -= p.amount
-    for (let i = 0; i < n; i++) { const m = parts.get(addMonths(p.month, i)); if (m) m[r.type] += Math.round(p.amount * (i + 1) / n) - Math.round(p.amount * i / n) }
-  }
-  const sum = (t: Cost) => all.filter(r => r.active && r.type === t).reduce((n, r) => n + r.monthly, 0), fixed = sum('fixed'), subscription = sum('subscription'), base = run.months.length ? run.months : [now], variable = Math.round(base.reduce((n, m) => n + parts.get(m)!.variable, 0) / base.length)
-  return { all, months: months.map(m => parts.get(m)!), fixed, subscription, variable, share: fixed + subscription + variable > 0 ? (fixed + subscription) / (fixed + subscription + variable) : null, length: run.length, fixedLength: fixed > 0 ? Math.max(0, run.cash / fixed) : null }
 }
