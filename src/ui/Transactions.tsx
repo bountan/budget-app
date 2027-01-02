@@ -287,6 +287,7 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
       {splitting && splits && (
         <div className="panel">{splits.map((p, i) => <div className="split" key={i}><CategorySelect id={`split-${i}`} label={`Category of part ${i + 1}`} data={d} value={p.categoryId} onChange={v => setSplits(splits.map((x, j) => (j === i ? { ...x, categoryId: v } : x)))} />
           <AmountInput id={`split-amount-${i}`} label={`Amount of part ${i + 1}`} value={p.amount} currency={own} onChange={v => setSplits(splits.map((x, j) => (j === i ? { ...x, amount: v } : x)))} /></div>)}
+          <p className={`left ${rest < 0 ? 'over' : rest ? '' : 'none'}`} aria-live="polite"><span>Left</span><b className="num">{money(rest, own)}</b></p>
           <div className="chips"><button onClick={() => setSplits([...splits, { categoryId: null, amount: rest > 0 ? rest : null }])}>Add part</button><button onClick={() => setSplits(null)}>Remove split</button></div></div>)}
       {mode !== 'transfer' && account}
       <div className="minor"><Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field><Field icon="note" label="Memo"><MemoField id="memo" placeholder="Memo" value={text} onChange={setText} /></Field></div>
