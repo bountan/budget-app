@@ -11,7 +11,7 @@ for (let g = 0; g < 3; g++) { records.push(rec('group', `g${g}`, { name: `Group 
 pay(3, 'c29', -500000); pay(2, 'c29', 600000)
 await p.click('text=Restore a backup file'); await p.setInputFiles('#backup-file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'budget', version: 1, records })) }); await p.click('text=Replace all current data'); await p.waitForSelector('text=Backup restored'); await a.close()
 const shot = (x: string) => p.screenshot({ path: `/tmp/s/trends-${x}.png` }), names = () => p.locator('.legend li').allInnerTexts(), note = () => p.innerText('.part-tip')
-await p.click('.rail-main >> text=Reports'); await p.waitForSelector('text=Average monthly spending'); await p.click('.segments >> text=Categories'); await p.waitForTimeout(250)
+await p.click('.rail-main >> text=Reports'); await p.click('.reports .pick'); await p.click('.picker >> text="Spending trends"'); await p.waitForSelector('text=Average monthly spending'); await p.click('.segments >> text=Categories'); await p.waitForTimeout(250)
 // Only parts below one percent are combined, no color is used twice, and the legend names the six largest parts and the rest
 const l = await names(); assert.equal(l.length, 7); assert.equal(l.at(-1), 'All others'); assert.ok(l.includes('Part 19'), l.join()); assert.equal(new Set(await p.locator('.chart rect.part').evaluateAll(x => x.map(e => getComputedStyle(e).fill))).size, 22)
 // The circle lies on the top of every bar, the refund below zero

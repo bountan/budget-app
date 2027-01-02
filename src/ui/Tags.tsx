@@ -42,7 +42,7 @@ export function MemoField({ id, value, onChange, placeholder }: { placeholder?: 
   }
   return <div className="memo-field"><div className="memo-line"><div className="memo-back" ref={back} aria-hidden="true">{memoParts(value).map((p, i) => p.tag ? <mark key={i}>{p.text}</mark> : p.text)}</div>
     <input id={id} ref={input} role="combobox" aria-expanded={fits.length > 0} aria-controls={`${id}-list`} autoComplete="off" placeholder={placeholder} value={value} onKeyDown={key} onScroll={follow} onSelect={e => { setCaret(e.currentTarget.selectionStart ?? -1); follow() }} onBlur={() => setCaret(-1)} onChange={e => { onChange(e.target.value); setCaret(e.target.selectionStart ?? -1); setAt(-1) }} />
-    <button type="button" className="memo-tag" aria-label="Add tag" title="Add tag" onPointerDown={e => e.preventDefault()} onClick={start}>#</button></div>
+    <button type="button" className="memo-tag" aria-label="Add tag" title="Add tag" onPointerDown={e => e.preventDefault()} onClick={start}><Icon name="tag" /></button></div>
     {fits.length > 0 && <ul className="tag-list" ref={list} id={`${id}-list`} role="listbox">{fits.map((t, i) => <li key={t.name} role="option" aria-selected={i === at}><button type="button" tabIndex={-1} onPointerDown={e => e.preventDefault()} onClick={() => take(t.name)}><span className="tag">#{t.name}</span><small>{t.count}</small></button></li>)}</ul>}</div>
 }
 

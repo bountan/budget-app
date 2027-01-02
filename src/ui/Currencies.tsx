@@ -44,10 +44,10 @@ function useSeries(codes: string[], from: string, to: string) {
 
 interface Line { code: string; unit: number; points: { date: string; value: number }[] }
 const figure = (v: number, base: string) => `${symbol(base)}\u00a0${v.toFixed(4)}`
-function lines(series: RateSeries, codes: string[], base: string, from: string, to: string): Line[] {
+function lines(series: RateSeries, codes: string[], base: string, from: string, to: string, swapped = false): Line[] {
   const rates = new Rates(series)
   return codes.map(code => {
-    const days = Object.keys(series[code === 'EUR' ? base : code] ?? {}).filter(d => d >= from && d <= to).sort(), raw = days.map(date => ({ date, value: rates.rate(code, base, date) ?? 0 })).filter(p => p.value > 0)
+    const days = Object.keys(series[code === 'EUR' ? base : code] ?? {}).filter(d => d >= from && d <= to).sort(), raw = days.map(date => ({ date, value: (swapped ? rates.rate(base, code, date) : rates.rate(code, base, date)) ?? 0 })).filter(p => p.value > 0)
     // Small units such as yen are shown per 100
     const unit = raw.length && raw.at(-1)!.value < 0.1 ? 100 : 1
     return { code, unit, points: raw.map(p => ({ ...p, value: p.value * unit })) }
@@ -85,12 +85,12 @@ function RateLine({ line, base, brief, tall }: { line: Line; base: string; brief
 }
 
 // Without details every currency takes one row, for widgets
-export function CurrencyRates({ codes, base, from, to, brief }: { codes: string[]; base: string; from: string; to: string; brief?: boolean }) {
-  const { series, error } = useSeries([...codes, base], from, to), all = series ? lines(series, codes, base, from, to) : [], shown = all.filter(l => l.points.length)
+export function CurrencyRates({ codes, base, from, to, brief, swapped }: { codes: string[]; base: string; from: string; to: string; brief?: boolean; swapped?: boolean }) {
+  const { series, error } = useSeries([...codes, base], from, to), all = series ? lines(series, codes, base, from, to, swapped) : [], shown = all.filter(l => l.points.length)
   if (!series) return <p className="empty">Loading rates</p>
   return <>{error && <p className={shown.length ? 'sub' : 'note bad'}>{shown.length ? 'Stored rates, because no newer ones could be loaded.' : `The rates could not be loaded. ${error}`}</p>}
     <div className={`rates ${brief ? 'brief' : ''} ${shown.length === 1 ? 'one' : ''}`}>{(brief ? shown.slice(0, 8) : shown).map(l => <section key={l.code} aria-label={CURRENCIES[l.code] ?? l.code}>
-      <p><b>{l.unit > 1 ? `${l.unit} ` : ''}{l.code}</b>{!brief && <small>{CURRENCIES[l.code]}</small>}</p><p className="rate-now"><b className="num">{figure(l.points.at(-1)!.value, base)}</b><small className="num">{change(l)}</small></p>
-      <RateLine line={l} base={base} brief={brief} tall={shown.length === 1} /></section>)}</div>
+      <p><b>{l.unit > 1 ? `${l.unit} ` : ''}{brief ? l.code : swapped ? `${base} in ${l.code}` : `${l.code} in ${base}`}</b>{!brief && <small>{CURRENCIES[l.code]}</small>}</p><p className="rate-now"><b className="num">{figure(l.points.at(-1)!.value, swapped ? l.code : base)}</b><small className="num">{change(l)}</small></p>
+      <RateLine line={l} base={swapped ? l.code : base} brief={brief} tall={shown.length === 1} /></section>)}</div>
     {!brief && !error && all.length > shown.length && <p className="sub">No rates for {all.filter(l => !l.points.length).map(l => l.code).join(', ')}.</p>}</>
 }

@@ -43,8 +43,8 @@ await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK');
 await a.p.click('.fab'); await a.p.selectOption('#currency', 'other'); await a.p.fill('#other-currency', 'vnd'); await a.p.fill('#amount', '9000000'); await a.p.fill('#payee', 'Market'); await a.p.click('.sheet footer .primary'); await a.p.waitForSelector('text=No exchange rate for VND'); await a.p.fill('#booked', '300'); await a.p.press('#booked', 'Enter'); await a.p.waitForSelector('.sheet', { state: 'detached' }); await a.tab('Transactions'); await a.p.waitForSelector('main >> text=-VND')
 await a.p.click('.fab'); assert.equal(await a.p.inputValue('#currency'), 'DKK'); assert.deepEqual(await a.p.locator('#currency option').allInnerTexts(), ['DKK', 'CHF', 'EUR', 'SEK', 'NOK', 'CAD', 'USD', 'Other']); await a.close()
 // Dashboard: a widget is removed, the others stay after a restart
-await a.tab('Overview'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.overview-head >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.click('.toast >> text=Undo'); assert.equal(await a.p.locator('.widget').count(), widgets); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
-await a.tab('Overview'); assert.equal(await a.p.locator('.widget').count(), widgets - 1); await a.tab('Reports')
+await a.tab('Reports'); const widgets = await a.p.locator('.widget').count(); await a.p.click('.toolbar >> text=Edit'); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.click('.toast >> text=Undo'); assert.equal(await a.p.locator('.widget').count(), widgets); await a.p.click('.widget header .icon-button >> nth=0'); await a.p.click('text=Remove widget'); await a.p.waitForTimeout(300); await a.p.reload()
+await a.tab('Reports'); assert.equal(await a.p.locator('.widget').count(), widgets - 1); await a.tab('Reports')
 await a.p.click('.pick'); await a.p.click('[role=option] >> text=Money age'); await a.p.waitForSelector('.report >> text=Money age')
 await a.tab('Settings'); await a.p.screenshot({ path: '/tmp/s/settings.png' }); await a.p.click('text=Backup')
 const [saved] = await Promise.all([a.p.waitForEvent('download'), a.p.click('text=Save backup file')]), file = JSON.parse(fs.readFileSync(await saved.path(), 'utf8'))
@@ -63,5 +63,5 @@ await a.p.waitForSelector('text=1 in 1 groups'); await a.p.screenshot({ path: '/
 await b.p.waitForSelector('main >> text=Shop 0', { timeout: 30000 }).catch(async () => { await b.tab('Transactions'); await b.p.waitForSelector('main >> text=Shop 0', { timeout: 20000 }) })
 assert.equal(await b.p.locator('main >> text=Kiosk').count(), 0)
 // The layout of the overview belongs to one device
-await b.tab('Overview'); assert.equal(await b.p.locator('.widget').count(), widgets); await a.tab('Overview'); assert.equal(await a.p.locator('.widget').count(), widgets - 1)
+await b.tab('Reports'); assert.equal(await b.p.locator('.widget').count(), widgets); await a.tab('Reports'); assert.equal(await a.p.locator('.widget').count(), widgets - 1)
 await finish('Browser run')

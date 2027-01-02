@@ -41,10 +41,11 @@ function ReviewCategory({ t }: { t: Tx }) {
   return <span className={`cat-pick ${t.categoryId ? '' : 'yellow'}`} onClick={e => e.stopPropagation()}><CategorySelect id={`cat-${t.id}`} label={`Category of ${t.payee || 'transaction'}`} data={d} value={t.categoryId} onChange={set} /></span>
 }
 // Amounts of a row. first is in the currency of the account, below is the value in the budget currency where that differs, and orig is the amount at the point of sale.
+// Wide screens have a column for each of them.
 // Across accounts, phones show only the entered amount and its value in the budget currency. Within an account the booked amount leads, because the balance counts in it.
 const amountsOf = (s: Store, t: Tx, wide: boolean, across: boolean) => {
   const own = s.data.account.get(t.accountId)!.currency, base = s.budget().currency, value = own === base ? null : budgetValue(t, own, base, s.rates) || null, worth = value === null ? '' : money(value, base), orig = t.origCurrency && t.origAmount != null ? money(t.origAmount, t.origCurrency) : ''
-  if (wide || !across) return { first: money(t.amount, own), below: worth, orig: wide || !worth || t.origCurrency !== base ? orig : '' }
+  if (wide || !across) return { first: money(t.amount, own), below: worth, orig: !worth || t.origCurrency !== base ? orig : '' }
   const first = orig || money(t.amount, own), below = own === base ? money(t.amount, own) : worth
   return { first, below: below === first ? '' : below, orig: '' }
 }
@@ -57,7 +58,7 @@ export function TxRow({ t, onOpen, accountName = true, picked, onPick, reviewing
     <div className={`tx ${accountName ? '' : 'single'} ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
       {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <Main className="tx-main" aria-pressed={reviewing ? undefined : picked} onClick={(e: MouseEvent) => onOpen(t, e)}>
-        <span className="payee">{l.title}</span><span title={wide && sums.below ? sums.below : undefined} className={`num amount-cell ${t.amount > 0 ? 'plus' : ''}`}>{wide && sums.orig && <small>{sums.orig}</small>}<span className="booked">{sums.first}</span></span>
+        <span className="payee">{l.title}</span><span className={`num amount-cell ${wide ? 'sums' : ''} ${t.amount > 0 ? 'plus' : ''}`}>{wide && sums.orig && <small className="orig">{sums.orig}</small>}{wide && sums.below && <small className="worth">{sums.below}</small>}<span className="booked">{sums.first}</span></span>
         {wide ? <><span className="meta">{what}{memo}</span>{account}</> : <span className="second"><span className="meta">{what}{account}{memo}</span>{(sums.orig || sums.below) && <span className="others num">{sums.orig && <small>{sums.orig}</small>}{sums.below && <small className="below">{sums.below}</small>}</span>}</span>}
       </Main>
       {bank && <p className="bank-line">Matches the bank entry {[dateLabel(bank.date!), bank.imported || bank.payee, money(bank.amount!, a.currency)].filter(Boolean).join(', ')}</p>}
@@ -90,9 +91,8 @@ export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPla
   const cur = accountId ? d.account.get(accountId)!.currency : b.currency, days = new Map<string, Tx[]>()
   for (const t of list.slice(0, limit)) days.set(t.date, [...(days.get(t.date) ?? []), t])
   const sum = (l: Tx[]) => l.reduce((n, t) => n + (!accountId && isTransfer(d, t) ? 0 : accountId ? t.amount : budgetValue(t, d.account.get(t.accountId)!.currency, cur, s.rates)), 0)
-  // Longest amounts of the visible rows in characters. They set the width of the two amount columns.
-  const shown = list.slice(0, limit), wide = useWide(), sums = shown.map(t => amountsOf(s, t, wide, !accountId)), foreign = sums.filter(x => x.orig), longest = (l: string[]) => Math.max(0, ...l.map(x => x.length))
-  const widths = { '--booked': Math.max(10, longest(sums.map(x => x.first))), '--orig': longest(foreign.map(x => x.orig)), '--booked-foreign': longest(foreign.map(x => x.first)) } as CSSProperties
+  // Longest amounts of the visible rows set the widths of the amount columns. A column without amounts has no width.
+  const shown = list.slice(0, limit), wide = useWide(), sums = shown.map(t => amountsOf(s, t, wide, !accountId)), column = (l: string[], size: number, gap: number) => { const n = Math.max(0, ...l.map(x => x.length)); return n ? `${Math.ceil(n * size) + gap}px` : '0px' }, widths = { '--orig': column(sums.map(x => x.orig), 6.9, 16), '--worth': column(sums.map(x => x.below), 6.9, 16), '--booked': column(['          ', ...sums.map(x => x.first)], 7.6, 16) } as CSSProperties
   const chosen = picked ? list.filter(t => picked.has(t.id)) : [], doubles = useMemo(() => findDuplicates(d), [s.version]).filter(p => !accountId || p.own.accountId === accountId)
   // Shift selects everything between the last and the current entry
   const toggle = (t: Tx, e?: MouseEvent) => {
@@ -112,7 +112,7 @@ export function TxList({ accountId, review, setReview, onOpen, onPlan }: { onPla
       {doubles.length > 0 && !picked && <button className="note" onClick={() => setCompare(true)}>{doubles.length} possible {doubles.length === 1 ? 'duplicate' : 'duplicates'}<Icon name="right" /></button>}
       {onPlan && !review && !t0 && !at && !picked && <Plans accountId={accountId} onOpen={onPlan} />}
       {!list.length && <p className="empty">{review ? 'Everything is reviewed.' : 'No transactions found.'}</p>}
-      <div className={`txs ${picked ? 'picking' : ''} ${review && !picked ? 'reviewing' : ''}`} style={widths}>{list.length > 0 && <div className={`tx-heads ${accountId ? 'single' : ''}`} aria-hidden="true"><span>Payee</span><span>Category</span>{!accountId && <span>Account</span>}<span>Memo</span><span>Amount</span></div>}{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} reviewing={review && !picked} open={waiting.open.has(t.id)} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
+      <div className={`txs ${picked ? 'picking' : ''} ${review && !picked ? 'reviewing' : ''}`} style={widths}>{list.length > 0 && <div className={`tx-heads ${accountId ? 'single' : ''}`} aria-hidden="true"><span>Payee</span><span>Category</span>{!accountId && <span>Account</span>}<span>Memo</span><span className="sums">{sums.some(x => x.orig) && <span className="orig">Original</span>}{sums.some(x => x.below) && <span className="worth">{b.currency}</span>}<span className="booked">Amount</span></span></div>}{[...days].map(([day, l]) => <section key={day}><h3><span>{longDate(day)}</span><span className="num">{money(sum(l), cur)}</span></h3>{l.map(t => <TxRow key={t.id} t={t} onOpen={open} onPick={toggle} accountName={!accountId} reviewing={review && !picked} open={waiting.open.has(t.id)} picked={picked ? picked.has(t.id) : undefined} />)}</section>)}</div>
       {list.length > limit && <button className="wide-button" onClick={() => setLimit(limit + 200)}>Show more</button>}
       {picked && <BulkBar list={chosen} total={chosen.length ? money(sum(chosen), cur) : ''} all={list.length} onAll={() => setPicked(new Set(chosen.length === list.length ? [] : list.map(t => t.id)))} onDone={() => setPicked(null)} />}
       {compare && <DuplicateSheet pairs={doubles} onClose={() => setCompare(false)} />}

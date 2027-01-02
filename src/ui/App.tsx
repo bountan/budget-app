@@ -17,15 +17,16 @@ import { toTop } from './viewport'
 import { Field, Icon, Notice, UiContext, useServices, useStore, useWide, touchPad } from './kit'
 import { Keypad } from './Keypad'
 
-type Tab = 'budget' | 'transactions' | 'overview' | 'reports' | 'accounts'
-const TABS: [Tab, string, string][] = [['budget', 'Budget', 'budget'], ['transactions', 'All transactions', 'transactions'], ['overview', 'Overview', 'overview'], ['reports', 'Reports', 'reports']]
+type Tab = 'budget' | 'transactions' | 'reports' | 'accounts'
+const TABS: [Tab, string, string][] = [['budget', 'Budget', 'budget'], ['transactions', 'All transactions', 'transactions'], ['reports', 'Reports', 'reports']]
 
 export function App({ approval, notice }: { approval?: Approval | null; notice?: string }) {
   const s = useStore(), wide = useWide(), services = useServices(), [bank, setBank] = useState<string | null>(null), [tab, setTab] = useState<Tab>('budget'), [month, setMonth] = useState(monthOf(today())), [account, setAccount] = useState<string | null>(null), [review, setReview] = useState(false), [menu, setMenu] = useState(false), [fresh, setFresh] = useState(false)
   const [tx, setTx] = useState<Tx | 'new' | null>(null), [plan, setPlan] = useState<Schedule | null>(null), [settings, setSettings] = useState<Page | null>(null), [toast, setToast] = useState<{ text: string; undo?: Change[] | (() => void) } | null>(null), [back, setBack] = useState(approval ?? null), timer = useRef(0), waiting = useReview().list.length
   const show = useCallback((text: string, undo?: Change[] | (() => void), kind?: Notice) => { const narrow = !matchMedia('(min-width:1000px)').matches; if (narrow && (kind === 'edit' || (undo && !kind))) return; setToast({ text, undo: narrow && kind === 'note' ? undefined : undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000) }, [])
   useEffect(() => { if (notice) show(notice) }, [notice])
-  const go = (t: Tab, id: string | null = null) => { setTab(t); setAccount(id); setReview(false); setMenu(false); toTop() }
+  // Every visit to the reports starts with the dashboard
+  const [visit, setVisit] = useState(0), go = (t: Tab, id: string | null = null) => { setTab(t); setVisit(n => n + 1); setAccount(id); setReview(false); setMenu(false); toTop() }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('.lock')) return
@@ -44,14 +45,14 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
   const closed = live(s.data.account).filter(a => a.closed).sort(bySort), sections: [string, Account[]][] = [['Budget', all.filter(a => a.kind !== 'tracking')], ['Tracking', all.filter(a => a.kind === 'tracking')], ['Closed', closed]]
   // Collapsed account groups, stored per device
   const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('budget-folded') ?? '["Closed"]') } catch { return ['Closed'] } }), fold = (t: string) => { const n = folded.includes(t) ? folded.filter(x => x !== t) : [...folded, t]; setFolded(n); try { localStorage.setItem('budget-folded', JSON.stringify(n)) } catch { /* The state then lasts until the app is closed */ } }
-  const tabs = (list: Tab[]) => list.map(id => { const [, label, icon] = TABS.find(t => t[0] === id)!; return <button key={id} aria-label={label} aria-current={tab === id || (id === 'overview' && tab === 'reports') ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{id === 'transactions' && waiting > 0 && <i className="badge" />}</button> })
+  const tabs = (list: Tab[]) => list.map(id => { const [, label, icon] = TABS.find(t => t[0] === id)!; return <button key={id} aria-label={label} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{id === 'transactions' && waiting > 0 && <i className="badge" />}</button> })
   return (
     <UiContext.Provider value={{ toast: show }}>
       <div className="app">
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
         <nav className={`rail ${menu ? 'open' : ''}`} aria-label="Main">
           {services && <button className="budget-switch" aria-label={`Budgets, open: ${services.backend.list.name(services.backend.id)}`} onClick={() => { setMenu(false); setSettings('budgets') }}><b>{services.backend.list.name(services.backend.id)}</b><Icon name="updown" /></button>}
-          <div className="rail-main">{[TABS.slice(0, 2), TABS.slice(2)].map((part, i) => <div key={i}>{part.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>)}
+          <div className="rail-main"><div>{TABS.map(([id, label, icon]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} />{label}{id === 'transactions' && waiting > 0 && <small>{waiting}</small>}</button>)}</div>
             {!wide && <div><button aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => go('accounts')}><Icon name="bank" />Accounts</button></div>}
             {!wide && <div className="apart"><button className="rail-settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" />Settings</button></div>}</div>
           {wide && <div className="rail-accounts"><div className="rail-head"><button className="rail-title" aria-current={tab === 'accounts' && !account ? 'page' : undefined} onClick={() => go('accounts')}><b>Accounts</b><Icon name="right" /></button></div>
@@ -59,18 +60,18 @@ export function App({ approval, notice }: { approval?: Approval | null; notice?:
           {(wide || services) && <div className="rail-end">{!wide && <span className="gap" />}{services && <SyncLine onClick={() => { setMenu(false); setSettings('sync') }} />}{wide && <span className="gap" />}{wide && <button className="rail-settings" aria-label="Settings" title="Settings" onClick={() => { setMenu(false); setSettings('main') }}><Icon name="gear" /></button>}</div>}
         </nav>
         <div className="view">
-          {waiting > 0 && (wide || tab === 'transactions') && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><b>!</b><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
+          {waiting > 0 && (wide || tab === 'transactions') && !(tab === 'transactions' && review) && <button className="banner" onClick={() => { go('transactions'); setReview(true) }}><Icon name="alert" /><span>{waiting} {waiting === 1 ? 'transaction' : 'transactions'} to review</span><em>Review<Icon name="right" /></em></button>}
           {services?.sync.state.error && !services.sync.state.offline && <button className="note bad" onClick={() => setSettings('sync')}>{services.sync.state.error}<Icon name="right" /></button>}
           {renew && <button className="note" onClick={() => setSettings('bank')}>{renew}<Icon name="right" /></button>}
           {services && !s.data.settings.has('main') && <Welcome onOpen={setSettings} />}
           {tab === 'budget' && <Budget month={month} setMonth={setMonth} />}
           {tab === 'transactions' && <main><h1 className="title">All transactions</h1><TxList review={review} setReview={setReview} onOpen={setTx} onPlan={setPlan} /></main>}
           {tab === 'accounts' && <Accounts open={account} setOpen={id => { setAccount(id); toTop() }} onTx={setTx} onPlan={setPlan} onImport={setBank} />}
-          {(tab === 'overview' || tab === 'reports') && <Reports overview={tab === 'overview'} onReport={() => go('reports')} onBudget={() => { setMonth(monthOf(today())); go('budget') }} />}
+          {tab === 'reports' && <Reports key={visit} onBudget={() => { setMonth(monthOf(today())); go('budget') }} />}
           {s.preview && <p className="sample">Preview with invented data and sample exchange rates. Changes are lost on reload.</p>}
         </div>
-        {tab !== 'reports' && tab !== 'overview' && <button className="fab" onClick={() => setTx('new')}><Icon name="plus" />Transaction</button>}
-        <nav className="tabs" aria-label="Sections">{tabs(['budget', 'overview', 'transactions'])}<button aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button></nav>
+        {tab !== 'reports' && <button className="fab" onClick={() => setTx('new')}><Icon name="plus" />Transaction</button>}
+        <nav className="tabs" aria-label="Sections">{tabs(['budget', 'reports', 'transactions'])}<button aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button></nav>
       </div>
       {tx && <TxSheet tx={tx === 'new' ? undefined : tx} accountId={account ?? undefined} onClose={() => setTx(null)} />}
       {fresh && <AccountSheet onClose={() => setFresh(false)} />}

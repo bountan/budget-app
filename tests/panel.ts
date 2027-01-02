@@ -56,7 +56,7 @@ await p.click('.rail-main >> text=All transactions'); await p.click('.plans > bu
 await p.click('.fab'); await p.fill('#amount', '9000'); await p.fill('#payee', 'Shop'); await p.click('#category'); await p.locator('.combo-list [role=option] button').nth(1).click(); await p.click('.sheet footer .primary'); await p.waitForSelector('.used'); assert.equal(await p.locator('.used').first().evaluate((e: any) => getComputedStyle(e).backgroundImage), 'none'); await shot('bars')
 // Spending trends: the note names one part, a click opens the group, then a category, the title leads back
 await p.click('.fab'); await p.fill('#amount', '3000'); await p.fill('#payee', 'Shop'); await p.click('#category'); await p.locator('.combo-list [role=option] button').nth(2).click(); await p.click('.sheet footer .primary'); await p.waitForSelector('.sheet', { state: 'detached' })
-await p.click('.rail-main >> text=Reports'); await p.waitForSelector('text=Average monthly spending'); assert.equal(await p.locator('.monthly, .shares').count(), 0)
+await p.click('.rail-main >> text=Reports'); await p.click('.reports .pick'); await p.click('.picker >> text="Spending trends"'); await p.waitForSelector('text=Average monthly spending'); assert.equal(await p.locator('.monthly, .shares').count(), 0)
 // The chart takes its final size shortly after it appears
 const bar = async (n: number) => { await p.waitForTimeout(250); const r = (await p.locator('.chart rect.part').nth(n).boundingBox())!; await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.6); return [r.x + r.width / 2, r.y + r.height * 0.6] as const }, note = () => p.innerText('.part-tip')
 await bar(0); assert.match(await note(), /Daily\s+kr\.\s12.000\.00\s+100\.0% of total/); let at = await bar(0); await p.mouse.click(...at); await p.waitForSelector('.crumbs >> text=Daily'); assert.equal(await p.locator('.chart rect.part').count(), 2)
@@ -78,7 +78,7 @@ await p.click('.pick'); await p.click('[role=option] >> text=Account balances');
 // Payees are listed once
 await p.click('.pick'); await p.click('[role=option] >> text=By payee'); assert.equal(await p.locator('.hbars').count(), 0); assert.equal(await p.locator('.report').count(), 1); assert.ok(await p.locator('.report .shares li').count() > 0)
 // A figure in a widget of more than one row shows its chart
-await p.click('.rail-main >> text=Overview'); await p.click('[aria-label="Options for Net worth"] >> nth=0'); await p.click('.segments >> text=Figure'); const charts = await p.locator('.dash .chart').count(); await p.click('[aria-label="Increase height"]'); assert.equal(await p.locator('.dash .chart').count(), charts + 1); await p.keyboard.press('Escape'); await p.click('.rail-main >> text=Reports')
+await p.click('.rail-main >> text=Reports'); await p.click('[aria-label="Options for Net worth"] >> nth=0'); await p.click('.segments >> text=Figure'); const charts = await p.locator('.dash .chart').count(); await p.click('[aria-label="Increase height"]'); assert.equal(await p.locator('.dash .chart').count(), charts + 1); await p.keyboard.press('Escape'); await p.click('.rail-main >> text=Reports')
 await p.click('.pick'); await p.click('[role=option] >> text=Spending trends'); assert.equal(await lines(), 0)
 const inside = await p.locator('.report-title .segments button').evaluateAll((l: any[]) => l.every(e => e.scrollWidth <= e.clientWidth)); assert.ok(inside)
 // All parts have their own colored tile, the runway ends with the present month

@@ -33,7 +33,7 @@ await Promise.all([true, false].map(async wide => {
     assert.ok(Math.abs(r.w - box.width - 24) < 1 && r.h > 120, `${r.w} ${r.h}`); assert.equal(r.loose, 0); assert.ok(r.names.every(x => ['svg', 'style', 'rect', 'g', 'text', 'tspan', 'path', 'line', 'circle', 'polyline', 'polygon', 'defs', 'linearGradient', 'stop', 'title'].includes(x)), r.names.join())
     assert.ok(r.words.includes(await p.innerText('.report h2'))); assert.ok(!/Groups Categories/.test(r.words)); assert.equal(await p.locator('.reports').count(), 1)
   }
-  await picture('trends')
+  await report('Spending trends'); await picture('trends')
   await report('By tag'); const list = p.locator('.tags-list'); assert.equal(await p.locator('.latest').count(), 0)
   await list.locator('text=Coast').click(); const lines = await p.locator('.latest p').allInnerTexts(); assert.equal(lines.length, 6); assert.match(lines[0], /Station 1\s+kr\.\s100\.00/); assert.match(lines[5], /Station 6/)
   await p.screenshot({ path: `/tmp/s/charts-${tag}-tag.png` }); assert.ok(await p.evaluate(() => { const r = document.querySelector('.latest')!.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth }))
@@ -49,7 +49,7 @@ await Promise.all([true, false].map(async wide => {
   const names = async (box: string) => { const l = await p.locator(`${box} .shares-chart svg text:not([text-anchor=middle])`).evaluateAll((x: any[]) => x.map(e => { const r = e.getBoundingClientRect(), s = e.closest('svg').getBoundingClientRect(); return { x: r.x, r: r.right, y: r.y, b: r.bottom, in: r.x >= s.x - 1 && r.right <= s.right + 1 && r.y >= s.y - 2 && r.bottom <= s.bottom + 2 } })); assert.ok(l.every(q => q.in), JSON.stringify(l)); l.forEach((q, i) => l.slice(i + 1).forEach(o => assert.ok(q.r <= o.x || o.r <= q.x || q.b <= o.y + 3 || o.b <= q.y + 3, JSON.stringify([q, o])))); return l.length }
   for (const v of ['Radial', 'Ring']) { await p.click(`.views [aria-label=${v}]`); await p.waitForTimeout(150); assert.ok(await names('.report') >= (wide ? 8 : 6)); await p.screenshot({ path: `/tmp/s/charts-${tag}-${v}.png` }) } assert.equal(await p.locator('.report .shares').count(), 0)
   // Currency rates: the currencies of the budget, others on request, for the selected days
-  await p.evaluate(() => { delete document.documentElement.dataset.theme }); const from = (await p.evaluate(() => performance.now()), calls.length); await report('Currency rates'); await p.waitForSelector('.rate-chart path'); const codes = () => p.locator('.rates section p:first-child b').allInnerTexts(); assert.deepEqual(await codes(), ['CHF', 'USD'])
+  await p.evaluate(() => { delete document.documentElement.dataset.theme }); const from = (await p.evaluate(() => performance.now()), calls.length); await report('Currency rates'); await p.waitForSelector('.rate-chart path'); const codes = () => p.locator('.rates section p:first-child b').allInnerTexts(); assert.deepEqual(await codes(), ['CHF in DKK', 'USD in DKK'])
   assert.match(await p.innerText('.rates section >> nth=0'), /kr\.\s6\.\d{4}[\s\S]*-\d\.\d\d%/); assert.ok(calls.length > from)
   await p.click('.filter .pick'); await p.click('.filter >> text=JPY, Japanese yen'); await p.keyboard.press('Escape'); await p.waitForSelector('.rates >> text=100 JPY'); await p.selectOption('#span', '1'); await p.waitForTimeout(400); const box = (await p.locator('.rate-chart svg').first().boundingBox())!
   await p.mouse.move(box.x + box.width * 0.6, box.y + 60); if (!wide) await p.touchscreen.tap(box.x + box.width * 0.6, box.y + 60); assert.match(await p.innerText('.rate-chart .tip'), /^kr\.\s\d\.\d{4}\s+\d+ \w{3} \d{4}$/); await p.screenshot({ path: `/tmp/s/charts-${tag}-rates.png` })
@@ -58,8 +58,14 @@ await Promise.all([true, false].map(async wide => {
   await p.reload(); if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports'); await report('Currency rates'); await p.waitForSelector('.rates >> text=100 JPY')
   // One chart per row, and no check mark behind the selected report
   const left = await p.locator('.rates section').evaluateAll((l: any[]) => [...new Set(l.map(e => Math.round(e.getBoundingClientRect().left)))]); assert.equal(left.length, 1); await p.click('.reports .pick >> nth=0'); assert.equal(await p.locator('.picker [aria-selected=true] .icon').count(), 1); await p.click('.picker [aria-selected=true] button')
+  // Target currency and direction of the pair. The budget currency is the target on every visit, the selection of currencies stays.
+  const head = () => p.locator('.rates section').evaluateAll((l: any[]) => l.map(e => e.querySelector('p').innerText.split('\n')[0].trim() + ' ' + e.querySelector('.rate-now b').innerText.replace(/\s/g, ' ')))
+  const target = (v: string) => p.selectOption('[aria-label="Target currency"]', v), one = await head(); assert.equal(await p.inputValue('[aria-label="Target currency"]'), 'DKK'); assert.match(one[0], /^CHF in DKK.* kr\. 6\.\d{4}$/)
+  await p.click('[aria-label="Swap currencies"]'); const two = await head(), num = (x: string) => Number(x.match(/[\d.]+$/)![0]); assert.match(two[0], /^DKK in CHF/); assert.ok(Math.abs(num(one[0]) * num(two[0]) - 1) < 0.001, `${one[0]} ${two[0]}`); await p.screenshot({ path: `/tmp/s/charts-${tag}-swapped.png` }); await p.click('[aria-label="Swap currencies"]')
+  await target('USD'); await p.waitForSelector('.rates >> text=DKK in USD'); assert.deepEqual((await head()).map(x => x.replace(/^100 /, '').slice(0, 10)), ['DKK in USD', 'CHF in USD', 'JPY in USD']); await p.screenshot({ path: `/tmp/s/charts-${tag}-target.png` })
+  if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports'); await p.waitForSelector('.snapshot'); assert.equal(await p.innerText('.pick b'), 'Dashboard'); await report('Currency rates'); await p.waitForSelector('.rates >> text=100 JPY in DKK'); assert.equal((await head()).length, 3)
   // Widgets
-  if (wide) await p.click('.rail-main >> text=Overview'); else await a.tab('Overview')
+  if (wide) await p.click('.rail-main >> text=Reports'); else await a.tab('Reports')
   await p.click('text=Add widget'); await p.selectOption('#widget-report', 'rates'); await p.click('.sheet .primary'); await p.waitForSelector('.widget .rate-chart path'); await p.locator('.widget').last().scrollIntoViewIfNeeded(); await p.screenshot({ path: `/tmp/s/charts-${tag}-widget.png` })
   const age = p.locator('.widget', { hasText: 'Money age' }); await age.scrollIntoViewIfNeeded(); assert.match(await age.innerText(), /days? vs 3 months ago/); await names('.widget'); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `/tmp/s/charts-${tag}-overview.png` })
 }))
