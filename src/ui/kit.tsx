@@ -86,7 +86,7 @@ export function AmountInput({ value, currency, onChange, onCommit, id, big, labe
   const commit = () => { const v = cents && isSum(text) ? sumOf(text, currency) : parseAmount(text, currency); if (cents && isSum(text)) setText(show(v)); if (onCommit && v !== null && v !== value) onCommit(v); else if (v === null && onCommit) setText(show(value)) }
   return (
     <span className={`amount ${big ? 'big' : ''}`} style={{ '--len': [...(text || '0.00')].reduce((n, x) => n + (/[\d+-]/.test(x) ? 1 : 0.5), 0) } as CSSProperties} onClick={e => { if (e.target !== input.current && (e.target as HTMLElement).tagName !== 'SELECT') input.current?.focus() }}>{lead ?? <i>{symbol(currency)}</i>}
-      <input id={id} aria-label={label} ref={input} inputMode={cents ? (touchPad ? 'none' : 'numeric') : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => e.target.select()}
+      <input id={id} aria-label={label} ref={input} inputMode={cents ? (touchPad ? 'none' : 'numeric') : 'decimal'} autoComplete="off" placeholder={digits(currency) ? '0.00' : '0'} value={text} onFocus={e => { if (!cents || !touchPad) e.target.select() }}
         onChange={e => type(e.target.value, (e.nativeEvent as InputEvent).inputType)}
         onBlur={commit} onKeyDown={e => { if (e.key === 'Enter' && onCommit) (e.target as HTMLElement).blur() }} />
     </span>
@@ -103,6 +103,8 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
   // Text typed since the field was entered, null before the first change
   const [typed, setTyped] = useState<string | null>(null), [open, setOpen] = useState(false), [at, setAt] = useState(-1), input = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null), wide = useWide()
   const text = free ? value : typed ?? options.find(o => o.id === value)?.name ?? '', q = typed === null ? '' : fold(text)
+  // Touch devices show the present choice as light print while the field is open, so that typing replaces it without a selection
+  const light = touchPad && !free && open && typed === null
   // Names that start with the text come first, then words that start with it, then other parts, then groups
   const rank = (o: Option) => { const n = fold(o.name); return n.startsWith(q) ? 0 : n.split(/[^\p{L}\p{N}]+/u).some(w => w.startsWith(q)) ? 1 : n.includes(q) ? 2 : o.group && fold(o.group).includes(q) ? 3 : 4 }
   const found = !open ? [] : q ? options.map(o => ({ o, r: rank(o) })).filter(x => x.r < 4).sort((x, y) => x.r - y.r).map(x => x.o) : options, same = free && found.length === 1 && found[0].name === text
@@ -117,7 +119,9 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     close(); if (free) onDone?.(value)
   }
   const key = (e: ReactKeyboardEvent) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!shown) setOpen(true); else if (fits.length) setAt((mark + (e.key === 'ArrowDown' ? 1 : mark < 0 ? 0 : -1) + fits.length) % fits.length) }
+    // The delete key removes the choice shown in light print
+    if (light && e.key === 'Backspace') setTyped('')
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!shown) setOpen(true); else if (fits.length) setAt((mark + (e.key === 'ArrowDown' ? 1 : mark < 0 ? 0 : -1) + fits.length) % fits.length) }
     // On phones Enter always ends the entry: with the marked name, otherwise with the text as typed
     else if (e.key === 'Enter' && !wide) { e.preventDefault(); if (shown && fits[mark] && (at >= 0 || q)) pick(fits[mark], true); else input.current?.blur() }
     else if (e.key === 'Enter' && shown && (fits[mark] || !free) && (at >= 0 || q)) { e.preventDefault(); if (fits[mark]) pick(fits[mark], true) }
@@ -147,10 +151,10 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     return () => { sheet?.classList.remove('spill'); view?.removeEventListener('resize', place); view?.removeEventListener('scroll', place); late.forEach(clearTimeout) }
   }, [shown])
   useEffect(() => { if (at >= 0) list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); else if (q && list.current) list.current.scrollTop = 0 }, [at, q])
-  return <span className="combo"><input id={id} ref={input} role="combobox" aria-label={label} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={placeholder} size={Math.max(8, (text || placeholder || '').length + 1)} value={text} onKeyDown={key}
+  return <span className="combo"><input id={id} ref={input} role="combobox" aria-label={label} aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={(light && text) || placeholder} size={Math.max(8, (text || placeholder || '').length + 1)} value={light ? '' : text} onKeyDown={key}
     // Focus without scrolling keeps iOS from moving the full-screen form
     onMouseDown={e => { const el = e.currentTarget; if (touchPad && el.closest('.page') && document.activeElement !== el) { e.preventDefault(); el.focus({ preventScroll: true }) } }}
-    onFocus={e => { setOpen(true); if (!free) e.target.select() }} onClick={() => setOpen(true)} onBlur={leave} onChange={e => { setOpen(true); setAt(-1); setTyped(e.target.value); if (free) onChange(e.target.value) }} />
+    onFocus={e => { setOpen(true); if (!free && !touchPad) e.target.select() }} onClick={() => setOpen(true)} onBlur={leave} onChange={e => { setOpen(true); setAt(-1); setTyped(e.target.value); if (free) onChange(e.target.value) }} />
     {shown && <ul className="combo-list" id={`${id}-list`} role="listbox" ref={list} onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
       {fits.map((o, i) => <Fragment key={o.id}>{!q && o.group && o.group !== fits[i - 1]?.group && <li className="combo-group" role="presentation">{o.group}</li>}
         <li role="option" aria-selected={i === mark} aria-current={!free && o.id === value ? true : undefined}><button type="button" tabIndex={-1} onClick={e => { e.preventDefault(); pick(o) }}><span>{o.name}</span>{q && o.group && <small>{o.group}</small>}</button></li></Fragment>)}

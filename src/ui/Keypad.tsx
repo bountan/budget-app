@@ -3,10 +3,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './kit'
 
 const isAmount = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.inputMode === 'none'
-// Works like a key of the system: the selection is replaced, and the field receives an ordinary input event
+// Field whose amount is still as it was when the field was entered. The first digit replaces it, without a visible selection.
+let fresh: HTMLInputElement | null = null
+const mark = (el: HTMLInputElement | null) => { fresh?.removeAttribute('data-fresh'); fresh = el; el?.setAttribute('data-fresh', '') }
+// iOS selects text after a long press or a double tap. In amount fields every selection ends at once.
+const collapse = () => { const el = document.activeElement; if (isAmount(el) && el.selectionStart !== el.selectionEnd) el.setSelectionRange(el.value.length, el.value.length) }
+// Works like a key of the system: the field receives an ordinary input event
 function press(el: HTMLInputElement, key: string) {
-  // A sign continues the present amount, also when it is selected
-  const end = el.value.length, sign = /[-+]/.test(key), to = sign ? end : el.selectionEnd ?? end, from = sign ? end : el.selectionStart ?? to, back = key === 'back'
+  // A sign and the delete key continue the present amount
+  const end = el.value.length, back = key === 'back', first = el === fresh, last = first || /[-+]/.test(key), to = last ? end : el.selectionEnd ?? end, from = first && /\d/.test(key) ? 0 : last ? end : el.selectionStart ?? to
+  mark(null)
   if (back && !to) return
   el.setRangeText(back ? '' : key, back && from === to ? from - 1 : from, to, 'end')
   el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: back ? 'deleteContentBackward' : 'insertText', data: back ? null : key }))
@@ -20,8 +26,12 @@ export function Keypad() {
     const down = () => { held = true }, free = () => { held = false; look() }
     // iOS leaves a field active after a tap on an empty place
     const up = (e: PointerEvent) => { const t = e.target as HTMLElement; if (isAmount(document.activeElement) && !t.closest?.('.pad,.amount,label,button,input,select,textarea')) document.activeElement.blur() }
+    const enter = (e: FocusEvent) => { const el = e.target as Element; if (isAmount(el)) mark(el) }, exit = () => mark(null)
+    // Digits of a connected keyboard and pasted amounts replace the present amount as well
+    const before = (e: InputEvent) => { const el = e.target as Element; if (!isAmount(el) || el !== fresh) return; if (/\d/.test(e.data ?? '') || e.inputType.startsWith('insertFrom')) el.setRangeText('', 0, el.value.length); mark(null) }
+    const watch: [string, EventListener][] = [['selectionchange', collapse], ['select', collapse], ['focusin', enter as EventListener], ['focusout', exit], ['beforeinput', before as EventListener]]; watch.forEach(([k, f]) => document.addEventListener(k, f, true))
     look(); document.addEventListener('mousedown', down, true); document.addEventListener('mouseup', free, true); document.addEventListener('focusin', look); document.addEventListener('focusout', look); document.addEventListener('pointerup', up)
-    return () => { document.removeEventListener('mousedown', down, true); document.removeEventListener('mouseup', free, true); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); document.removeEventListener('pointerup', up) }
+    return () => { watch.forEach(([k, f]) => document.removeEventListener(k, f, true)); document.removeEventListener('mousedown', down, true); document.removeEventListener('mouseup', free, true); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); document.removeEventListener('pointerup', up) }
   }, [])
   // The page ends above the keys, and the active field is moved into the visible part
   useLayoutEffect(() => {
