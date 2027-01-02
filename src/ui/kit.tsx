@@ -130,7 +130,7 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
     if (!shown || !el || !ul) return
     const body = el.closest<HTMLElement>('.sheet .body'), narrow = !matchMedia('(min-width:1000px)').matches
     // A short sheet would cut the list off. Without the list its content fits, so nothing in it can scroll away.
-    const sheet = body?.parentElement, short = narrow && !!body && !body.closest('.page') && (ul.style.display = 'none', body.scrollHeight <= body.clientHeight + 1)
+    const sheet = body?.parentElement, short = !!body && !(narrow && body.closest('.page')) && (ul.style.display = 'none', body.scrollHeight <= body.clientHeight + 1)
     ul.style.display = ''; if (short) sheet?.classList.add('spill')
     const place = () => {
       const full = Math.max(innerHeight, document.documentElement.clientHeight), keys = !!view && full - view.height > 120, f = el.getBoundingClientRect()
@@ -140,7 +140,7 @@ export function Combo({ id, label, value, options, onChange, free, onDone, place
       const top = Math.max(view?.offsetTop ?? 0, short ? 0 : body?.getBoundingClientRect().top ?? 0), label = el.parentElement?.previousElementSibling?.getBoundingClientRect(), edge = label && label.top < f.top && label.bottom <= f.top + 8 ? label.top : f.top
       const below = end - f.bottom - 12, above = edge - top - 12, up = narrow && below < Math.min(ul.scrollHeight, 220) && above > below
       ul.style.bottom = up ? `${f.bottom - edge + 4}px` : ''; ul.style.top = up ? 'auto' : ''; ul.style.maxHeight = `${Math.min(340, Math.max(132, up ? above : below))}px`
-      if (wide) ul.scrollIntoView({ block: 'nearest' })
+      if (wide && !short) ul.scrollIntoView({ block: 'nearest' })
     }
     place(); view?.addEventListener('resize', place); view?.addEventListener('scroll', place)
     const late = [130, 410, 710].map(ms => setTimeout(place, ms)), now = ul.querySelector<HTMLElement>('[aria-current]'); if (now) ul.scrollTop = now.offsetTop - ul.clientHeight / 2

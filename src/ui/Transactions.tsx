@@ -246,24 +246,23 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
   }
   // Line below the amount: value in the budget currency. Wide screens show the booked amount for an entry in the budget currency from an account in another one.
   const shown = cur !== base ? (worth ? money(worth, base) : '') : wide && cur !== own && !planned ? (native ? money(native, own) : '') : null
-  // Phones show an account without its currency unless two accounts have the same name
-  const title = (a: Account) => (wide || accounts.some(x => x.id !== a.id && x.name === a.name) ? `${a.name} (${a.currency})` : a.name), splitting = needsCategory && mode !== 'transfer'
+  // An account is shown without its currency unless two accounts have the same name
+  const title = (a: Account) => (accounts.some(x => x.id !== a.id && x.name === a.name) ? `${a.name} (${a.currency})` : a.name), splitting = needsCategory && mode !== 'transfer'
   const currency = mode !== 'transfer' && <select id="currency" aria-label="Currency" value={other === null ? cur : 'other'} onChange={e => { if (e.target.value === 'other') setOther(''); else { setOther(null); setCurrency(e.target.value) } }}>{[...new Set([...MAIN, own, ...(other === null ? [cur] : [])])].map(c => <option key={c}>{c}</option>)}<option value="other">Other</option></select>
   const account = <Field icon="bank" key="account" label={mode === 'transfer' ? 'From account' : 'Account'}><select id="account" value={acc} onChange={e => switchAccount(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{title(a)}</option>)}</select></Field>
   const repeat = <select id="repeat" aria-label="Repeat" disabled={!!source} value={every} onChange={e => setEvery(e.target.value as Repeat)}>{!plan && <option value="">{!tx && date > today() ? 'Once, on that date' : 'Never'}</option>}{(Object.entries(REPEAT) as [Repeat, string][]).filter(([k]) => plan || k !== 'once').map(([k, l]) => <option key={k} value={k}>{l}{source && ', change in the planned entry'}</option>)}</select>
   return (
     <Sheet page title={plan ? 'Edit planned transaction' : tx ? 'Edit transaction' : 'Add transaction'} onClose={onClose} foot={<button className="primary" onClick={save}>{planned ? 'Save plan' : tx?.review ? 'Save and approve' : 'Save'}</button>}>
-      <div className={`mode ${mode}`}><Segments label="Type" value={mode} onChange={m => { setMode(m); setOther(null); if (m === 'transfer') setCur(own); else if (mode === 'transfer') setCur(tx ? own : usual(acc)); if (m === 'in' && !tx && !cat) setCat(INCOME); if (m === 'out' && cat === INCOME) setCat(null) }} options={wide ? [['out', '- Outflow'], ['in', '+ Inflow'], ['transfer', 'Transfer']] : [['in', 'Inflow'], ['out', 'Outflow'], ['transfer', 'Transfer']]} /></div>
-      <div className={`amount-row ${mode}`}><AmountInput id="amount" label="Amount" big lead={wide || !currency ? undefined : <span className="currency">{symbol(cur)}<Icon name="down" />{currency}</span>} value={amount} currency={cur} onChange={v => { setAmount(v); setBooked(null); setReceived(null) }} />
-        {wide && currency}</div>
+      <div className={`mode ${mode}`}><Segments label="Type" value={mode} onChange={m => { setMode(m); setOther(null); if (m === 'transfer') setCur(own); else if (mode === 'transfer') setCur(tx ? own : usual(acc)); if (m === 'in' && !tx && !cat) setCat(INCOME); if (m === 'out' && cat === INCOME) setCat(null) }} options={[['in', 'Inflow'], ['out', 'Outflow'], ['transfer', 'Transfer']]} /></div>
+      <div className={`amount-row ${mode}`}><AmountInput id="amount" label="Amount" big lead={!currency ? undefined : <span className="currency">{symbol(cur)}<Icon name="down" />{currency}</span>} value={amount} currency={cur} onChange={v => { setAmount(v); setBooked(null); setReceived(null) }} /></div>
       {other !== null && mode !== 'transfer' && <Field label="Other currency" hint={other.length === 3 && !(other in CURRENCIES) ? 'No daily rate exists for this currency. The booked amount is needed.' : 'Three-letter code, for example GBP, JPY or ISK'}><input id="other-currency" list="currencies" maxLength={3} autoCapitalize="characters" autoComplete="off" autoFocus value={other} onChange={e => { const c = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); setOther(c); if (c.length === 3) setCurrency(c) }} /><datalist id="currencies">{Object.keys(CURRENCIES).filter(c => !MAIN.includes(c)).map(c => <option key={c} value={c}>{CURRENCIES[c]}</option>)}</datalist></Field>}
       {mode !== 'transfer' && (!planned && cur !== own && (rebook || !rate || (!!amount && !native)) ? <label className="booked-line"><span>{wide ? `Booked in ${own}` : 'Booked'}</span><AmountInput id="booked" value={native || null} currency={own} onChange={setBooked} />{!rate && <small>No rate available for this date.</small>}</label>
         : shown !== null && (planned || cur === own || !amount ? <p className="rate-line num">{amount && shown ? shown : '\u00a0'}</p>
           : <button className="rate-line num" title="Change the booked amount" onClick={() => { setRebook(true); setTimeout(() => document.getElementById('booked')?.focus()) }}>{shown || '\u00a0'}</button>))}
-      <div className={`rows ${wide ? '' : 'open'}`}>
+      <div className="rows open">
       {mode !== 'transfer' && <Field icon="user" label="Payee"><PayeeField id="payee" data={d} value={payee} onChange={setPayee} onDone={p => { if (!cat && !splits) setCat(lastCategory(d, p) ?? (mode === 'in' ? INCOME : null)) }} /></Field>}
       {renamed && <label className="switch"><input id="always" type="checkbox" checked={always} onChange={e => setAlways(e.target.checked)} /><span>Always use this name for "{known}"</span></label>}
-      {(wide || mode === 'transfer') && account}
+      {mode === 'transfer' && account}
       {mode === 'transfer' && <Field icon="bank" label="To account"><select id="account-to" value={to} onChange={e => { setTo(e.target.value); setReceived(null) }}><option value="">Select account</option>{accounts.filter(a => a.id !== acc).map(a => <option key={a.id} value={a.id}>{title(a)}</option>)}</select></Field>}
       {mode === 'transfer' && own !== target && <Field label={`Received in ${target}`} hint={planned ? 'Without a change, each transfer is converted at the rate of its date.' : 'Converted at the daily rate. Can be replaced by the amount that actually arrived.'}><AmountInput id="received" value={arriving} currency={target} onChange={setReceived} /></Field>}
       {needsCategory && !(splits && mode !== 'transfer') && <Field icon="folder" label="Category"><CategorySelect id="category" data={d} value={cat} onChange={setCat} income={mode !== 'transfer'} /></Field>}
@@ -271,17 +270,13 @@ export function TxSheet({ tx: entry, plan, accountId, onClose }: { tx?: Tx; plan
         <div className="panel">{splits.map((p, i) => <div className="split" key={i}><CategorySelect id={`split-${i}`} label={`Category of part ${i + 1}`} data={d} value={p.categoryId} onChange={v => setSplits(splits.map((x, j) => (j === i ? { ...x, categoryId: v } : x)))} />
           <AmountInput id={`split-amount-${i}`} label={`Amount of part ${i + 1}`} value={p.amount} currency={own} onChange={v => setSplits(splits.map((x, j) => (j === i ? { ...x, amount: v } : x)))} /></div>)}
           <div className="chips"><button onClick={() => setSplits([...splits, { categoryId: null, amount: rest > 0 ? rest : null }])}>Add part</button><button onClick={() => setSplits(null)}>Remove split</button></div></div>)}
-      {wide && splitting && !splits && <button className="plain" onClick={() => setSplits([{ categoryId: cat, amount: native }, { categoryId: null, amount: null }])}><Icon name="split" />Split across categories</button>}
-      {!wide && mode !== 'transfer' && account}
-      {wide ? <><Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
-      <Field icon="repeat" label="Repeat">{repeat}</Field>
-      <Field icon="note" label="Memo"><MemoField id="memo" value={text} onChange={setText} /></Field></> : <div className="minor"><Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field><Field icon="note" label="Memo"><MemoField id="memo" placeholder="Memo" value={text} onChange={setText} /></Field></div>}
+      {mode !== 'transfer' && account}
+      <div className="minor"><Field icon="cal" label="Date"><input id="date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field><Field icon="note" label="Memo"><MemoField id="memo" placeholder="Memo" value={text} onChange={setText} /></Field></div>
       {odd.length > 0 && <Field icon="tag" label="Tags"><span className="tag-field">{odd.map(t => <button type="button" className="tag" key={t} aria-label={`Remove tag ${t}`} onClick={() => setOdd(odd.filter(x => x !== t))}>#{t}<Icon name="close" /></button>)}</span></Field>}
-      {wide && services && !planned && <PhotoField photos={photos} onChange={setPhotos} newId={newId} />}
       </div>
-      {!wide && <div className="extras signs">{splitting && !splits && <button className="plain" onClick={() => setSplits([{ categoryId: cat, amount: native }, { categoryId: null, amount: null }])}><Icon name="split" />Split</button>}
+      <div className="extras signs">{splitting && !splits && <button className="plain" onClick={() => setSplits([{ categoryId: cat, amount: native }, { categoryId: null, amount: null }])}><Icon name="split" />Split</button>}
         <label className={`plain ${every ? 'on' : ''}`}><Icon name="repeat" />{every ? REPEAT[every] : 'Repeat'}{repeat}</label>
-        {services && !planned && <PhotoField short photos={photos} onChange={setPhotos} newId={newId} />}</div>}
+        {services && !planned && <PhotoField short photos={photos} onChange={setPhotos} newId={newId} />}</div>
       {problem && tried && <p className="note bad" role="alert">{problem}</p>}
       {plan && <button className="danger" onClick={() => { ui.toast('Planned transaction deleted', s.write([{ kind: 'schedule', id: plan.id, patch: { deleted: true } }]), 'deleted'); onClose() }}>Delete planned transaction</button>}
       {tx && !plan && <button className="danger" onClick={() => { ui.toast('Transaction deleted', s.write(deleteTx(d, tx)), 'deleted'); onClose() }}>Delete transaction</button>}
