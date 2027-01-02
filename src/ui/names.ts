@@ -17,11 +17,11 @@ function spread(want: number[], gap: number, low: number, high: number) {
   return runs.flatMap(r => Array.from({ length: r.n }, (_, i) => r.at + i * gap))
 }
 
-// One attempt with a given radius. Null when a name has no room or its line would cross a part.
-function attempt(parts: Part[], named: Part[], R: number, w: number, h: number, size: number, two: boolean, letters: number): Name[] | null {
+// One attempt with a given radius. Names directly above or below the center can stand on either side. Null when a name has no room or its line would cross a part.
+function attempt(parts: Part[], named: Part[], R: number, w: number, h: number, size: number, two: boolean, letters: number, swap: boolean): Name[] | null {
   const tall = two ? size * 2.5 : size * 1.25, outline = parts.flatMap(p => Array.from({ length: Math.ceil((p.z - p.a) * 120) + 2 }, (_, i) => { const t = (p.a + (p.z - p.a) * i / (Math.ceil((p.z - p.a) * 120) + 1)) * 2 * Math.PI; return [0.55, 0.8, 1].map(k => [Math.sin(t) * p.reach * R * k, -Math.cos(t) * p.reach * R * k]) }).flat()), out: Name[] = []
   for (const to of [1, -1]) {
-    const side = named.map(p => { const t = (p.a + p.z) * Math.PI, r = p.reach * R; return { p, t, r, y: -Math.cos(t) * (r + size * 0.8), s: Math.sin(t) } }).filter(p => (p.s >= 0 ? 1 : -1) === to).sort((a, b) => a.y - b.y)
+    const side = named.map(p => { const t = (p.a + p.z) * Math.PI, r = p.reach * R; return { p, t, r, y: -Math.cos(t) * (r + size * 0.8), s: Math.sin(t) } }).filter(p => ((p.s >= 0) !== (swap && Math.abs(p.s) < 0.3) ? 1 : -1) === to).sort((a, b) => a.y - b.y)
     if (side.length * tall > h) return null
     const ys = spread(side.map(p => p.y), tall, -h / 2 + tall / 2, h / 2 - tall / 2)
     for (let i = 0; i < side.length; i++) {
@@ -42,7 +42,7 @@ function attempt(parts: Part[], named: Part[], R: number, w: number, h: number, 
 // Tiny parts lose their name first, then long names are shortened, then the circle becomes smaller. Larger parts lose their name only when nothing else helps.
 export function arrange(parts: Part[], w: number, h: number, size: number): Layout {
   const most = Math.max(20, Math.min(w, h) / 2 - 4), area = (p: Part) => (p.z - p.a) * p.reach ** 2, sum = parts.reduce((n, p) => n + area(p), 0), order = [...parts].sort((a, b) => area(b) - area(a)), main = order.filter(p => area(p) > sum * 0.035).length
-  const largest = (named: Part[], two: boolean, letters: number, least: number): Layout | null => { for (let R = most; R >= least; R -= 3) { const names = attempt(parts, named, R, w, h, size, two, letters); if (names) return { R, two, names } } return null }
+  const largest = (named: Part[], two: boolean, letters: number, least: number): Layout | null => { for (let R = most; R >= least; R -= 3) { const names = attempt(parts, named, R, w, h, size, two, letters, false) ?? attempt(parts, named, R, w, h, size, two, letters, true); if (names) return { R, two, names } } return null }
   const pick = (from: number, to: number, share: number): Layout | null => {
     for (let n = from; n >= to; n--) for (const letters of [w > 620 ? 40 : 24, 14, 10, 8]) {
       const named = order.slice(0, n), a = largest(named, true, letters, most * share), b = largest(named, false, letters, most * share)

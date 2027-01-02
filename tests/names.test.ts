@@ -13,7 +13,7 @@ it('lists the currencies of accounts, entries and plans, without unknown ones', 
 })
 
 it('places names inside the area and without overlaps for many shapes', () => {
-  for (const [w, h] of [[320, 330], [300, 240], [335, 270], [500, 250], [1050, 440]]) for (const ring of [true, false]) for (const v of [[74, 6, 5, 4, 4, 3, 2, 1, 1], [20, 18, 15, 12, 10, 9, 8, 8], [50, 50], [100], [97, 1, 1, 1]]) {
+  for (const [w, h] of [[320, 330], [300, 240], [335, 270], [500, 250], [1050, 440]]) for (const ring of [true, false]) for (const v of [[74, 6, 5, 4, 4, 3, 2, 1, 1], [20, 18, 15, 12, 10, 9, 8, 8], [50, 50], [100], [97, 1, 1, 1], [94, 3.3, 2.6]]) {
     const sum = v.reduce((a, b) => a + b); let at = 0
     const { R, two, names } = arrange(v.map((x, i) => { const a = ring ? at : i / v.length, z = ring ? (at += x / sum) : (i + 1) / v.length; return { i, a, z, reach: ring ? 1 : Math.max(0.26, Math.sqrt(x / v[0])), name: `Category ${i}`, note: `${x}%`, long: `${x}%, kr. 1000.00` } }), w, h, 12), size = two ? 30 : 15
     expect(R).toBeGreaterThan(Math.min(w, h) * 0.18); expect(names.length).toBeGreaterThanOrEqual(Math.min(v.length, 5))
@@ -21,3 +21,5 @@ it('places names inside the area and without overlaps for many shapes', () => {
     box.forEach((b, i) => { expect(b.l).toBeGreaterThan(-8); expect(b.r).toBeLessThan(w + 8); expect(b.y).toBeGreaterThan(0); expect(b.y).toBeLessThan(h); box.slice(i + 1).forEach(o => expect(b.r <= o.l + 1 || o.r <= b.l + 1 || Math.abs(b.y - o.y) >= size - 2).toBe(true)) })
   }
 })
+
+it('names all of three parts when one of them dominates', () => { const v = [94, 3.3, 2.6]; expect(arrange(v.map((x, i) => ({ i, a: i / 3, z: (i + 1) / 3, reach: Math.max(0.26, Math.sqrt(x / 94)), name: `Category ${i}`, note: `${x}%`, long: `${x}%, kr. 1000.00` })), 1040, 440, 11.5).names.length).toBe(3) })
