@@ -83,7 +83,7 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - After a change of the budget currency, earlier budgeted amounts are converted at the rate of the first day of their month.
 - Money age: first-in first-out, average of the last ten outflows.
 - Recurring and planned transactions, including transfers, splits and foreign currencies, appear under "Planned" at the top of the transaction list. They are entered on their date, marked for review, when the app is opened. Foreign amounts use the rate of that date. Without a rate from the last six days, the entry waits until rates have been updated.
-- A balance check compares the entries up to today with the balance shown by the bank. A difference is entered as "Balance adjustment" in the selected category.
+- "Reconcile" compares the entries up to today with the balance shown by the bank. A difference is entered as "Balance adjustment" in the selected category.
 - Loan plan: monthly interest on the remaining debt, constant rate and payment. The interest itself is entered with a button, not automatically.
 
 ## Import
@@ -99,7 +99,7 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 - Only booked transactions are imported. They are marked for review, with the category of a payee rule or the last category of the payee. Under "To review", each entry can be approved, edited or rejected. A rejected entry is not imported again. A bank entry that is recognized in an existing one is joined with it and waits for approval too. "Separate" makes two entries of it.
 - Every device imports the same delivery with the same identifiers, so nothing is doubled. Deleted entries do not return.
 - Opposite amounts of the same day in two connected budget accounts are joined as a transfer if there is only one candidate on each side.
-- "Check balance" starts with the booked balance delivered by the bank.
+- "Reconcile" starts with the booked balance delivered by the bank.
 - "Disconnect the bank" withdraws the approval and deletes the current files. Earlier encrypted versions stay in the history of `budget-data`.
 
 ## Payee names and duplicates
@@ -126,7 +126,7 @@ An open app checks for a new version when it is resumed and every ten minutes. I
 ## Currency of an account
 
 - YNAB has one currency for all accounts. During the import, or later under "Edit account", an account can move to another currency.
-- "Convert": the amounts are converted at the ECB rate of each date. The former amount stays as original amount, so that categories keep their values. The new balance can differ from the bank, because the bank used other rates. "Check balance" enters the difference.
+- "Convert": the amounts are converted at the ECB rate of each date. The former amount stays as original amount, so that categories keep their values. The new balance can differ from the bank, because the bank used other rates. "Reconcile" enters the difference.
 - "Already in": the numbers stay and only the currency changes.
 - The currency is fixed while the account is connected to the bank.
 

@@ -22,8 +22,8 @@ export function Accounts({ open, setOpen, onTx, onPlan, onImport }: { onPlan: (s
     return (
       <main>
         <div className="bar"><button className="icon-button" aria-label="Back to accounts" onClick={() => setOpen(null)}><Icon name="left" /></button><h1>{a.name}</h1></div>
-        <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, checked on ${dateLabel(a.checked.date)}` : ''}</small></div></div>
-        <div className="toolbar wrap"><button className="tool text" onClick={() => setDialog('check')}><Icon name="tick" />Check balance</button>{(a.loan || (a.kind === 'tracking' && total < 0)) && <button className="tool text" onClick={() => setDialog('loan')}><Icon name="trend" />Loan plan</button>}{onImport && <button className="tool text" onClick={() => onImport(a.id)}><Icon name="note" />Import bank file</button>}<button className="tool text" onClick={() => setEdit(a)}><Icon name="gear" />Edit account</button></div>
+        <div className="balance"><div><b className="num">{money(total, a.currency)}</b><small>{a.currency !== b.currency ? `${money(value(a), b.currency)} at the latest rate` : 'Balance'}{a.checked ? `, reconciled on ${dateLabel(a.checked.date)}` : ''}</small></div></div>
+        <div className="toolbar wrap"><button className="tool text" onClick={() => setDialog('check')}><Icon name="tick" />Reconcile</button>{(a.loan || (a.kind === 'tracking' && total < 0)) && <button className="tool text" onClick={() => setDialog('loan')}><Icon name="trend" />Loan plan</button>}{onImport && <button className="tool text" onClick={() => onImport(a.id)}><Icon name="note" />Import bank file</button>}<button className="tool text" onClick={() => setEdit(a)}><Icon name="gear" />Edit account</button></div>
         <TxList accountId={a.id} onOpen={onTx} onPlan={onPlan} />
         {edit && <AccountSheet account={a} onClose={() => setEdit(null)} />}
         {dialog === 'check' && <CheckSheet account={a} onTx={t => { setDialog(null); onTx(t) }} onClose={() => setDialog(null)} />}
@@ -87,10 +87,10 @@ function CheckSheet({ account: a, onTx, onClose }: { account: Account; onTx: (t:
   const save = (book: boolean) => {
     const w: Change[] = [checked]
     if (book) w.push({ kind: 'tx', id: newTxId(now), patch: { accountId: a.id, date: now, amount: diff, payee: 'Balance adjustment', memo: '', categoryId: a.kind === 'tracking' ? null : cat, review: false } })
-    ui.toast(book ? 'Balance adjusted' : 'Balance confirmed', s.write(w)); onClose()
+    ui.toast(book ? 'Balance adjusted' : 'Account reconciled', s.write(w)); onClose()
   }
   return (
-    <Sheet title="Check balance" sub={a.name} onClose={onClose}>
+    <Sheet title="Reconcile" sub={a.name} onClose={onClose}>
       <dl><div><dt>Balance in the app today</dt><dd><Money v={own} c={a.currency} /></dd></div></dl>
       {later > 0 && <p className="hint">{later} {later === 1 ? 'entry' : 'entries'} with a later date {later === 1 ? 'is' : 'are'} not included.</p>}
       <Field label="Balance at the bank" hint={reported && bank === bankBalance(reported) ? `Booked balance delivered by the bank on ${dateLabel(delivery!.at.slice(0, 10))}` : own < 0 || a.kind === 'credit' ? 'Enter a debt as a negative amount.' : undefined}><AmountInput id="bank-balance" big value={bank} currency={a.currency} onChange={setBank} /></Field>
