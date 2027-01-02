@@ -42,17 +42,30 @@ export function Keypad() {
       const area = field.closest<HTMLElement>('.sheet>.body,.view'), pad = box.current
       if (!area || !pad) return
       const f = (field.closest('.row') ?? field).getBoundingClientRect(), a = area.getBoundingClientRect(), end = Math.min(a.bottom, pad.getBoundingClientRect().top) - 10
+      // The amount left of a split stays visible below its parts while they fit
+      const left = field.closest('.split')?.parentElement?.querySelector('.left')?.getBoundingClientRect().bottom ?? 0, low = left - f.top < end - a.top - 20 ? Math.max(f.bottom, left) : f.bottom
       // The frozen parts of the budget list cover its upper end
       const top = a.top + 10 + (field.closest('.budget') ? [document.querySelector('.ready-bar'), field.closest('.group')?.querySelector('.head')].reduce((n, e) => n + (e?.getBoundingClientRect().height ?? 0), 0) : 0)
-      if (f.bottom > end) area.scrollTop += f.bottom - end; else if (f.top < top) area.scrollTop -= top - f.top
+      if (low > end) area.scrollTop += low - end; else if (f.top < top) area.scrollTop -= top - f.top
     }
     // The second run follows the keyboard of iOS when it closes at the same moment
     show(); const late = setTimeout(show, 400)
     return () => { clearTimeout(late); root.classList.remove('padded'); root.style.removeProperty('--pad') }
   }, [field])
+  // Every finger counts by itself and at the moment it touches, also while another one still rests on a key.
+  // The handled touch produces no click and no gesture of the system, which would wait for the other finger.
+  useEffect(() => {
+    const pad = box.current
+    if (!field || !pad) return
+    const down = new Map<number, HTMLElement>(), over = (t: Touch) => (t.target as Element).closest<HTMLElement>('[data-key]')
+    const start = (e: TouchEvent) => { e.preventDefault(); for (const t of e.changedTouches) { const b = over(t); if (!b) continue; down.set(t.identifier, b); b.classList.add('down'); if (b.dataset.key !== 'done') press(field, b.dataset.key!) } }
+    const end = (e: TouchEvent) => { for (const t of e.changedTouches) { const b = down.get(t.identifier); down.delete(t.identifier); if (!b) continue; if (![...down.values()].includes(b)) b.classList.remove('down'); if (e.type === 'touchend' && b.dataset.key === 'done') field.blur() } }
+    pad.addEventListener('touchstart', start, { passive: false }); pad.addEventListener('touchend', end); pad.addEventListener('touchcancel', end)
+    return () => { pad.removeEventListener('touchstart', start); pad.removeEventListener('touchend', end); pad.removeEventListener('touchcancel', end) }
+  }, [field])
   if (!field) return null
   return <div className="pad" ref={box} role="group" aria-label="Number keys" onMouseDown={e => e.preventDefault()}>
     {['7', '8', '9', '+', '4', '5', '6', '-', '1', '2', '3', 'done', '0', 'back'].map(k => k === 'done'
-      ? <button key={k} type="button" tabIndex={-1} className="done" onClick={() => field.blur()}>Done</button>
-      : <button key={k} type="button" tabIndex={-1} aria-label={{ back: 'Delete digit', '+': 'Plus', '-': 'Minus' }[k] ?? k} className={{ '+': 'op', '-': 'op', back: 'op', '0': 'middle' }[k]} onPointerDown={() => press(field, k)}>{k === 'back' ? <Icon name="back" /> : k === '-' ? '\u2212' : k}</button>)}</div>
+      ? <button key={k} data-key={k} type="button" tabIndex={-1} className="done" onClick={() => field.blur()}>Done</button>
+      : <button key={k} data-key={k} type="button" tabIndex={-1} aria-label={{ back: 'Delete digit', '+': 'Plus', '-': 'Minus' }[k] ?? k} className={{ '+': 'op', '-': 'op', back: 'op', '0': 'middle' }[k]} onPointerDown={e => { if (e.pointerType !== 'touch') press(field, k) }}>{k === 'back' ? <Icon name="back" /> : k === '-' ? '\u2212' : k}</button>)}</div>
 }
