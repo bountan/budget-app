@@ -5,7 +5,8 @@ import { CSSProperties, Fragment, MouseEvent, ReactNode, useEffect, useMemo, use
 import { flushSync } from 'react-dom'
 import { budgetValue, convert, monthResult } from '../core/budget'
 import { addDays, dateLabel, monthOf, today } from '../core/dates'
-import { CURRENCIES, MAIN, digits, money, symbol } from '../core/money'
+import { CURRENCIES, MAIN, digits, symbol } from '../core/money'
+import { money, spoken } from './amounts'
 import { CsvStyle, toCsv } from '../core/export'
 import { REPEAT, bookedAmount, continued, dueChanges, planOf, repeatId, scaleSplits, upcoming } from '../core/schedule'
 import { separate } from '../core/bank'
@@ -57,7 +58,7 @@ export function TxRow({ t, onOpen, accountName = true, picked, onPick, reviewing
   const memo = (t.memo || !!t.tags?.length) && <span className="memo">{t.tags?.map(x => <Fragment key={x}><span className="tag">#{x}</span> </Fragment>)}{t.memo}</span>, account = accountName && <span className="acc">{a.name}</span>
   return (
     <div className={`tx ${accountName ? '' : 'single'} ${needs ? 'needs' : t.review ? 'review' : ''} ${picked ? 'picked' : ''}`}>
-      {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${money(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
+      {onPick && <button className={`mark ${picked ? 'on' : ''}`} role="checkbox" aria-checked={!!picked} aria-label={`Select ${l.title || 'transaction'}, ${spoken(t.amount, a.currency)}`} onClick={e => onPick(t, e)}><i>{picked && <Icon name="check" />}</i></button>}
       <Main className="tx-main" aria-pressed={reviewing ? undefined : picked} onClick={(e: MouseEvent) => onOpen(t, e)}>
         <span className="payee">{l.title}</span><span className={`num amount-cell ${wide ? 'sums' : ''} ${t.amount > 0 ? 'plus' : ''}`}>{wide && sums.orig && <small className="orig">{sums.orig}</small>}{wide && sums.below && <small className="worth">{sums.below}</small>}<span className="booked">{sums.first}</span></span>
         {wide ? <><span className="meta">{what}{memo}</span>{account}</> : <span className="second"><span className="meta">{what}{account}{memo}</span>{(sums.orig || sums.below) && <span className="others num">{sums.orig && <small>{sums.orig}</small>}{sums.below && <small className="below">{sums.below}</small>}</span>}</span>}

@@ -114,6 +114,10 @@ The approval ends after the period set by the bank, often 90 or 180 days. The ap
 
 An open app checks for a new version when it is resumed and every ten minutes. It reloads by itself once nothing is being entered. Settings shows the date of the running version and "Reload app".
 
+## Hidden amounts
+
+The eye in the menu and at the top of the settings hides all amounts on this device. A sign stands in their place on every page, in charts and in fields until they are selected. Percentages, durations and exchange rates stay visible. Exports and backups always contain the amounts. The sign is a font with one character, made by `tools/conceal-font.py`.
+
 ## Reports
 
 - "Reports" opens with the dashboard: three key figures and widgets. The list at the top leads to the single reports. Widgets can be added, moved, resized and removed. Every device has its own layout.

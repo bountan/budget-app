@@ -6,7 +6,8 @@ import { MONTHS, addDays, addMonths, dateLabel, monthEnd, monthLabel, monthOf, m
 import { Against, changes } from '../core/changes'
 import { goals } from '../core/goals'
 import { fixedCosts, recurring } from '../core/recurring'
-import { CURRENCIES, digits, money, plain, symbol } from '../core/money'
+import { CURRENCIES, digits, symbol } from '../core/money'
+import { concealed, gain, money, plain } from './amounts'
 import { SpendingRow, ageOfMoney, balanceHistory, byPayee, incomeVsSpending, netWorth, runway, savingsRate, spending, spendingTrend } from '../core/reports'
 import { byTag, tagged } from '../core/tags'
 import { INCOME, Widget, bySort, live } from '../core/types'
@@ -150,7 +151,7 @@ function Shares({ rows: all, view, cur, fill }: { rows: SpendingRow[]; view: str
   const hole = view === 'ring' ? 0.58 : 0.22, lead = (list[0]?.amount ?? 0) / total
   let sum = view === 'ring' && list.length > 2 && lead > 0.35 ? 0.5 - lead / 2 : 0
   const shape = list.map((k, i) => { const a = view === 'ring' ? sum : i / list.length, z = view === 'ring' ? (sum += k.amount / total) : (i + 1) / list.length; return { i, a, z, reach: view === 'ring' ? 1 : Math.max(hole + 0.04, Math.sqrt(hole ** 2 + (1 - hole ** 2) * k.amount / most)), name: k.name, note: part(k), long: `${part(k)}, ${money(k.amount, cur)}` } })
-  const { R, two, names } = useMemo(() => (round ? arrange(shape, w, h, matchMedia('(min-width:1000px)').matches ? 11.5 : 13) : { R: 0, two: false, names: [] }), [all, view, cur, w, h]), inner = R * hole, slices = shape.map(s => ({ ...s, k: list[s.i], r: R * s.reach }))
+  const { R, two, names } = useMemo(() => (round ? arrange(shape, w, h, matchMedia('(min-width:1000px)').matches ? 11.5 : 13) : { R: 0, two: false, names: [] }), [all, view, cur, w, h, concealed()]), inner = R * hole, slices = shape.map(s => ({ ...s, k: list[s.i], r: R * s.reach }))
   useAway(ref, at !== null, () => setAt(null))
   // In a circle the direction from the center decides, so short parts are reached as well
   useGlide(ref, (cx, cy) => {
@@ -179,8 +180,8 @@ const LEAST = 10000
 function content(s: Store, report: Report, span: number, month: string, by: By, until = monthOf(today()), hidden?: Hidden, view = '', focus?: Focus, pair?: { target: string; swapped: boolean }): Content {
   const b = s.budget(), cur = b.currency, now = monthOf(today()), months = span ? monthRange(addMonths(until, 1 - span), until) : monthRange(b.first < now ? b.first : now, now), from = months[0], active = months.filter(m => m >= b.first), tip = (v: number) => money(v, cur)
   // Axes on phones have no currency, which the figures above name already
-  const phone = !isWide(), base = { months, tip, axis: (v: number, compact: boolean) => { const u = v / 10 ** digits(cur), a = Math.abs(u), t = compact ? (a >= 10000 ? `${+(a / 1000).toFixed(1)}K` : String(+a.toFixed(1))) : plain(Math.abs(Math.round(v)), cur).replace(/\.0+$/, ''); return `${u < 0 ? '-' : ''}${phone ? '' : `${symbol(cur)} `}${t}` } }
-  const period = `${monthLabel(from)} to ${monthLabel(months.at(-1)!)}`, flow = incomeVsSpending(b, months), known = (f: (x: typeof flow[0]) => number) => flow.map(x => (x.month < b.first ? null : f(x))), total = (k: 'income' | 'spending') => flow.reduce((n, f) => n + f[k], 0), per = Math.max(1, active.length), plus = (v: number, show = tip) => `${v > 0 ? '+' : ''}${show(v)}`
+  const phone = !isWide(), base = { months, tip, axis: (v: number, compact: boolean) => { if (concealed()) return ''; const u = v / 10 ** digits(cur), a = Math.abs(u), t = compact ? (a >= 10000 ? `${+(a / 1000).toFixed(1)}K` : String(+a.toFixed(1))) : plain(Math.abs(Math.round(v)), cur).replace(/\.0+$/, ''); return `${u < 0 ? '-' : ''}${phone ? '' : `${symbol(cur)} `}${t}` } }
+  const period = `${monthLabel(from)} to ${monthLabel(months.at(-1)!)}`, flow = incomeVsSpending(b, months), known = (f: (x: typeof flow[0]) => number) => flow.map(x => (x.month < b.first ? null : f(x))), total = (k: 'income' | 'spending') => flow.reduce((n, f) => n + f[k], 0), per = Math.max(1, active.length), plus = (v: number, show = tip) => gain(v, show(v))
   const part = hidden && (hidden.categories.size || hidden.accounts.size) ? { ...b, flows: b.flows.filter(f => !hidden.categories.has(f.categoryId ?? '') && !hidden.accounts.has(f.tx.accountId)) } : b
   // Months with a value and its change, or its distance to the average
   const monthly = (name: string, values: (number | null)[], show: (v: number) => string, mode: 'change' | 'average' | '' = '', average = 0) => <div className={`monthly ${mode ? 'three' : ''}`}><p><span>Month</span><span>{name}</span>{mode && <span>{mode === 'change' ? 'Monthly change' : 'Compared to average'}</span>}</p><ul>{months.map((m, i) => ({ m, v: values[i], p: mode === 'average' ? average : i ? values[i - 1] : null })).filter(x => x.v !== null && x.v !== undefined).reverse().map(({ m, v, p }) => <li key={m}><span>{monthLabel(m)}</span><b className="num">{show(v!)}</b>{mode && <small className={`num ${mode === 'average' || p === null || p === undefined || v === p ? '' : v! < p ? 'red' : 'green'}`}>{p === null || p === undefined ? '' : `${plus(v! - p, show)}${mode === 'change' && p > 0 && v !== p ? ` (${((v! - p) / p * 100).toFixed(1)}%)` : ''}`}</small>}</li>)}</ul></div>

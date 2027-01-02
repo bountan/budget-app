@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { dateLabel, today } from '../core/dates'
 import { decode } from '../core/import'
-import { MAIN, currencyLabel, group, money } from '../core/money'
+import { MAIN, currencyLabel, group } from '../core/money'
+import { money } from './amounts'
 import { REPEAT } from '../core/schedule'
 import { AccountKind, INCOME, Rule, Schedule, live } from '../core/types'
 import { reloadApp } from '../data/update'
@@ -23,7 +24,7 @@ import { TagsPage } from './Tags'
 import { LockPage, lockLabel } from './Lock'
 import { Backend } from '../data/backend'
 import { Backup, OwnData } from '../data/sync'
-import { CategorySelect, Field, Icon, PayeeField, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
+import { CategorySelect, Conceal, Field, Icon, PayeeField, Segments, Services, Sheet, saveFile, useServices, useStore, useUi } from './kit'
 
 declare const __BUILT__: string
 export type Page = 'main' | 'sync' | 'ynab' | 'rules' | 'backup' | 'icon' | 'lock' | 'bank' | 'budgets' | 'tags'
@@ -39,7 +40,7 @@ export function Settings({ onClose, onAccount, start = 'main' }: { onClose: () =
       {page === 'sync' && sv && <SyncPage sv={sv} />}{page === 'ynab' && <YnabPage />}{page === 'rules' && <Rules />}{page === 'tags' && <TagsPage />}{page === 'icon' && <IconPage />}{page === 'lock' && <LockPage />}{page === 'bank' && sv && <BankPage sv={sv} onSync={() => setPage('sync')} />}{page === 'budgets' && sv && <BudgetsPage sv={sv} onBackup={() => saveBackup(sv)} />}{page === 'backup' && sv && <BackupPage sv={sv} />}
     </Sheet>)
   return (
-    <Sheet title="Settings" onClose={onClose}>
+    <Sheet title="Settings" onClose={onClose} action={<Conceal />}>
       <Field label="Budget currency" hint="Budget and reports use this currency. Accounts keep their own currency."><select id="budget-currency" value={b.currency} onChange={e => s.write([{ kind: 'settings', id: 'main', patch: { currency: e.target.value } }])}>
         {(MAIN.includes(b.currency) ? MAIN : [...MAIN, b.currency]).map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}</select></Field>
       {used.length > 0 && <><h3>{s.preview ? 'Sample exchange rates' : 'Exchange rates'}</h3><dl>{used.map(c => { const day = [s.rates.lastDate(c), s.rates.lastDate(b.currency)].filter(x => x !== null).sort()[0]; return <div key={c}><dt>1 {c}{day && <small>{dateLabel(day)}</small>}</dt><dd className="num">{s.rates.rate(c, b.currency, today())?.toFixed(4) ?? 'not available'} {b.currency}</dd></div> })}</dl>

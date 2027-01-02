@@ -5,7 +5,8 @@ import { addMonths, dateLabel, monthLabel, monthOf, today } from '../core/dates'
 import { monthlyInterest, repay } from '../core/loan'
 import { bankBalance } from '../core/bank'
 import { CurrencyChange, changeCurrency, covered, firstDate } from '../core/currency'
-import { MAIN, currencyLabel, digits, money, plain } from '../core/money'
+import { MAIN, currencyLabel, digits } from '../core/money'
+import { concealed, money, plain } from './amounts'
 import { Account, AccountKind, INCOME, Schedule, Tx, bySort, live } from '../core/types'
 import { Change, deleteAccount, newId, newTxId } from '../data/store'
 import { Chart } from './Reports'
@@ -130,7 +131,7 @@ function LoanSheet({ account: a, debt, onClose }: { account: Account; debt: numb
         <dl><div className="sum"><dt>Paid off</dt><dd>{monthLabel(addMonths(now, r.months))}</dd></div><div><dt>Remaining term</dt><dd>{span(r.months)}</dd></div><div><dt>Interest until then</dt><dd className="num">{money(r.interest, c)}</dd></div>
           {base && base.months !== null && <div><dt>Saved by the extra payment</dt><dd className="num">{money(base.interest - r.interest, c)}<small>{span(base.months - r.months) || 'same term'}</small></dd></div>}</dl>
         <h3>Remaining debt</h3>
-        <Chart months={points.map(p => addMonths(now, p.i))} lines={[{ name: 'Debt', color: 'var(--chart)', values: points.map(p => p.v) }]} axis={v => plain(Math.round(v), c).slice(0, digits(c) ? -3 : undefined)} tip={v => money(v, c)} />
+        <Chart months={points.map(p => addMonths(now, p.i))} lines={[{ name: 'Debt', color: 'var(--chart)', values: points.map(p => p.v) }]} axis={v => concealed() ? '' : plain(Math.round(v), c).slice(0, digits(c) ? -3 : undefined)} tip={v => money(v, c)} />
         <p className="hint">Calculated with monthly interest on the remaining debt and a constant rate. Fees and changes of the rate are not included.</p></>}
       <button className="primary" data-missing="Enter interest rate and payment." disabled={rate === null || !payment} onClick={keep}>Save plan</button>
       {ready && interest > 0 && <><button className="plain center" onClick={book}>Enter interest of {money(interest, c)} for {monthLabel(now)}</button><p className="hint">Interest increases the debt in the app. Payments are entered as transfers to this account and can be repeated monthly.</p></>}

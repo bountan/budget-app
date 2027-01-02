@@ -35,7 +35,7 @@
 .chip,.cat-pick input:not(#x#y){border-bottom:1px solid var(--mark)!important;padding:0 0 1px!important}.chip.yellow,.cat-pick.yellow input{border-bottom:2px solid var(--yellow-bar)!important}.cat-pick input:not(#x#y){padding-right:22px!important}
 .rail [aria-current]{background:none;box-shadow:inset 2px 0 var(--ink)}.mark i,.switch input{border-radius:0}.more-menu button{border-radius:0}.more-menu [aria-checked=true]{background:none;color:var(--ink);box-shadow:inset 2px 0 var(--ink)}
 main>section>.card{border-top:1px solid var(--strong)}
-.ready.red,.ready.open{background:none;border:0;border-bottom:2px solid}.ready.red .ready-main,.ready.open .ready-main{background:none}.budget .ready-line.red{background:none}.banner{border-left:0;background:none;border-bottom:1px solid var(--line)}
+.ready.red,.ready.open{background:none;border:0;border-bottom:2px solid}.ready.red .ready-main,.ready.open .ready-main{background:none}.ready.open .ready-main b{color:var(--green)}.budget .ready-line.red{background:none}.banner{border-left:0;background:none;border-bottom:1px solid var(--line)}
 .track{height:3px}.side{border-left-color:var(--line)}
 }
 @media(hover:hover){:root:root{:is(.tool.text,.filters button,.wide-button,.chips button,.bulk button,.tx-acts button,.extras .plain,.give,.callout button,.cover,.segments button,.views button):hover::after{background:var(--ink)}:is(.tool,.icon-button,.extras .plain):hover{background:none!important}.tool:not(.text):hover .icon{stroke-width:1.8px}.rail button:not([aria-current]):hover{background:none;box-shadow:inset 1px 0 var(--ink)}.tx-main:hover .chip{border-bottom-color:var(--ink)!important}}}
